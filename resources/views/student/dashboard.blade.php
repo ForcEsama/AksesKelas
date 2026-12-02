@@ -28,11 +28,8 @@
             <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
             <div class="student-page-title"><h1>Dashboard Siswa</h1><p>Selamat datang kembali, {{ $studentName }}.</p></div>
             <div class="student-top-actions">
-                <label class="dashboard-search"><span class="sr-only">Cari materi, tugas, atau evaluasi</span><input type="search" placeholder="Cari materi, tugas, atau evaluasi…" disabled><x-icon name="search" /></label>
-                <button class="dashboard-icon-button" type="button" disabled aria-label="Notifikasi, jumlah belum tersedia"><x-icon name="bell" /></button>
                 <span class="dashboard-avatar" aria-hidden="true">{{ collect(explode(' ', trim($studentName)))->filter()->map(fn ($part) => mb_substr($part, 0, 1))->take(2)->implode('') }}</span>
                 <span class="dashboard-account-name">{{ $studentName }}</span>
-                <form class="dashboard-top-logout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit" aria-label="Keluar">Keluar</button></form>
             </div>
         </header>
 

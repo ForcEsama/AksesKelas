@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -19,11 +19,11 @@ const apiBaseUrl = String.fromEnvironment(
 );
 
 abstract final class _LoginColors {
-  static const lightBlue = Color(0xff9fe7f5);
-  static const mediumBlue = Color(0xff429ebd);
-  static const darkBlue = Color(0xff053f5c);
-  static const fieldBorder = Color(0xffb8d6df);
-  static const mutedText = Color(0xff426273);
+  static const lightBlue = Color(0xffeaf4fd);
+  static const mediumBlue = Color(0xff1e8588);
+  static const darkBlue = Color(0xff25243f);
+  static const fieldBorder = Color(0xffd9e5e4);
+  static const mutedText = Color(0xff52636b);
   static const errorSurface = Color(0xfffff0f1);
   static const errorBorder = Color(0xffefb9c0);
   static const errorText = Color(0xff8f1d31);
@@ -39,26 +39,27 @@ class AksesKelasApp extends StatelessWidget {
     title: 'AksesKelas',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
+      fontFamily: 'Poppins',
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff075fe1),
-        primary: const Color(0xff075fe1),
+        seedColor: const Color(0xff48bdb9),
+        primary: const Color(0xff1e8588),
       ),
-      scaffoldBackgroundColor: const Color(0xfff3f6ff),
+      scaffoldBackgroundColor: const Color(0xfff7faf9),
       useMaterial3: true,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xffcbd6f1)),
+          borderSide: const BorderSide(color: Color(0xffd9e5e4)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xffcbd6f1)),
+          borderSide: const BorderSide(color: Color(0xffd9e5e4)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xff075fe1), width: 2),
+          borderSide: const BorderSide(color: Color(0xff287f83), width: 2),
         ),
       ),
     ),
@@ -870,7 +871,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     final classInfo = dashboard?['class'] as Map<String, dynamic>?;
     final metrics = dashboard?['metrics'] as Map<String, dynamic>? ?? {};
     return Scaffold(
-      backgroundColor: const Color(0xfff3f6ff),
+      backgroundColor: const Color(0xfff7faf9),
       appBar: AppBar(
         backgroundColor: Colors.white,
         title: const Text(
@@ -886,7 +887,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             tooltip: 'Notifikasi belum tersedia',
             icon: const AppIcon(
               name: AppIconName.notifications,
-              color: Color(0xff075fe1),
+              color: Color(0xff287f83),
             ),
           ),
           IconButton(
@@ -894,7 +895,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             tooltip: 'Keluar',
             icon: const AppIcon(
               name: AppIconName.logout,
-              color: Color(0xff075fe1),
+              color: Color(0xff287f83),
             ),
           ),
         ],
@@ -1033,7 +1034,7 @@ class _MobileClassCard extends StatelessWidget {
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(18),
       gradient: const LinearGradient(
-        colors: [Color(0xff0875f5), Color(0xff00b8e7)],
+        colors: [Color(0xff53c7c2), Color(0xff71c6e5)],
       ),
     ),
     child: Stack(
@@ -1051,8 +1052,8 @@ class _MobileClassCard extends StatelessWidget {
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
               colors: [
-                Color(0xee0756c9),
-                Color(0xbb0875f5),
+                Color(0xee176f73),
+                Color(0xbb287e87),
                 Colors.transparent,
               ],
               stops: [0, .48, 1],

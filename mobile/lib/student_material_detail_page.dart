@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,8 +12,8 @@ import 'app_icon.dart';
 import 'student_material_video.dart';
 import 'student_navigation_bar.dart';
 
-const _mediumBlue = Color(0xff429ebd);
-const _darkBlue = Color(0xff053f5c);
+const _mediumBlue = Color(0xff287f83);
+const _darkBlue = Color(0xff25243f);
 const _orange = Color(0xfff7ad19);
 const _surface = Color(0xfff3f7fa);
 

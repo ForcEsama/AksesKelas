@@ -20,7 +20,7 @@
         <header class="student-topbar materials-topbar">
             <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
             <div class="student-page-title"><h1>Detail Materi</h1><p>Materi yang diterbitkan untuk kelas aktif Anda.</p></div>
-            <div class="student-top-actions"><span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span><span class="dashboard-account-name">{{ $studentName }}</span><form class="dashboard-top-logout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit" aria-label="Keluar">Keluar</button></form></div>
+            <div class="student-top-actions"><span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span><span class="dashboard-account-name">{{ $studentName }}</span></div>
         </header>
         <div class="student-content materials-content materials-detail-content">
             <a class="materials-detail-back" href="{{ route('student.materials') }}"><x-icon name="arrow-left" />Kembali ke daftar materi</a>

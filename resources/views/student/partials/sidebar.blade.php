@@ -25,7 +25,6 @@
         <button type="button" class="dashboard-nav-item is-unavailable" disabled><x-icon name="user-round" /><span>Profil Saya</span></button>
         <button type="button" class="dashboard-nav-item is-unavailable" disabled><x-icon name="accessibility" /><span>Pengaturan Aksesibilitas</span></button>
     </nav>
-
     <form class="dashboard-sidebar-logout" method="POST" action="{{ route('logout') }}">
         @csrf
         <button type="submit"><x-icon name="log-out" /><span>Keluar</span></button>

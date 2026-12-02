@@ -1,0 +1,506 @@
+const root = document.querySelector('#admin-content');
+
+if (root) {
+    const section = root.dataset.section;
+    const view = document.querySelector('#admin-view');
+    const headingActions = document.querySelector('#admin-heading-actions');
+    const dialog = document.querySelector('#admin-dialog');
+    const dialogContent = document.querySelector('#admin-dialog-content');
+    const feedback = document.querySelector('#admin-feedback');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null };
+
+    const pageConfig = {
+        students: { endpoint: '/api/admin/students', singular: 'siswa', plural: 'siswa', type: 'student' },
+        teachers: { endpoint: '/api/admin/teachers', singular: 'guru', plural: 'guru', type: 'teacher' },
+        'monitoring-students': { endpoint: '/api/admin/students', singular: 'siswa', plural: 'siswa', type: 'student', readOnly: true, detailEndpoint: '/api/admin/students' },
+        'monitoring-teachers': { endpoint: '/api/admin/teachers', singular: 'guru', plural: 'guru', type: 'teacher', readOnly: true, detailEndpoint: '/api/admin/teachers' },
+        classes: { endpoint: '/api/admin/classes', singular: 'kelas', plural: 'kelas', type: 'class' },
+        subjects: { endpoint: '/api/admin/subjects', singular: 'mata pelajaran', plural: 'mata pelajaran', type: 'subject' },
+        'academic-years': { endpoint: '/api/admin/academic-years', singular: 'tahun ajaran', plural: 'tahun ajaran', type: 'year' },
+    };
+
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[char]);
+
+    const formatDate = (value) => {
+        if (!value) return '—';
+        const date = new Date(`${value}T00:00:00`);
+        return Number.isNaN(date.valueOf()) ? escapeHtml(value) : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date);
+    };
+
+    async function request(url, options = {}) {
+        const method = (options.method ?? 'GET').toUpperCase();
+        const headers = { Accept: 'application/json', ...(options.headers ?? {}) };
+        const config = { method, credentials: 'same-origin', headers };
+
+        if (options.body !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            config.body = JSON.stringify(options.body);
+        }
+
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-CSRF-TOKEN'] = csrfToken;
+
+        const response = await fetch(url, config);
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            const error = new Error(payload.message || `Permintaan gagal (${response.status}).`);
+            error.status = response.status;
+            error.payload = payload;
+            throw error;
+        }
+
+        return payload;
+    }
+
+    function unwrap(payload) {
+        return payload?.data ?? payload;
+    }
+
+    function listData(payload) {
+        const data = unwrap(payload);
+        return Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+    }
+
+    function showFeedback(message, kind = 'success') {
+        feedback.textContent = message;
+        feedback.className = `admin-feedback is-${kind}`;
+        feedback.hidden = false;
+        window.clearTimeout(showFeedback.timeout);
+        showFeedback.timeout = window.setTimeout(() => { feedback.hidden = true; }, 5000);
+    }
+
+    function showPageError(error, retryAction = loadPage) {
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<div class="admin-state admin-state-error"><strong>Data belum dapat dimuat</strong><p>${escapeHtml(error.message)}</p><button type="button" class="admin-button admin-button-secondary" data-retry> Coba lagi</button></div>`;
+        view.querySelector('[data-retry]')?.addEventListener('click', retryAction, { once: true });
+    }
+
+    function statusPill(active, label = null) {
+        const text = label ?? (active ? 'Aktif' : 'Nonaktif');
+        return `<span class="admin-status ${active ? 'is-active' : 'is-inactive'}">${escapeHtml(text)}</span>`;
+    }
+
+    function setLoading() {
+        view.setAttribute('aria-busy', 'true');
+        view.innerHTML = '<div class="admin-loading"><span class="admin-spinner" aria-hidden="true"></span> Memuat data…</div>';
+    }
+
+    async function loadOptions() {
+        const [schoolsPayload, yearsPayload] = await Promise.all([
+            request('/api/admin/schools'),
+            request('/api/admin/academic-years?is_active=1'),
+        ]);
+        state.schools = listData(schoolsPayload);
+        state.academicYears = listData(yearsPayload);
+    }
+
+    async function loadPage() {
+        setLoading();
+        headingActions.innerHTML = '';
+        try {
+            if (section === 'overview') {
+                await loadOverview();
+                return;
+            }
+            if (!pageConfig[section]?.readOnly) await loadOptions();
+            await loadListing();
+        } catch (error) {
+            showPageError(error);
+        }
+    }
+
+    async function loadOverview() {
+        const [dashboardPayload, schoolsPayload] = await Promise.all([
+            request('/api/admin/dashboard'),
+            request('/api/admin/schools'),
+        ]);
+        const dashboard = unwrap(dashboardPayload);
+        const schools = listData(schoolsPayload);
+        view.setAttribute('aria-busy', 'false');
+
+        const stats = [
+            ['Sekolah aktif', dashboard.schools?.active, `${dashboard.schools?.total ?? 0} terdaftar`],
+            ['Pengguna aktif', dashboard.users?.active, `${dashboard.users?.total ?? 0} akun`],
+            ['Siswa', dashboard.students?.active, `${dashboard.students?.total ?? 0} akun siswa`],
+            ['Guru', dashboard.teachers?.active, `${dashboard.teachers?.total ?? 0} akun guru`],
+            ['Kelas aktif', dashboard.classes?.active, `${dashboard.classes?.total ?? 0} kelas`],
+        ];
+
+        const currentYears = dashboard.academic_years?.current_by_school ?? [];
+        view.innerHTML = `
+            <section class="admin-stat-grid" aria-label="Ringkasan data">
+                ${stats.map(([label, value, note]) => `<article class="admin-stat"><span>${escapeHtml(label)}</span><strong>${Number(value ?? 0).toLocaleString('id-ID')}</strong><small>${escapeHtml(note)}</small></article>`).join('')}
+            </section>
+            <section class="admin-section-block">
+                <div class="admin-section-heading"><div><h2>Tahun ajaran berjalan</h2><p>Status periode aktif pada tiap sekolah.</p></div><a class="admin-text-link" href="/admin/academic-years">Kelola tahun ajaran</a></div>
+                ${currentYears.length ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Sekolah</th><th>Tahun ajaran</th><th>Mulai</th><th>Selesai</th><th>Status</th></tr></thead><tbody>${currentYears.map((year) => `<tr><td><strong>${escapeHtml(year.school?.name)}</strong><small class="admin-cell-note">${escapeHtml(year.school?.code ?? '')}</small></td><td>${escapeHtml(year.name)}</td><td>${formatDate(year.start_date)}</td><td>${formatDate(year.end_date)}</td><td>${statusPill(true, 'Berjalan')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="admin-empty"><strong>Belum ada tahun ajaran berjalan</strong><p>Tetapkan tahun ajaran berjalan agar data kelas dapat dikelola.</p><a class="admin-button admin-button-primary" href="/admin/academic-years">Atur tahun ajaran</a></div>'}
+            </section>
+            <section class="admin-section-block">
+                <div class="admin-section-heading"><div><h2>Akses cepat</h2><p>Lanjutkan ke data yang perlu dikelola.</p></div></div>
+                <div class="admin-quick-links"><a href="/admin/students"><strong>Akun siswa</strong><span>Kelola akses dan data siswa</span></a><a href="/admin/teachers"><strong>Akun guru</strong><span>Kelola akun pengajar</span></a><a href="/admin/classes"><strong>Kelas</strong><span>Atur kelas dan penugasan</span></a><a href="/admin/subjects"><strong>Mata pelajaran</strong><span>Kelola mata pelajaran</span></a></div>
+            </section>
+            ${schools.length === 0 ? '<p class="admin-inline-note">Belum ada sekolah aktif. Tambahkan data sekolah sebelum membuat akun atau kelas.</p>' : ''}`;
+    }
+
+    function listingUrl(pageUrl = null) {
+        if (pageUrl) return pageUrl;
+        const config = pageConfig[section];
+        const params = new URLSearchParams();
+        const status = document.querySelector('#admin-status-filter')?.value;
+        const query = document.querySelector('#admin-search')?.value.trim();
+        if (status != null && status !== '' && ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section)) params.set('is_active', status);
+        if (query && section === 'subjects') params.set('search', query);
+        return `${config.endpoint}${params.size ? `?${params}` : ''}`;
+    }
+
+    function cellRow(item) {
+        const school = item.school?.name ?? '—';
+        const active = Boolean(item.is_active);
+        if (pageConfig[section]?.readOnly) {
+            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><button class="admin-link-button" data-action="monitor" data-id="${item.id}" aria-label="Lihat ringkasan ${escapeHtml(item.name)}">Lihat ringkasan</button></td>`;
+        }
+        if (section === 'students' || section === 'teachers') {
+            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
+        }
+        if (section === 'classes') {
+            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">Tingkat ${escapeHtml(item.grade_level)}</small></td><td>${escapeHtml(school)}</td><td>${escapeHtml(item.academic_year)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="manage" data-id="${item.id}" data-name="${escapeHtml(item.name)}" data-school="${item.school_id}">Kelola isi</button><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button is-danger" data-action="toggle" data-id="${item.id}" data-active="${active}" ${active ? '' : 'disabled'}>Nonaktifkan</button></div></td>`;
+        }
+        if (section === 'subjects') {
+            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.code)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
+        }
+        return `<td><strong>${escapeHtml(item.name)}</strong></td><td>${escapeHtml(school)}</td><td>${formatDate(item.start_date)} – ${formatDate(item.end_date)}</td><td>${item.is_current ? statusPill(true, 'Berjalan') : statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button" data-action="current" data-id="${item.id}" ${item.is_current ? 'disabled' : ''}>Jadikan berjalan</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}" ${item.is_current ? 'disabled' : ''}>${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
+    }
+
+    async function loadListing(pageUrl = null) {
+        const config = pageConfig[section];
+        state.pageUrl = pageUrl;
+        const url = listingUrl(pageUrl);
+        state.currentUrl = url;
+        setLoading();
+        try {
+            const payload = await request(url);
+            const data = unwrap(payload);
+            const rows = Array.isArray(data) ? data : (data?.data ?? []);
+            const meta = Array.isArray(data) ? null : data;
+            state.rows = rows;
+            view.setAttribute('aria-busy', 'false');
+            headingActions.innerHTML = config.readOnly ? '' : `<button type="button" class="admin-button admin-button-primary" data-action="create">Tambah ${escapeHtml(config.singular)}</button>`;
+            renderListing(rows, meta);
+        } catch (error) {
+            showPageError(error, () => loadListing(pageUrl));
+        }
+    }
+
+    function renderListing(rows, meta = null) {
+        const config = pageConfig[section];
+        const headers = config.readOnly
+            ? ['Nama dan email', 'Sekolah', 'Status akun', 'Ringkasan']
+            : section === 'students' || section === 'teachers'
+            ? ['Nama dan email', 'Sekolah', 'Status', 'Aksi']
+            : section === 'classes'
+                ? ['Kelas', 'Sekolah', 'Tahun ajaran', 'Status', 'Aksi']
+                : section === 'subjects'
+                    ? ['Mata pelajaran', 'Sekolah', 'Status', 'Aksi']
+                    : ['Tahun ajaran', 'Sekolah', 'Periode', 'Status', 'Aksi'];
+        const filter = ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section)
+            ? `<label class="admin-filter">Status<select id="admin-status-filter"><option value="">Semua</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></label>` : '';
+        const search = `<label class="admin-search"><span class="visually-hidden">Cari ${escapeHtml(config.plural)}</span><input id="admin-search" type="search" placeholder="Cari ${escapeHtml(config.plural)}" autocomplete="off"></label>`;
+        const pagination = meta?.last_page > 1 ? `<div class="admin-pagination"><span>Halaman ${meta.current_page} dari ${meta.last_page}, ${meta.total} data</span><div><button class="admin-button admin-button-secondary" data-page="${meta.current_page - 1}" ${meta.current_page <= 1 ? 'disabled' : ''}>Sebelumnya</button><button class="admin-button admin-button-secondary" data-page="${meta.current_page + 1}" ${meta.current_page >= meta.last_page ? 'disabled' : ''}>Berikutnya</button></div></div>` : '';
+        view.innerHTML = `
+            <div class="admin-list-toolbar">${search}${filter}</div>
+            ${rows.length ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${headers.map((header) => `<th scope="col">${header}</th>`).join('')}</tr></thead><tbody id="admin-table-body">${rows.map((item) => `<tr data-search="${escapeHtml([item.name, item.email, item.code, item.school?.name, item.academic_year].filter(Boolean).join(' ').toLowerCase())}">${cellRow(item)}</tr>`).join('')}</tbody></table></div>${pagination}` : `<div class="admin-empty"><strong>Belum ada ${escapeHtml(config.plural)}</strong><p>${config.readOnly ? 'Belum ada akun untuk ditampilkan pada monitoring.' : 'Tambahkan data pertama untuk mulai mengelolanya.'}</p>${config.readOnly ? '' : `<button type="button" class="admin-button admin-button-primary" data-action="create">Tambah ${escapeHtml(config.singular)}</button>`}</div>`}`;
+
+        const params = new URLSearchParams(state.currentUrl?.split('?')[1] ?? '');
+        const searchInput = document.querySelector('#admin-search');
+        if (searchInput && section === 'subjects') searchInput.value = params.get('search') ?? '';
+        const statusInput = document.querySelector('#admin-status-filter');
+        if (statusInput) statusInput.value = params.get('is_active') ?? '';
+
+        document.querySelector('#admin-search')?.addEventListener('input', (event) => {
+            const query = event.target.value.trim().toLocaleLowerCase('id-ID');
+            document.querySelectorAll('#admin-table-body tr').forEach((row) => { row.hidden = !row.dataset.search.includes(query); });
+        });
+        document.querySelector('#admin-status-filter')?.addEventListener('change', () => loadListing());
+        view.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => {
+            const next = Number(button.dataset.page);
+            if (next >= 1) {
+                const params = new URLSearchParams(state.currentUrl?.split('?')[1] ?? '');
+                params.set('page', String(next));
+                loadListing(`${pageConfig[section].endpoint}?${params}`);
+            }
+        }));
+    }
+
+    function optionsHtml(items, selected, emptyLabel) {
+        return `<option value="">${escapeHtml(emptyLabel)}</option>${items.map((item) => `<option value="${item.id}" ${String(item.id) === String(selected ?? '') ? 'selected' : ''}>${escapeHtml(item.name)}${item.code ? ` (${escapeHtml(item.code)})` : ''}</option>`).join('')}`;
+    }
+
+    function fieldHtml({ name, label, type = 'text', value = '', required = false, help = '', options = null }) {
+        const requiredAttr = required ? 'required' : '';
+        const helpHtml = help ? `<small class="admin-field-help">${escapeHtml(help)}</small>` : '';
+        if (type === 'select') return `<label class="admin-field"><span>${escapeHtml(label)}${required ? ' *' : ''}</span><select name="${name}" ${requiredAttr}>${options}</select>${helpHtml}</label>`;
+        if (type === 'checkbox') return `<label class="admin-check-field"><input type="checkbox" name="${name}" value="1" ${value ? 'checked' : ''}><span>${escapeHtml(label)}</span>${helpHtml}</label>`;
+        return `<label class="admin-field"><span>${escapeHtml(label)}${required ? ' *' : ''}</span><input name="${name}" type="${type}" value="${escapeHtml(value)}" ${requiredAttr} ${type === 'password' ? 'autocomplete="new-password"' : ''}>${helpHtml}</label>`;
+    }
+
+    function openForm(type, item = null) {
+        const editing = Boolean(item);
+        const schoolSelect = fieldHtml({ name: 'school_id', label: 'Sekolah', type: 'select', required: true, value: item?.school_id, options: optionsHtml(state.schools, item?.school_id, 'Pilih sekolah') });
+        const yearItems = state.academicYears.filter((year) => !item?.school_id || Number(year.school_id) === Number(item.school_id));
+        const yearSelect = fieldHtml({ name: 'academic_year', label: 'Tahun ajaran', type: 'select', required: true, value: item?.academic_year, options: optionsHtml(yearItems.map((year) => ({ id: year.name, name: year.name })), item?.academic_year, 'Pilih tahun ajaran aktif') });
+        let fields = '';
+        let title = '';
+
+        if (type === 'student' || type === 'teacher') {
+            const label = type === 'student' ? 'siswa' : 'guru';
+            title = `${editing ? 'Ubah' : 'Tambah'} akun ${label}`;
+            fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama lengkap', value: item?.name ?? '', required: true })}${fieldHtml({ name: 'email', label: 'Email', type: 'email', value: item?.email ?? '', required: true })}${fieldHtml({ name: 'password', label: editing ? 'Kata sandi baru (opsional)' : 'Kata sandi sementara', type: 'password', required: !editing, help: editing ? 'Kosongkan jika tidak ingin mengganti kata sandi.' : 'Minimal 8 karakter. Berikan kata sandi awal secara aman.' })}`;
+        } else if (type === 'class') {
+            title = `${editing ? 'Ubah' : 'Tambah'} kelas`;
+            fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama kelas', value: item?.name ?? '', required: true })}${fieldHtml({ name: 'grade_level', label: 'Tingkat', value: item?.grade_level ?? '', required: true, help: 'Contoh: VII, VIII, IX, X, XI, atau XII.' })}${yearSelect}<label class="admin-field"><span>Keterangan</span><textarea name="description" rows="3" maxlength="1000">${escapeHtml(item?.description ?? '')}</textarea></label>`;
+        } else if (type === 'subject') {
+            title = `${editing ? 'Ubah' : 'Tambah'} mata pelajaran`;
+            fields = `${schoolSelect}${fieldHtml({ name: 'code', label: 'Kode mata pelajaran', value: item?.code ?? '', required: true })}${fieldHtml({ name: 'name', label: 'Nama mata pelajaran', value: item?.name ?? '', required: true })}<label class="admin-field"><span>Keterangan</span><textarea name="description" rows="3" maxlength="5000">${escapeHtml(item?.description ?? '')}</textarea></label>`;
+        } else {
+            title = `${editing ? 'Ubah' : 'Tambah'} tahun ajaran`;
+            fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama tahun ajaran', value: item?.name ?? '', required: true, help: 'Gunakan format 2026/2027.' })}${fieldHtml({ name: 'start_date', label: 'Tanggal mulai', type: 'date', value: item?.start_date ?? '' })}${fieldHtml({ name: 'end_date', label: 'Tanggal selesai', type: 'date', value: item?.end_date ?? '' })}${fieldHtml({ name: 'is_current', label: 'Jadikan tahun ajaran berjalan', type: 'checkbox', value: item?.is_current ?? false })}`;
+        }
+
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Data administrator</p><h2 id="dialog-title">${escapeHtml(title)}</h2><p>Kolom bertanda * wajib diisi.</p></div><form class="admin-form" id="record-form" data-type="${type}" data-id="${item?.id ?? ''}"><div class="admin-form-grid">${fields}</div><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Batal</button><button type="submit" class="admin-button admin-button-primary">${editing ? 'Simpan perubahan' : 'Simpan data'}</button></div></form>`;
+        dialog.showModal();
+        dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+
+        const schoolField = dialogContent.querySelector('[name="school_id"]');
+        schoolField?.addEventListener('change', () => {
+            if (type !== 'class') return;
+            const select = dialogContent.querySelector('[name="academic_year"]');
+            const available = state.academicYears.filter((year) => String(year.school_id) === schoolField.value);
+            select.innerHTML = optionsHtml(available.map((year) => ({ id: year.name, name: year.name })), '', 'Pilih tahun ajaran aktif');
+        });
+    }
+
+    async function saveRecord(form) {
+        const type = form.dataset.type;
+        const id = form.dataset.id;
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (type === 'year') values.is_current = form.elements.is_current.checked;
+        if (type === 'student' || type === 'teacher') {
+            if (id && !values.password) delete values.password;
+        }
+
+        const paths = {
+            student: id ? `/api/admin/students/${id}` : '/api/admin/students',
+            teacher: id ? `/api/admin/teachers/${id}` : '/api/admin/teachers',
+            class: id ? `/api/admin/classes/${id}` : '/api/admin/classes',
+            subject: id ? `/api/admin/subjects/${id}` : '/api/admin/subjects',
+            year: id ? `/api/admin/academic-years/${id}` : '/api/admin/academic-years',
+        };
+        const method = id ? (type === 'student' || type === 'teacher' ? 'PUT' : type === 'class' ? 'PUT' : 'PATCH') : 'POST';
+        const errorBox = form.querySelector('.admin-form-error');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        submit.textContent = 'Menyimpan…';
+        errorBox.hidden = true;
+
+        try {
+            const payload = await request(paths[type], { method, body: values });
+            dialog.close();
+            showFeedback(payload.message ?? 'Perubahan berhasil disimpan.');
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            submit.disabled = false;
+            submit.textContent = id ? 'Simpan perubahan' : 'Simpan data';
+            const errors = error.payload?.errors;
+            if (errors) {
+                errorBox.innerHTML = `<strong>Periksa kembali data berikut:</strong><ul>${Object.values(errors).flat().map((message) => `<li>${escapeHtml(message)}</li>`).join('')}</ul>`;
+            } else {
+                errorBox.textContent = error.message;
+            }
+            errorBox.hidden = false;
+        }
+    }
+
+    async function toggleRecord(button) {
+        const id = button.dataset.id;
+        const wasActive = button.dataset.active === 'true';
+        const config = pageConfig[section];
+        const prompt = wasActive
+            ? `Nonaktifkan ${config.singular} ini? Akses akun akan dicabut.`
+            : `Aktifkan kembali ${config.singular} ini?`;
+        if (!window.confirm(prompt)) return;
+
+        let endpoint = `${config.endpoint}/${id}`;
+        let method = 'PATCH';
+        if (section === 'classes') method = 'DELETE';
+        if (section === 'students') endpoint += wasActive ? '/deactivate' : '/activate';
+        if (section === 'teachers') endpoint += wasActive ? '/deactivate' : '/activate';
+        if (section === 'subjects' || section === 'academic-years') endpoint += wasActive ? '/deactivate' : '/activate';
+        try {
+            const payload = await request(endpoint, { method });
+            showFeedback(payload.message ?? 'Status berhasil diperbarui.');
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            showFeedback(error.message, 'error');
+        }
+    }
+
+    async function setCurrentYear(id) {
+        try {
+            const payload = await request(`/api/admin/academic-years/${id}`, { method: 'PATCH', body: { is_current: true } });
+            showFeedback(payload.message ?? 'Tahun ajaran berjalan diperbarui.');
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            showFeedback(error.message, 'error');
+        }
+    }
+
+    function renderManagerTable(headers, rows, renderRow, emptyMessage) {
+        return rows.length
+            ? `<div class="admin-table-wrap admin-manager-table"><table class="admin-table"><thead><tr>${headers.map((header) => `<th scope="col">${escapeHtml(header)}</th>`).join('')}</tr></thead><tbody>${rows.map(renderRow).join('')}</tbody></table></div>`
+            : `<p class="admin-manager-empty">${escapeHtml(emptyMessage)}</p>`;
+    }
+
+    async function openClassManager(id, name, schoolId) {
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Pengaturan kelas</p><h2 id="dialog-title">${escapeHtml(name)}</h2><p>Penempatan hanya tersedia untuk akun aktif dari sekolah yang sama.</p></div><div class="admin-manager-loading">Memuat penugasan…</div>`;
+        dialog.showModal();
+        const endpoints = [`/api/admin/classes/${id}/students`, `/api/admin/classes/${id}/teachers`, `/api/admin/classes/${id}/subjects`];
+        try {
+            const payloads = await Promise.all(endpoints.map((endpoint) => request(endpoint)));
+            const students = listData(payloads[0]);
+            const teachers = listData(payloads[1]);
+            const subjects = listData(payloads[2]).filter((mapping) => mapping.is_active);
+            const [studentOptions, teacherOptions, subjectOptions] = await Promise.all([
+                request(`/api/admin/students?school_id=${schoolId}&is_active=1`),
+                request(`/api/admin/teachers?school_id=${schoolId}&is_active=1`),
+                request(`/api/admin/subjects?school_id=${schoolId}&is_active=1`),
+            ]);
+
+            const assignedStudentIds = new Set(students.map((member) => member.user?.id));
+            const assignedTeacherIds = new Set(teachers.map((teacher) => teacher.id));
+            const assignedSubjectIds = new Set(subjects.map((mapping) => mapping.subject?.id));
+            const availableStudents = listData(studentOptions).filter((student) => !assignedStudentIds.has(student.id));
+            const availableTeachers = listData(teacherOptions).filter((teacher) => !assignedTeacherIds.has(teacher.id));
+            const availableSubjects = listData(subjectOptions).filter((subject) => !assignedSubjectIds.has(subject.id));
+            const studentSelect = optionsHtml(availableStudents, '', 'Pilih siswa aktif');
+            const teacherSelect = optionsHtml(availableTeachers, '', 'Pilih guru aktif');
+            const subjectSelect = optionsHtml(availableSubjects, '', 'Pilih mata pelajaran aktif');
+
+            dialogContent.innerHTML = `
+                <div class="admin-dialog-heading"><p>Pengaturan kelas</p><h2 id="dialog-title">${escapeHtml(name)}</h2><p>Penempatan hanya tersedia untuk akun aktif dari sekolah yang sama.</p></div>
+                <section class="admin-manager-section"><div class="admin-manager-title"><h3>Siswa</h3><span>${students.length} terdaftar</span></div>${renderManagerTable(['Nama', 'Email'], students, (member) => `<tr><td>${escapeHtml(member.user?.name)}</td><td>${escapeHtml(member.user?.email)}</td></tr>`, 'Belum ada siswa di kelas ini.')}<form class="admin-assignment-form" data-assignment="student" data-class="${id}"><label class="admin-field"><span>Tambahkan siswa</span><select name="student_id" required>${studentSelect}</select></label><button class="admin-button admin-button-secondary" type="submit" ${availableStudents.length ? '' : 'disabled'}>Tambahkan</button></form></section>
+                <section class="admin-manager-section"><div class="admin-manager-title"><h3>Guru pengampu</h3><span>${teachers.length} ditugaskan</span></div>${renderManagerTable(['Nama', 'Email'], teachers, (teacher) => `<tr><td>${escapeHtml(teacher.name)}</td><td>${escapeHtml(teacher.email)}</td></tr>`, 'Belum ada guru yang ditugaskan.')}<form class="admin-assignment-form" data-assignment="teacher" data-class="${id}"><label class="admin-field"><span>Tugaskan guru</span><select name="teacher_id" required>${teacherSelect}</select></label><button class="admin-button admin-button-secondary" type="submit" ${availableTeachers.length ? '' : 'disabled'}>Tugaskan</button></form></section>
+                <section class="admin-manager-section"><div class="admin-manager-title"><h3>Mata pelajaran</h3><span>${subjects.length} aktif</span></div>${renderManagerTable(['Kode', 'Mata pelajaran', 'Aksi'], subjects, (mapping) => `<tr><td>${escapeHtml(mapping.subject?.code)}</td><td>${escapeHtml(mapping.subject?.name)}</td><td><button type="button" class="admin-link-button is-danger" data-remove-subject="${mapping.subject?.id}" data-class="${id}">Lepas</button></td></tr>`, 'Belum ada mata pelajaran di kelas ini.')}<form class="admin-assignment-form" data-assignment="subject" data-class="${id}"><label class="admin-field"><span>Tambahkan mata pelajaran</span><select name="subject_id" required>${subjectSelect}</select></label><button class="admin-button admin-button-secondary" type="submit" ${availableSubjects.length ? '' : 'disabled'}>Tambahkan</button></form></section>
+                <div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Tutup</button></div>`;
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        } catch (error) {
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Pengaturan kelas</p><h2 id="dialog-title">${escapeHtml(name)}</h2></div><div class="admin-state admin-state-error"><strong>Penugasan belum dapat dimuat</strong><p>${escapeHtml(error.message)}</p><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Tutup</button></div>`;
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        }
+    }
+
+    async function saveAssignment(form) {
+        const kind = form.dataset.assignment;
+        const classId = form.dataset.class;
+        const body = Object.fromEntries(new FormData(form).entries());
+        const endpoint = `/api/admin/classes/${classId}/${kind === 'subject' ? 'subjects' : `${kind === 'student' ? 'students' : 'teachers'}`}`;
+        try {
+            const payload = await request(endpoint, { method: 'POST', body });
+            showFeedback(payload.message ?? 'Penempatan berhasil disimpan.');
+            const schoolId = Number(dialogContent.dataset.schoolId);
+            const className = dialogContent.querySelector('#dialog-title')?.textContent ?? 'Kelas';
+            await openClassManager(classId, className, schoolId);
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            const note = document.createElement('p');
+            note.className = 'admin-inline-error';
+            note.setAttribute('role', 'alert');
+            note.textContent = error.message;
+            form.after(note);
+        }
+    }
+
+    async function handleRemoveSubject(button) {
+        const classId = button.dataset.class;
+        try {
+            const payload = await request(`/api/admin/classes/${classId}/subjects/${button.dataset.removeSubject}`, { method: 'DELETE' });
+            showFeedback(payload.message ?? 'Mata pelajaran dilepas dari kelas.');
+            const heading = dialogContent.querySelector('#dialog-title')?.textContent ?? 'Kelas';
+            await openClassManager(classId, heading, Number(dialogContent.dataset.schoolId));
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            showFeedback(error.message, 'error');
+        }
+    }
+
+    async function openMonitoringDetail(item) {
+        const config = pageConfig[section];
+        const label = config.type === 'student' ? 'Siswa' : 'Guru';
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Monitoring ${label.toLowerCase()}</p><h2 id="dialog-title">Memuat ringkasan…</h2></div><div class="admin-loading"><span class="admin-spinner" aria-hidden="true"></span> Memuat data akun…</div>`;
+        dialog.showModal();
+
+        try {
+            const payload = await request(`${config.detailEndpoint}/${item.id}`);
+            const account = unwrap(payload);
+            const classes = config.type === 'student'
+                ? (account.student_classes ?? account.studentClasses ?? [])
+                : (account.teaching_classes ?? account.teachingClasses ?? []);
+            const classList = classes.length
+                ? `<ul class="admin-monitoring-class-list">${classes.map((classroom) => `<li><strong>${escapeHtml(classroom.name)}</strong><span>${escapeHtml(classroom.grade_level ? `Tingkat ${classroom.grade_level}` : '')}${classroom.grade_level && (classroom.pivot?.academic_year || classroom.academic_year) ? ' · ' : ''}${escapeHtml(classroom.pivot?.academic_year ?? classroom.academic_year ?? '')}</span></li>`).join('')}</ul>`
+                : `<p class="admin-monitoring-empty">${config.type === 'student' ? 'Belum ada kelas aktif yang tercatat.' : 'Belum ada kelas yang diampu.'}</p>`;
+
+            dialogContent.innerHTML = `
+                <div class="admin-dialog-heading"><p>Monitoring ${label.toLowerCase()} · hanya-baca</p><h2 id="dialog-title">${escapeHtml(account.name)}</h2><p>Informasi akun dan penugasan yang tercatat di AksesKelas.</p></div>
+                <dl class="admin-monitoring-profile">
+                    <div><dt>Email</dt><dd>${escapeHtml(account.email || '—')}</dd></div>
+                    <div><dt>Sekolah</dt><dd>${escapeHtml(account.school?.name || '—')}</dd></div>
+                    <div><dt>Status akun</dt><dd>${statusPill(Boolean(account.is_active))}</dd></div>
+                </dl>
+                <section class="admin-monitoring-classes" aria-labelledby="monitoring-classes-title"><div class="admin-manager-title"><h3 id="monitoring-classes-title">${config.type === 'student' ? 'Kelas aktif' : 'Kelas yang diampu'}</h3><span>${classes.length} kelas</span></div>${classList}</section>
+                <div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Tutup</button></div>`;
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        } catch (error) {
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Monitoring ${label.toLowerCase()}</p><h2 id="dialog-title">Ringkasan belum tersedia</h2></div><div class="admin-state admin-state-error"><strong>Data akun belum dapat dimuat</strong><p>${escapeHtml(error.message)}</p><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Tutup</button></div>`;
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        }
+    }
+
+    headingActions.addEventListener('click', (event) => {
+        if (event.target.closest('[data-action="create"]')) openForm(pageConfig[section].type);
+    });
+
+    view.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-action]');
+        if (!button) return;
+        const action = button.dataset.action;
+        const item = state.rows.find((row) => String(row.id) === button.dataset.id);
+        if (action === 'create') openForm(pageConfig[section].type);
+        if (action === 'edit' && item) openForm(pageConfig[section].type, item);
+        if (action === 'toggle') await toggleRecord(button);
+        if (action === 'current') await setCurrentYear(button.dataset.id);
+        if (action === 'manage' && item) {
+            dialogContent.dataset.schoolId = item.school_id;
+            await openClassManager(item.id, item.name, item.school_id);
+            dialogContent.dataset.schoolId = item.school_id;
+        }
+        if (action === 'monitor' && item && pageConfig[section]?.readOnly) await openMonitoringDetail(item);
+    });
+
+    dialogContent.addEventListener('submit', async (event) => {
+        if (event.target.id === 'record-form') {
+            event.preventDefault();
+            await saveRecord(event.target);
+        } else if (event.target.matches('.admin-assignment-form')) {
+            event.preventDefault();
+            await saveAssignment(event.target);
+        }
+    });
+
+    dialogContent.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-remove-subject]');
+        if (button) await handleRemoveSubject(button);
+    });
+
+    loadPage();
+}

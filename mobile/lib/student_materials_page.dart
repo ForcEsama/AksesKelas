@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
@@ -41,8 +41,8 @@ class StudentMaterialsPage extends StatefulWidget {
 }
 
 class _StudentMaterialsPageState extends State<StudentMaterialsPage> {
-  static const _blue = Color(0xff429ebd);
-  static const _darkBlue = Color(0xff053f5c);
+  static const _blue = Color(0xff287f83);
+  static const _darkBlue = Color(0xff25243f);
   late final http.Client _client = widget.client ?? http.Client();
   final List<Map<String, dynamic>> _materials = [];
   List<Map<String, dynamic>> _subjects = [];
@@ -363,7 +363,7 @@ class _ClassHeader extends StatelessWidget {
         Text(
           title,
           style: const TextStyle(
-            color: Color(0xff053f5c),
+            color: Color(0xff25243f),
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
@@ -415,7 +415,7 @@ class _MaterialCard extends StatelessWidget {
                 backgroundColor: Color(0xffe4f8fb),
                 child: AppIcon(
                   name: AppIconName.library,
-                  color: Color(0xff053f5c),
+                  color: Color(0xff25243f),
                 ),
               ),
               const SizedBox(width: 12),
@@ -435,7 +435,7 @@ class _MaterialCard extends StatelessWidget {
                     Text(
                       '${material['title'] ?? 'Materi'}',
                       style: const TextStyle(
-                        color: Color(0xff053f5c),
+                        color: Color(0xff25243f),
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
@@ -460,7 +460,7 @@ class _MaterialCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 const AppIcon(
                   name: AppIconName.arrowRight,
-                  color: Color(0xff053f5c),
+                  color: Color(0xff25243f),
                 ),
               ],
             ],
@@ -494,7 +494,7 @@ class _EmptyPanel extends StatelessWidget {
         Text(
           hasClass ? 'Belum ada materi' : 'Materi belum tersedia',
           style: const TextStyle(
-            color: Color(0xff053f5c),
+            color: Color(0xff25243f),
             fontSize: 17,
             fontWeight: FontWeight.w700,
           ),
@@ -536,7 +536,7 @@ class _ErrorPanel extends StatelessWidget {
         const Text(
           'Materi belum dapat dimuat',
           style: TextStyle(
-            color: Color(0xff053f5c),
+            color: Color(0xff25243f),
             fontSize: 17,
             fontWeight: FontWeight.w700,
           ),

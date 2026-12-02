@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
 
@@ -69,7 +69,7 @@ class StudentNavigationBar extends StatelessWidget {
                 ListTile(
                   leading: const AppIcon(
                     name: AppIconName.logout,
-                    color: Color(0xff053f5c),
+                    color: Color(0xff25243f),
                   ),
                   title: const Text('Keluar'),
                   onTap: () async {
@@ -150,10 +150,10 @@ class _NavigationItem extends StatelessWidget {
     final foreground = disabled
         ? const Color(0xff526b75)
         : selected
-        ? const Color(0xff429ebd)
+        ? const Color(0xff287f83)
         : const Color(0xff52617f);
     final labelColor = selected || disabled
-        ? const Color(0xff053f5c)
+        ? const Color(0xff25243f)
         : foreground;
     final content = SizedBox(
       height: 60,

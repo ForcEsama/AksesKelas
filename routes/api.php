@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Admin\ClassSubjectController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
+use App\Http\Controllers\Api\Admin\SchoolLookupController;
 use App\Http\Controllers\Api\Admin\SubjectController;
 use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
@@ -46,6 +47,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::middleware('role:admin')
         ->prefix('admin')
         ->group(function () {
+
+            Route::get('/schools', SchoolLookupController::class);
 
             // Dashboard Admin
             Route::get('/dashboard', AdminDashboardController::class);

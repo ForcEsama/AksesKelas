@@ -119,7 +119,11 @@ class TeacherController extends Controller
     {
         $this->ensureTeacher($teacher);
 
-        $teacher->load('school:id,name', 'userRoles.role');
+        $teacher->load([
+            'school:id,name',
+            'userRoles.role',
+            'teachingClasses:id,school_id,name,grade_level,academic_year',
+        ]);
 
         return response()->json([
             'message' => 'Detail Guru berhasil diambil.',

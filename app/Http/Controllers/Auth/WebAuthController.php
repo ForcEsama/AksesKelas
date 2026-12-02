@@ -78,8 +78,16 @@ class WebAuthController extends Controller
             ]);
         }
 
+        if ($role === 'admin') {
+            return redirect()->route('admin.dashboard');
+        }
+
         if ($role === 'student') {
             return redirect()->route('student.dashboard');
+        }
+
+        if ($role === 'teacher') {
+            return redirect()->route('teacher.dashboard');
         }
 
         $response = response()->view('auth.success', [

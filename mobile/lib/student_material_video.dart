@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'app_icon.dart';
 
-const _videoDarkBlue = Color(0xff053f5c);
-const _videoMediumBlue = Color(0xff429ebd);
+const _videoDarkBlue = Color(0xff25243f);
+const _videoMediumBlue = Color(0xff287f83);
 
 class MaterialVideoState {
   const MaterialVideoState({

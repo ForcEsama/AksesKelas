@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
@@ -140,7 +140,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfff3f6ff),
+    backgroundColor: const Color(0xfff7faf9),
     appBar: AppBar(
       leading: IconButton(
         tooltip: 'Kembali',
@@ -164,7 +164,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
           tooltip: 'Notifikasi belum tersedia',
           icon: const AppIcon(
             name: AppIconName.notifications,
-            color: Color(0xff075fe1),
+            color: Color(0xff287f83),
           ),
         ),
         SizedBox(width: 6),
@@ -632,7 +632,7 @@ class _SubjectCard extends StatelessWidget {
             ),
           ),
         ),
-        const AppIcon(name: AppIconName.arrowRight, color: Color(0xff075fe1)),
+        const AppIcon(name: AppIconName.arrowRight, color: Color(0xff287f83)),
       ],
     ),
   );

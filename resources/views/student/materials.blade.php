@@ -20,7 +20,7 @@
         <header class="student-topbar materials-topbar">
             <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
             <div class="student-page-title"><h1>Materi Pembelajaran</h1><p>Materi yang diterbitkan untuk kelas aktif Anda.</p></div>
-            <div class="student-top-actions"><span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span><span class="dashboard-account-name">{{ $studentName }}</span><form class="dashboard-top-logout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit" aria-label="Keluar">Keluar</button></form></div>
+            <div class="student-top-actions"><span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span><span class="dashboard-account-name">{{ $studentName }}</span></div>
         </header>
         <div class="student-content materials-content">
             <section class="materials-heading"><div><p class="materials-kicker">Kelas aktif</p><h2 id="materials-class-name">Materi untuk kelas Anda</h2><p id="materials-class-meta">Daftar materi yang tersedia akan ditampilkan di sini.</p></div><label class="materials-filter-label" for="materials-subject">Mata pelajaran<select id="materials-subject" disabled><option value="">Semua mata pelajaran</option></select></label></section>
@@ -68,7 +68,8 @@
                 ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(publishedAt)
                 : null;
             const detailUrl = `{{ url('/materi') }}/${encodeURIComponent(material.id)}`;
-            return `<article class="materials-card"><div class="materials-card-icon">${icon(material.content_type === 'link' ? 'external-link' : material.content_type === 'text' ? 'book-open' : 'file-text')}</div><div class="materials-card-copy"><div class="materials-card-meta"><span>${escapeHtml(material.subject?.name || 'Mata pelajaran belum tersedia')}</span><span>${escapeHtml(typeLabel(material.content_type))}</span></div><h2><a class="materials-detail-card-link" href="${escapeHtml(detailUrl)}">${escapeHtml(material.title)}</a></h2>${material.description ? `<p>${escapeHtml(material.description)}</p>` : ''}${publishedDate ? `<time datetime="${escapeHtml(material.published_at)}">Diterbitkan ${escapeHtml(publishedDate)}</time>` : ''}</div></article>`;
+            const contentKind = ['text', 'link', 'pdf', 'image', 'video'].includes(material.content_type) ? material.content_type : 'other';
+            return `<article class="materials-card materials-card--${contentKind}"><div class="materials-card-icon">${icon(material.content_type === 'link' ? 'external-link' : material.content_type === 'text' ? 'book-open' : 'file-text')}</div><div class="materials-card-copy"><div class="materials-card-meta"><span>${escapeHtml(material.subject?.name || 'Mata pelajaran belum tersedia')}</span><span>${escapeHtml(typeLabel(material.content_type))}</span></div><h2><a class="materials-detail-card-link" href="${escapeHtml(detailUrl)}">${escapeHtml(material.title)}</a></h2>${material.description ? `<p>${escapeHtml(material.description)}</p>` : ''}${publishedDate ? `<time datetime="${escapeHtml(material.published_at)}">Diterbitkan ${escapeHtml(publishedDate)}</time>` : ''}</div></article>`;
         }).join('');
         state.innerHTML = `${cards}${currentPage < lastPage ? '<div class="materials-more-wrap"><button type="button" data-more>Muat materi berikutnya</button></div>' : ''}`;
     };

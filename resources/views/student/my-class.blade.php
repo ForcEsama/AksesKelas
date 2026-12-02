@@ -22,11 +22,8 @@
             <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
             <div class="student-page-title"><h1>Kelas Saya</h1><p>Kelola kelas utama, lihat mata pelajaran, dan akses semua aktivitas pembelajaran.</p></div>
             <div class="student-top-actions">
-                <label class="dashboard-search"><span class="sr-only">Cari kelas atau mata pelajaran</span><input type="search" placeholder="Cari kelas, mata pelajaran" disabled><x-icon name="search" /></label>
-                <button class="dashboard-icon-button" type="button" disabled aria-label="Notifikasi belum tersedia"><x-icon name="bell" /></button>
                 <span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span>
                 <span class="dashboard-account-name">{{ $studentName }}</span>
-                <form class="dashboard-top-logout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit" aria-label="Keluar">Keluar</button></form>
             </div>
         </header>
 
@@ -74,7 +71,7 @@
             </section>
             <nav class="my-class-feature-nav" aria-label="Fitur kelas">
                 <a class="is-active" href="#ringkasan" aria-current="page">${icon('list-checks')}Ringkasan</a>
-                <button type="button" disabled>${icon('library')}Mata Pelajaran</button><button type="button" disabled>${icon('book-open')}Materi</button><button type="button" disabled>${icon('clipboard-list')}Tugas</button><button type="button" disabled>${icon('clipboard-check')}Evaluasi</button><button type="button" disabled>${icon('users-round')}Anggota</button><button type="button" disabled>${icon('bell')}Pengumuman</button>
+                <a href="#subject-list-title">${icon('library')}Mata Pelajaran</a><a href="{{ route('student.materials') }}">${icon('book-open')}Materi Pembelajaran</a>
             </nav>
             <div class="my-class-grid" id="ringkasan">
                 <section class="panel-card my-class-summary" aria-labelledby="class-summary-title"><div class="my-class-panel-heading"><h2 id="class-summary-title">Ringkasan Kelas</h2></div><div class="my-class-metrics">
