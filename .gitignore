@@ -46,3 +46,4 @@ mobile/android/key.properties
 /screenshots/edge-profile/
 /screenshots/edge-login-profile/
 /screenshots/edge-login-mobile-profile/
+/mobile/test/failures/
