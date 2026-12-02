@@ -114,4 +114,9 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'login_rate_limit' => [
+        'ip_max_attempts' => (int) env('AUTH_LOGIN_IP_MAX_ATTEMPTS', 30),
+        'ip_decay_seconds' => (int) env('AUTH_LOGIN_IP_DECAY_SECONDS', 900),
+    ],
+
 ];

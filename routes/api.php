@@ -1,0 +1,205 @@
+
+<?php
+
+use App\Http\Controllers\Api\Admin\AcademicYearController;
+use App\Http\Controllers\Api\Admin\ClassController;
+use App\Http\Controllers\Api\Admin\ClassSubjectController;
+use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\StudentAssignmentController;
+use App\Http\Controllers\Api\Admin\StudentController;
+use App\Http\Controllers\Api\Admin\SubjectController;
+use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
+use App\Http\Controllers\Api\Admin\TeacherController;
+use App\Http\Controllers\Api\Admin\UserRoleController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\StudentDashboardController;
+use App\Http\Controllers\Api\StudentLearningMaterialController;
+use App\Http\Controllers\Api\StudentMyClassController;
+use App\Http\Controllers\Api\TeacherClassController;
+use App\Http\Controllers\Api\TeacherDashboardController;
+use App\Http\Controllers\Api\TeacherLearningMaterialController;
+use App\Http\Middleware\ThrottleLoginAttempts;
+use Illuminate\Support\Facades\Route;
+
+// =====================================================
+// PUBLIC API
+// =====================================================
+
+// Login
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware(ThrottleLoginAttempts::class.':api');
+
+// =====================================================
+// PROTECTED API
+// =====================================================
+
+Route::middleware(['auth:sanctum', 'active'])->group(function () {
+
+    // Logout dan profil pengguna
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/user', [AuthController::class, 'profile']);
+
+    // =================================================
+    // ADMIN API
+    // =================================================
+
+    Route::middleware('role:admin')
+        ->prefix('admin')
+        ->group(function () {
+
+            // Dashboard Admin
+            Route::get('/dashboard', AdminDashboardController::class);
+
+            Route::get('/academic-years', [AcademicYearController::class, 'index']);
+            Route::post('/academic-years', [AcademicYearController::class, 'store']);
+            Route::get('/academic-years/{academicYear}', [AcademicYearController::class, 'show']);
+            Route::patch('/academic-years/{academicYear}', [AcademicYearController::class, 'update']);
+            Route::patch('/academic-years/{academicYear}/activate', [AcademicYearController::class, 'activate']);
+            Route::patch('/academic-years/{academicYear}/deactivate', [AcademicYearController::class, 'deactivate']);
+
+            Route::get('/subjects', [SubjectController::class, 'index']);
+            Route::post('/subjects', [SubjectController::class, 'store']);
+            Route::patch('/subjects/{subject}', [SubjectController::class, 'update']);
+            Route::patch('/subjects/{subject}/activate', [SubjectController::class, 'activate']);
+            Route::patch('/subjects/{subject}/deactivate', [SubjectController::class, 'deactivate']);
+
+            // -----------------------------------------
+            // Pengelolaan Kelas
+            // -----------------------------------------
+
+            Route::get('/classes', [ClassController::class, 'index']);
+            Route::post('/classes', [ClassController::class, 'store']);
+            Route::get('/classes/{class}', [ClassController::class, 'show']);
+            Route::put('/classes/{class}', [ClassController::class, 'update']);
+            Route::delete('/classes/{class}', [ClassController::class, 'destroy']);
+
+            Route::get('/classes/{class}/subjects', [ClassSubjectController::class, 'index']);
+            Route::post('/classes/{class}/subjects', [ClassSubjectController::class, 'store']);
+            Route::delete('/classes/{class}/subjects/{subject}', [ClassSubjectController::class, 'destroy']);
+
+            // -----------------------------------------
+            // Pengelolaan Guru
+            // -----------------------------------------
+
+            Route::get('/teachers', [TeacherController::class, 'index']);
+            Route::post('/teachers', [TeacherController::class, 'store']);
+            Route::get('/teachers/{teacher}', [TeacherController::class, 'show']);
+            Route::put('/teachers/{teacher}', [TeacherController::class, 'update']);
+
+            Route::patch(
+                '/teachers/{teacher}/deactivate',
+                [TeacherController::class, 'destroy']
+            );
+
+            Route::patch(
+                '/teachers/{teacher}/activate',
+                [TeacherController::class, 'activate']
+            );
+
+            Route::patch('/users/{user}/role', [UserRoleController::class, 'update']);
+
+            // -----------------------------------------
+            // Penugasan Guru ke Kelas
+            // -----------------------------------------
+
+            Route::get(
+                '/classes/{class}/teachers',
+                [TeacherAssignmentController::class, 'index']
+            );
+
+            Route::post(
+                '/classes/{class}/teachers',
+                [TeacherAssignmentController::class, 'store']
+            );
+
+            Route::delete(
+                '/classes/{class}/teachers/{teacher}',
+                [TeacherAssignmentController::class, 'destroy']
+            );
+
+            // -----------------------------------------
+            // Pengelolaan Siswa
+            // -----------------------------------------
+
+            Route::get('/students', [StudentController::class, 'index']);
+            Route::post('/students', [StudentController::class, 'store']);
+            Route::get('/students/{student}', [StudentController::class, 'show']);
+            Route::put('/students/{student}', [StudentController::class, 'update']);
+
+            Route::patch(
+                '/students/{student}/deactivate',
+                [StudentController::class, 'destroy']
+            );
+
+            Route::patch(
+                '/students/{student}/activate',
+                [StudentController::class, 'activate']
+            );
+
+            // -----------------------------------------
+            // Penempatan dan Pemindahan Siswa
+            // -----------------------------------------
+
+            Route::get(
+                '/classes/{class}/students',
+                [StudentAssignmentController::class, 'index']
+            );
+
+            Route::post(
+                '/classes/{class}/students',
+                [StudentAssignmentController::class, 'store']
+            );
+
+            Route::post(
+                '/students/{student}/transfer-class',
+                [StudentAssignmentController::class, 'transfer']
+            );
+
+        });
+
+    // =================================================
+    // TEACHER API
+    // =================================================
+
+    Route::middleware('role:teacher')
+        ->prefix('teacher')
+        ->group(function () {
+
+            // Dashboard Guru
+            Route::get('/dashboard', [TeacherDashboardController::class, 'show']);
+
+            // Daftar kelas yang ditugaskan kepada Guru
+            Route::get('/classes', [TeacherClassController::class, 'index']);
+
+            Route::get('/materials', [TeacherLearningMaterialController::class, 'index']);
+            Route::post('/materials', [TeacherLearningMaterialController::class, 'store']);
+            Route::get('/materials/{material}', [TeacherLearningMaterialController::class, 'show']);
+            Route::patch('/materials/{material}', [TeacherLearningMaterialController::class, 'update']);
+            Route::post('/materials/{material}/publish', [TeacherLearningMaterialController::class, 'publish']);
+            Route::post('/materials/{material}/archive', [TeacherLearningMaterialController::class, 'archive']);
+            Route::post('/materials/{material}/attachments', [TeacherLearningMaterialController::class, 'attach']);
+            Route::delete(
+                '/materials/{material}/attachments/{attachment}',
+                [TeacherLearningMaterialController::class, 'removeAttachment'],
+            );
+        });
+
+    // =================================================
+    // STUDENT API
+    // =================================================
+
+    Route::middleware('role:student')
+        ->prefix('student')
+        ->group(function () {
+
+            Route::get('/my-class', [StudentMyClassController::class, 'show']);
+            Route::get('/dashboard', [StudentDashboardController::class, 'show']);
+            Route::get('/materials', [StudentLearningMaterialController::class, 'index']);
+            Route::get('/materials/{material}', [StudentLearningMaterialController::class, 'show']);
+            Route::get(
+                '/materials/{material}/attachments/{attachment}',
+                [StudentLearningMaterialController::class, 'attachment'],
+            );
+        });
+
+});

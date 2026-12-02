@@ -1,0 +1,106 @@
+# Backend API contract — Fase 3
+
+API routes use the `/api` prefix. Protected routes require Sanctum authentication and an active account. Admin, teacher, and student routes also require the matching server-side role; a role supplied by a client is never used as authorization.
+
+## Response envelope
+
+New and normalized responses use this base shape:
+
+```json
+{
+  "message": "Request completed.",
+  "data": {}
+}
+```
+
+An empty successful result uses `data: null`; an empty collection uses `data: []`. Validation failures return HTTP 422 and include field errors:
+
+```json
+{
+  "message": "The given data was invalid.",
+  "data": null,
+  "errors": {
+    "field": ["A validation message."]
+  }
+}
+```
+
+Authentication failures use 401, authorization failures use 403, missing resources use 404, conflicts use 409, throttling uses 429 with `Retry-After`, and unexpected API errors use a generic 500 message. Errors have `data: null`; unexpected errors do not expose exception details.
+
+Login and profile keep their pre-existing root `user`, `token`, and `token_type` fields for current clients. The canonical login payload is also available at `data` (including `data.user.role`, `data.token`, and `data.token_type`); profile is available at `data.user`. The root aliases are compatibility fields, not separate sources of authority. Login's `user.role` is the active role resolved by Laravel.
+
+## Authentication and user
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/login` | Public, rate limited | Issue a 30-day Sanctum bearer token after credential and account checks. |
+| POST | `/api/logout` | Sanctum, active | Revoke the current bearer token; stateful cookie requests cannot revoke a bearer token and receive a clear client error. |
+| GET | `/api/user` | Sanctum, active | Return authenticated user's profile and active role. |
+
+Website sign-in/out remains on Laravel web session routes; API bearer tokens are for API clients.
+
+## Dashboard, student and teacher
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/admin/dashboard` | Admin | Global school, user, student, teacher, class and academic-year counts. |
+| GET | `/api/teacher/dashboard` | Teacher | Current-year assigned-class and student summary for the authenticated teacher. |
+| GET | `/api/teacher/classes` | Teacher | Active current-year classes assigned to the authenticated teacher. |
+| GET | `/api/student/dashboard` | Student | Dashboard summary using the same current-class selection as My Class. |
+| GET | `/api/student/my-class` | Student | Active current-year class, same-school subjects, roster count, school and available homeroom/learning summary data. |
+
+Dashboard year selection uses the school's explicit current academic-year marker and active state. It does not infer the current year by sorting year labels. A missing or contradictory current-year setup fails closed rather than returning a potentially incorrect class.
+
+## Admin academic management
+
+The admin is a global administrator, constrained to the single active admin account. The school is explicit in create/list filters; nested class/subject/year relationships are checked server-side for the same school.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/academic-years?school_id={id}` | List academic years; optional school filter. |
+| POST | `/api/admin/academic-years` | Create a year for a school. |
+| GET | `/api/admin/academic-years/{academicYear}` | Read one year. |
+| PATCH | `/api/admin/academic-years/{academicYear}` | Update year fields; setting `is_current: true` activates it and atomically clears the former current year for that school. |
+| PATCH | `/api/admin/academic-years/{academicYear}/activate` | Activate a year without making it current. |
+| PATCH | `/api/admin/academic-years/{academicYear}/deactivate` | Deactivate a non-current year. The current year cannot be deactivated. |
+| GET | `/api/admin/subjects?school_id={id}` | List subjects; optional school filter. |
+| POST | `/api/admin/subjects` | Create a school subject. |
+| PATCH | `/api/admin/subjects/{subject}` | Update a subject. |
+| PATCH | `/api/admin/subjects/{subject}/activate` | Activate a subject. |
+| PATCH | `/api/admin/subjects/{subject}/deactivate` | Deactivate a subject while retaining its history. |
+| GET | `/api/admin/classes/{class}/subjects` | List class subject mappings. |
+| POST | `/api/admin/classes/{class}/subjects` | Assign a same-school active subject to a class. |
+| DELETE | `/api/admin/classes/{class}/subjects/{subject}` | Soft-disable the mapping and retain its history. |
+
+Academic-year changes lock the school row in a transaction to serialize selection of the current year. Assignment operations validate school relationships and retain mapping history. Database uniqueness remains the final guard against duplicate records.
+
+## Admin classes, assignments and accounts
+
+These existing endpoints retain their paths and are protected by `auth:sanctum`, active-account middleware, and admin role middleware:
+
+| Method | Path |
+| --- | --- |
+| GET, POST | `/api/admin/classes` |
+| GET, PUT, DELETE | `/api/admin/classes/{class}` |
+| GET, POST | `/api/admin/classes/{class}/students` |
+| POST | `/api/admin/students/{student}/transfer-class` |
+| GET, POST | `/api/admin/classes/{class}/teachers` |
+| DELETE | `/api/admin/classes/{class}/teachers/{teacher}` |
+| GET, POST | `/api/admin/students` |
+| GET, PUT | `/api/admin/students/{student}` |
+| PATCH | `/api/admin/students/{student}/activate` |
+| PATCH | `/api/admin/students/{student}/deactivate` |
+| GET, POST | `/api/admin/teachers` |
+| GET, PUT | `/api/admin/teachers/{teacher}` |
+| PATCH | `/api/admin/teachers/{teacher}/activate` |
+| PATCH | `/api/admin/teachers/{teacher}/deactivate` |
+| PATCH | `/api/admin/users/{user}/role` |
+
+Class assignment endpoints validate account role, active status, school and academic year on the server. Deactivation revokes the account's Sanctum tokens and database-backed website sessions in the same transaction; if atomic session invalidation is unavailable, the change fails closed.
+
+## Compatibility notes
+
+- Successful endpoints that previously returned a JSON object keep their existing keys; the normalizer adds `data` if it was absent. Existing list `data` values remain lists and are not wrapped a second time.
+- Login/profile aliases are intentionally retained until both website and Android consumers have migrated and compatibility can be retired separately.
+- Admin dashboard counts are global because the product decision defines one global administrator. Teacher and student data are scoped to the authenticated user's school and identity.
+- No endpoint trusts `user_id` from the request to choose student data.

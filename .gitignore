@@ -41,3 +41,8 @@ mobile/android/key.properties
 # Sensitive files
 *.jks
 *.keystore
+
+# Local browser profiles used for visual QA
+/screenshots/edge-profile/
+/screenshots/edge-login-profile/
+/screenshots/edge-login-mobile-profile/
