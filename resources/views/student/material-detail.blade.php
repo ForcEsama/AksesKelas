@@ -9,25 +9,18 @@
         @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/student-material-detail.js'])
     @endif
 </head>
-<body class="student-dashboard-page materials-page">
+<body>
 @include('components.lucide-sprite')
-@php
-    $initials = collect(explode(' ', trim($studentName)))->filter()->map(fn ($part) => mb_substr($part, 0, 1))->take(2)->implode('');
-@endphp
-<div class="student-dashboard">
-    @include('student.partials.sidebar', ['activePage' => 'materials'])
-    <main class="student-main" id="main-content">
-        <header class="student-topbar materials-topbar">
-            <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
-            <div class="student-page-title"><h1>Detail Materi</h1><p>Materi yang diterbitkan untuk kelas aktif Anda.</p></div>
-            <div class="student-top-actions"><span class="dashboard-avatar" aria-hidden="true">{{ $initials }}</span><span class="dashboard-account-name">{{ $studentName }}</span></div>
-        </header>
-        <div class="student-content materials-content materials-detail-content">
-            <a class="materials-detail-back" href="{{ route('student.materials') }}"><x-icon name="arrow-left" />Kembali ke daftar materi</a>
+<div class="min-h-screen">
+    <main class="min-w-0 pb-24 lg:pb-0" id="main-content">
+        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#page-content">Lewati ke konten utama</a>
+        @include('student.partials.topbar', ['activePage' => 'materials'])
+        <div class="mx-auto w-full max-w-7xl px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="page-content" tabindex="-1">
+            <a class="mb-5 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft" href="{{ route('student.materials') }}"><x-icon name="arrow-left" />Kembali ke daftar materi</a>
             <div
                 id="material-detail"
                 data-material-detail
-                class="materials-detail-state"
+                class="min-h-40"
                 data-detail-endpoint="{{ url('/api/student/materials/'.$materialId) }}"
                 data-class-endpoint="{{ url('/api/student/my-class') }}"
                 data-list-url="{{ route('student.materials') }}"
@@ -36,7 +29,7 @@
                 aria-live="polite"
                 aria-busy="true"
             >
-                <div class="materials-message"><span class="my-class-spinner" aria-hidden="true"></span><p>Memuat detail materi…</p></div>
+                <div class="rounded-xl border border-ak-line bg-ak-surface p-6 text-sm text-ak-muted">Memuat detail materi…</div>
             </div>
         </div>
     </main>

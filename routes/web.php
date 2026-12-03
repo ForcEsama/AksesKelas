@@ -10,7 +10,7 @@ use App\Http\Controllers\TeacherDashboardPageController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [WebAuthController::class, 'showLogin'])->name('home');
+Route::get('/', fn () => view('home'))->name('home');
 Route::get('/login', [WebAuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [WebAuthController::class, 'login'])
     ->middleware(ThrottleLoginAttempts::class.':web')

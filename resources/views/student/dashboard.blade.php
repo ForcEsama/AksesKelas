@@ -4,94 +4,65 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Dashboard Siswa — AksesKelas</title>
-    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
-    @endif
+    <title>Beranda siswa | AksesKelas</title>
+    @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/student-dashboard.js'])
 </head>
-<body class="student-dashboard-page">
+<body class="bg-ak-paper font-sans text-ak-ink">
 @include('components.lucide-sprite')
 @php
     $studentName = $dashboard['student']['name'] ?? 'Siswa';
     $activeClass = $dashboard['class'] ?? null;
     $schoolName = $activeClass['school_name'] ?? $dashboard['student']['school_name'] ?? null;
-    $metrics = $dashboard['metrics'] ?? [];
-    $metric = static fn ($key) => $metrics[$key] ?? null;
-    $displayMetric = static fn ($value) => $value === null ? '—' : $value;
-    $progressAvailable = $metric('progress_percent') !== null;
+    $subjectCount = $dashboard['metrics']['subjects_total'] ?? null;
 @endphp
-<div class="student-dashboard" id="dashboard">
-    @include('student.partials.sidebar', ['activePage' => 'dashboard'])
-
-    <main class="student-main" id="main-content">
-        <header class="student-topbar">
-            <div class="student-mobile-brand"><span class="dashboard-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor"/><path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor"/></svg></span><strong>AksesKelas</strong></div>
-            <div class="student-page-title"><h1>Dashboard Siswa</h1><p>Selamat datang kembali, {{ $studentName }}.</p></div>
-            <div class="student-top-actions">
-                <span class="dashboard-avatar" aria-hidden="true">{{ collect(explode(' ', trim($studentName)))->filter()->map(fn ($part) => mb_substr($part, 0, 1))->take(2)->implode('') }}</span>
-                <span class="dashboard-account-name">{{ $studentName }}</span>
+<div class="min-h-screen">
+    <main class="min-w-0 pb-24 lg:pb-0" id="main-content">
+        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#page-content">Lewati ke konten utama</a>
+        @include('student.partials.topbar', ['studentName' => $studentName, 'activePage' => 'dashboard'])
+        <div class="mx-auto grid w-full max-w-7xl gap-8 px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="page-content" tabindex="-1">
+            <div>
+                <p class="text-sm font-medium text-ak-teal-dark">Ruang belajar</p>
+                <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Beranda siswa</h1>
+                <p class="mt-2 max-w-2xl text-sm leading-6 text-ak-muted sm:text-base">Kelas dan materi yang tersedia untuk Anda.</p>
             </div>
-        </header>
-
-        <div class="student-content">
-            <section class="student-class-banner" aria-labelledby="active-class-title">
-                <img src="{{ asset('images/dashboard/student-web.png') }}" alt="Siswa dengan latar sekolah dan lingkungan hijau" class="student-class-banner-image">
-                <div class="student-class-banner-copy">
-                    <p class="banner-kicker">Kelas aktif</p>
-                    <h2 id="active-class-title">{{ $activeClass['name'] ?? 'Anda belum memiliki kelas aktif' }}</h2>
-                    <p><x-icon name="calendar-days" /> {{ $activeClass['academic_year'] ?? 'Tahun ajaran belum tersedia' }}</p>
-                    <p><x-icon name="school" /> {{ $schoolName ?? 'Sekolah belum tersedia' }}</p>
-                    <p><x-icon name="graduation-cap" /> Wali kelas: {{ $activeClass['homeroom_teacher'] ?? 'Belum tersedia' }}</p>
+            <section class="grid overflow-hidden rounded-2xl bg-ak-navy text-white shadow-sm md:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]" aria-labelledby="active-class-title">
+                <div class="flex min-w-0 flex-col justify-center p-6 sm:p-8 lg:p-10">
+                    <p class="text-sm font-medium text-teal-100">Kelas aktif</p>
+                    <h2 class="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl" id="active-class-title">{{ $activeClass['name'] ?? 'Anda belum memiliki kelas aktif' }}</h2>
+                    <p class="mt-3 text-sm text-blue-100">{{ $schoolName ?? 'Sekolah belum tersedia' }}</p>
+                    <p class="mt-1 text-sm text-blue-100">{{ $activeClass['academic_year'] ?? 'Tahun ajaran belum tersedia' }}</p>
+                    <a class="mt-6 inline-flex min-h-11 w-fit items-center justify-center gap-2 rounded-lg bg-ak-teal px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-teal-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href="{{ route('student.my-class') }}">
+                        Lihat kelas <x-icon name="arrow-right" class="size-4" />
+                    </a>
                 </div>
-                @if ($activeClass)
-                    <span class="student-class-status"><x-icon name="circle-check" /> Aktif</span>
-                @endif
+                <img class="hidden h-full min-h-64 w-full object-cover md:block" src="{{ asset('images/dashboard/student-web.png') }}" alt="" width="1200" height="800" fetchpriority="high">
             </section>
-
-            <div class="student-dashboard-grid">
-                <section class="dashboard-panel activity-summary" aria-labelledby="summary-title">
-                    <div class="dashboard-panel-heading"><h2 id="summary-title">Ringkasan Aktivitas</h2></div>
-                    <div class="summary-cards">
-                        <article class="summary-card summary-blue"><x-icon name="book-open" class="summary-icon" /><strong>{{ $displayMetric($metric('materials_total')) }}</strong><span>Materi</span></article>
-                        <article class="summary-card summary-purple"><x-icon name="clipboard-list" class="summary-icon" /><strong>{{ $displayMetric($metric('active_tasks')) }}</strong><span>Tugas aktif</span></article>
-                        <article class="summary-card summary-green"><x-icon name="clipboard-check" class="summary-icon" /><strong>{{ $displayMetric($metric('evaluations_total')) }}</strong><span>Evaluasi</span></article>
-                        <article class="summary-card summary-cyan"><x-icon name="chart-no-axes-combined" class="summary-icon" /><strong>{{ $metric('progress_percent') === null ? '—' : $metric('progress_percent'). '%' }}</strong><span>Progres</span></article>
+            <section class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,0.45fr)]" aria-label="Ringkasan kelas">
+                <div class="rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-6">
+                    <p class="text-sm text-ak-muted">Mata pelajaran di kelas</p>
+                    <p class="mt-2 text-3xl font-semibold tabular-nums text-ak-navy">{{ $subjectCount ?? 'Belum tersedia' }}</p>
+                </div>
+                <a class="flex min-h-28 items-center justify-between gap-4 rounded-xl border border-ak-line bg-ak-teal-soft p-5 text-ak-navy no-underline transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('student.materials') }}">
+                    <span><strong class="block font-semibold">Materi pembelajaran</strong><span class="mt-1 block text-sm text-ak-muted">Buka materi untuk kelas Anda</span></span>
+                    <x-icon name="arrow-right" class="size-5 shrink-0 text-ak-brand" />
+                </a>
+            </section>
+            <section aria-labelledby="recent-materials-title">
+                <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-semibold text-ak-navy" id="recent-materials-title">Materi pembelajaran</h2>
+                        <p class="mt-1 text-sm text-ak-muted">Materi yang diterbitkan untuk kelas aktif Anda.</p>
                     </div>
-                    <p class="dashboard-data-note">Ringkasan akan terisi saat data pembelajaran tersedia.</p>
-                </section>
-
-                <section class="dashboard-panel progress-panel" aria-labelledby="progress-title">
-                    <div class="dashboard-panel-heading"><h2 id="progress-title">Progres Belajar</h2><span class="dashboard-link-muted">Rincian belum tersedia</span></div>
-                    <div class="progress-content">
-                        <div
-                            class="progress-ring {{ $progressAvailable ? 'progress-ring-has-data' : 'progress-ring-empty' }}"
-                            role="img"
-                            aria-label="{{ $progressAvailable ? 'Progres belajar '.$metric('progress_percent').' persen' : 'Progres belajar belum tersedia' }}"
-                            @if ($progressAvailable) style="--progress-value: {{ max(0, min(100, (float) $metric('progress_percent'))) }}%" @endif
-                        ><span>{{ $progressAvailable ? $metric('progress_percent').'%' : '' }}</span></div>
-                        <ul class="progress-breakdown">
-                            <li><x-icon name="book-open" class="progress-item-icon" />Materi selesai <strong>{{ $displayMetric($metric('materials_completed')) }}</strong></li>
-                            <li><x-icon name="clipboard-list" class="progress-item-icon" />Tugas selesai <strong>{{ $displayMetric($metric('tasks_completed')) }}</strong></li>
-                            <li><x-icon name="clipboard-check" class="progress-item-icon" />Evaluasi selesai <strong>{{ $displayMetric($metric('evaluations_completed')) }}</strong></li>
-                        </ul>
-                    </div>
-                </section>
-
-                <section class="dashboard-panel upcoming-panel" aria-labelledby="upcoming-title">
-                    <div class="dashboard-panel-heading"><h2 id="upcoming-title">Tugas Mendatang</h2><span class="dashboard-link-muted">Belum tersedia</span></div>
-                    <div class="dashboard-empty-state"><x-icon name="clipboard-list" /><p>Data tugas belum tersedia.</p></div>
-                </section>
-
-                <section class="dashboard-panel recommendations-panel" aria-labelledby="recommendations-title">
-                    <div class="dashboard-panel-heading"><h2 id="recommendations-title"><x-icon name="sparkles" /> Rekomendasi Belajar</h2><span class="dashboard-info-mark" aria-label="Fitur rekomendasi belum tersedia"><x-icon name="info" /></span></div>
-                    <div class="dashboard-empty-state"><x-icon name="sparkles" /><p>Rekomendasi belajar belum tersedia.</p></div>
-                </section>
-
-                <section class="dashboard-panel recent-panel" aria-labelledby="recent-title">
-                    <div class="dashboard-panel-heading"><h2 id="recent-title">Aktivitas Terbaru</h2><span class="dashboard-link-muted">Belum tersedia</span></div>
-                    <div class="dashboard-empty-state"><x-icon name="list-checks" /><p>Aktivitas pembelajaran belum tersedia.</p></div>
-                </section>
-            </div>
+                    <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-ak-brand transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('student.materials') }}">Lihat semua <x-icon name="arrow-right" class="size-4" /></a>
+                </div>
+                <div id="dashboard-materials" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-endpoint="{{ url('/api/student/materials') }}" data-detail-url="{{ url('/materi') }}" data-class-url="{{ route('student.my-class') }}" role="status" aria-live="polite" aria-busy="true">
+                    <p class="rounded-xl border border-ak-line bg-ak-surface p-5 text-sm text-ak-muted">Memuat materi pembelajaran…</p>
+                </div>
+            </section>
+            <section class="rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-6" aria-labelledby="availability-title">
+                <h2 class="text-base font-semibold text-ak-navy" id="availability-title">Fitur belajar lainnya</h2>
+                <p class="mt-1 text-sm leading-6 text-ak-muted">Tugas dan evaluasi, progres belajar, rekomendasi, serta pengaturan aksesibilitas belum tersedia di website.</p>
+            </section>
         </div>
     </main>
 </div>

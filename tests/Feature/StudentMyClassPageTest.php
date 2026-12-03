@@ -89,22 +89,14 @@ class StudentMyClassPageTest extends TestCase
             ->assertSee(route('student.dashboard'))
             ->assertSee('Menu siswa')
             ->assertSee('Beranda')
-            ->assertSee('Kelas Saya')
             ->assertSee('Materi Pembelajaran')
             ->assertSee(route('student.materials'))
-            ->assertSee('Tugas &amp; Evaluasi', false)
-            ->assertSee('Progres Belajar')
-            ->assertSee('Bookmark')
-            ->assertSee('Notifikasi')
-            ->assertSee('Profil Saya')
-            ->assertSee('Pengaturan Aksesibilitas')
             ->assertDontSee('Lainnya')
             ->assertDontSee('Segera Hadir')
             ->assertSee('aria-current="page"', false)
-            ->assertSee('dashboard-nav-item is-active', false)
+            ->assertSee('bg-ak-brand-soft text-ak-brand', false)
             ->assertSee('method="POST" action="'.route('logout').'"', false)
             ->assertSee('Keluar')
-            ->assertSee('class="dashboard-nav-item is-unavailable" disabled', false)
             ->assertDontSee('student-mobile-more')
             ->assertDontSee('dashboard-nav-submenu');
     }
@@ -128,25 +120,19 @@ class StudentMyClassPageTest extends TestCase
         $this->actingAs($student, 'web')
             ->get('/dashboard')
             ->assertOk()
-            ->assertSee('Dashboard Siswa')
+            ->assertSee('Beranda siswa')
+            ->assertSee('Anda belum memiliki kelas aktif')
             ->assertSee(route('student.my-class'))
             ->assertSee('Menu siswa')
             ->assertSee('Beranda')
             ->assertSee('Kelas Saya')
             ->assertSee('Materi Pembelajaran')
-            ->assertSee('Tugas &amp; Evaluasi', false)
-            ->assertSee('Progres Belajar')
-            ->assertSee('Bookmark')
-            ->assertSee('Notifikasi')
-            ->assertSee('Profil Saya')
-            ->assertSee('Pengaturan Aksesibilitas')
             ->assertDontSee('Lainnya')
             ->assertDontSee('Segera Hadir')
             ->assertSee('aria-current="page"', false)
-            ->assertSee('dashboard-nav-item is-active', false)
+            ->assertSee('bg-ak-brand-soft text-ak-brand', false)
             ->assertSee('method="POST" action="'.route('logout').'"', false)
             ->assertSee('Keluar')
-            ->assertSee('class="dashboard-nav-item is-unavailable" disabled', false)
             ->assertDontSee('student-mobile-more')
             ->assertDontSee('dashboard-nav-submenu');
     }
@@ -201,8 +187,7 @@ class StudentMyClassPageTest extends TestCase
             ->assertSee('Materi Pembelajaran')
             ->assertSee('/api/student/materials')
             ->assertSee(route('student.my-class'))
-            ->assertSee('dashboard-nav-item is-active', false)
-            ->assertSee('student-mobile-nav-item is-active', false)
+            ->assertSee('bg-ak-brand-soft text-ak-brand', false)
             ->assertSee('aria-current="page"', false);
     }
 
@@ -218,44 +203,37 @@ class StudentMyClassPageTest extends TestCase
             ->assertSee(route('student.materials'))
             ->assertSee('data-material-detail', false)
             ->assertSee('Menu siswa')
-            ->assertSee('dashboard-nav-item is-active', false)
+            ->assertSee('aria-current="page"', false)
             ->assertDontSee('Lainnya')
             ->assertDontSee('student-mobile-more');
     }
 
-    public function test_student_sidebar_shows_all_menus_at_one_level_and_keeps_logout_separate(): void
+    public function test_student_navigation_lists_the_three_learning_destinations_and_keeps_logout_separate(): void
     {
         $student = User::where('email', 'student-page@example.test')->firstOrFail();
         $html = $this->actingAs($student, 'web')->get('/materi')->assertOk()->getContent();
 
-        $this->assertSame(1, preg_match('~<nav class="dashboard-nav"[^>]*>(.*?)</nav>~s', $html, $matches));
-        $sidebarMenu = $matches[1];
-        $this->assertSame(1, preg_match('~<nav class="student-mobile-nav"[^>]*>(.*?)</nav>~s', $html, $mobileMatches));
+        $this->assertSame(1, preg_match('~<nav[^>]*aria-label="Menu siswa"[^>]*>(.*?)</nav>~s', $html, $matches));
+        $desktopMenu = $matches[1];
+        $this->assertSame(1, preg_match('~<nav[^>]*aria-label="Navigasi siswa"[^>]*>(.*?)</nav>~s', $html, $mobileMatches));
         $mobileMenu = $mobileMatches[1];
 
-        $this->assertSame(9, preg_match_all('~class="dashboard-nav-item[^"]*"~', $sidebarMenu));
-        $mobileMenuItems = preg_split('~<form class="student-mobile-nav-logout"~', $mobileMenu)[0];
-        $this->assertSame(9, preg_match_all('~class="student-mobile-nav-item[^"]*"~', $mobileMenuItems));
+        $this->assertSame(3, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
+        $this->assertSame(3, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
         foreach ([
             'Beranda',
             'Kelas Saya',
             'Materi Pembelajaran',
-            'Progres Belajar',
-            'Tugas &amp; Evaluasi',
-            'Bookmark',
-            'Notifikasi',
-            'Profil Saya',
-            'Pengaturan Aksesibilitas',
         ] as $label) {
-            $this->assertStringContainsString($label, $sidebarMenu);
+            $this->assertStringContainsString($label, $desktopMenu);
         }
 
-        $this->assertStringNotContainsString('Lainnya', $sidebarMenu);
-        $this->assertStringNotContainsString('<details', $sidebarMenu);
-        $this->assertStringNotContainsString('dashboard-nav-submenu', $sidebarMenu);
+        $this->assertStringNotContainsString('Lainnya', $desktopMenu);
+        $this->assertStringNotContainsString('<details', $desktopMenu);
+        $this->assertStringNotContainsString('dashboard-nav-submenu', $desktopMenu);
         $this->assertStringNotContainsString('Lainnya', $mobileMenu);
         $this->assertStringNotContainsString('<details', $mobileMenu);
-        $this->assertStringContainsString('<form class="dashboard-sidebar-logout"', $html);
-        $this->assertStringContainsString('<form class="student-mobile-nav-logout"', $html);
+        $this->assertStringContainsString('action="'.route('logout').'"', $html);
+        $this->assertStringContainsString('<form', $html);
     }
 }

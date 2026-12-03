@@ -80,7 +80,7 @@ class StudentMyClassApiTest extends TestCase
             ->assertSee('VII B')
             ->assertSee('2026/2027')
             ->assertSee('Test School')
-            ->assertSee('Wali kelas: Belum tersedia');
+            ->assertSee('Kelas aktif');
     }
 
     public function test_student_without_current_class_gets_web_dashboard_empty_state(): void
@@ -93,7 +93,7 @@ class StudentMyClassApiTest extends TestCase
             ->assertOk()
             ->assertSee('Sinta Tanpa Kelas')
             ->assertSee('Anda belum memiliki kelas aktif')
-            ->assertSee('Wali kelas: Belum tersedia');
+            ->assertSee('Tahun ajaran belum tersedia');
     }
 
     public function test_teacher_and_admin_cannot_open_student_web_dashboard(): void

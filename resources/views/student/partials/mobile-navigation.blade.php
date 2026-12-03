@@ -1,19 +1,17 @@
-<nav class="student-mobile-nav" aria-label="Navigasi siswa">
-    <a class="student-mobile-nav-item {{ $activePage === 'dashboard' ? 'is-active' : '' }}" href="{{ route('student.dashboard') }}" @if ($activePage === 'dashboard') aria-current="page" @endif>
-        <x-icon name="house" /><span>Beranda</span>
+<nav class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-ak-line bg-ak-surface px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden" aria-label="Navigasi siswa">
+    <a class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand {{ $activePage === 'dashboard' ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('student.dashboard') }}" @if ($activePage === 'dashboard') aria-current="page" @endif>
+        <x-icon name="house" class="size-5" /><span>Beranda</span>
     </a>
-    <a class="student-mobile-nav-item {{ $activePage === 'my-class' ? 'is-active' : '' }}" href="{{ route('student.my-class') }}" @if ($activePage === 'my-class') aria-current="page" @endif>
-        <x-icon name="book-open" /><span>Kelas Saya</span>
+    <a class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand {{ $activePage === 'my-class' ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('student.my-class') }}" @if ($activePage === 'my-class') aria-current="page" @endif>
+        <x-icon name="school" class="size-5" /><span>Kelas</span>
     </a>
-    <a class="student-mobile-nav-item {{ $activePage === 'materials' ? 'is-active' : '' }}" href="{{ route('student.materials') }}" @if ($activePage === 'materials') aria-current="page" @endif><x-icon name="library" /><span>Materi</span></a>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="chart-no-axes-combined" /><span>Progres Belajar</span></button>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="clipboard-list" /><span>Tugas &amp; Evaluasi</span></button>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="bookmark" /><span>Bookmark</span></button>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="bell" /><span>Notifikasi</span></button>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="user-round" /><span>Profil Saya</span></button>
-    <button type="button" class="student-mobile-nav-item is-unavailable" disabled><x-icon name="accessibility" /><span>Pengaturan Aksesibilitas</span></button>
-    <form class="student-mobile-nav-logout" method="POST" action="{{ route('logout') }}">
+    <a class="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand {{ $activePage === 'materials' ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('student.materials') }}" @if ($activePage === 'materials') aria-current="page" @endif>
+        <x-icon name="library" class="size-5" /><span>Materi</span>
+    </a>
+    <form class="min-w-0" method="POST" action="{{ route('logout') }}">
         @csrf
-        <button type="submit" class="student-mobile-nav-item"><x-icon name="log-out" /><span>Keluar</span></button>
+        <button class="flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 text-xs font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" type="submit">
+            <x-icon name="log-out" class="size-5" /><span>Keluar</span>
+        </button>
     </form>
 </nav>

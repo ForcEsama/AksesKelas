@@ -31,6 +31,41 @@ if (detailRoot) {
 
     const icon = (name) => `<svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#lucide-${name}"></use></svg>`;
 
+    const tailwindClasses = {
+        'lucide-icon': 'size-5 shrink-0',
+        'materials-detail-attachment': 'min-w-0 rounded-xl border border-ak-line bg-white p-4',
+        'materials-detail-attachments': 'grid gap-4 sm:grid-cols-2',
+        'materials-detail-card': 'overflow-hidden rounded-2xl border border-ak-line bg-white',
+        'materials-detail-description': 'mt-2 whitespace-pre-line text-sm leading-7 text-ak-ink',
+        'materials-detail-external-link': 'mt-3 inline-flex min-h-11 items-center gap-2 break-all rounded-lg px-3 text-sm font-medium text-ak-brand underline decoration-ak-brand/40 underline-offset-4 hover:bg-ak-brand-soft',
+        'materials-detail-file-link': 'mt-3 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark',
+        'materials-detail-file-meta': 'mt-2 text-xs text-ak-muted',
+        'materials-detail-header': 'border-b border-ak-line bg-ak-paper p-5 sm:p-7',
+        'materials-detail-image-link': 'block overflow-hidden rounded-lg bg-ak-paper',
+        'materials-detail-image': 'aspect-video w-full object-contain',
+        'materials-detail-meta': 'mt-4 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-5 text-ak-muted',
+        'materials-detail-pdf': 'mt-3 aspect-video w-full rounded-lg border border-ak-line bg-ak-paper',
+        'materials-detail-section': 'border-b border-ak-line p-5 last:border-0 sm:p-7',
+        'materials-detail-text': 'mt-3 whitespace-pre-line text-sm leading-7 text-ak-ink',
+        'materials-detail-video': 'mt-3 aspect-video w-full rounded-lg bg-black',
+        'materials-error': 'rounded-xl border border-red-200 bg-white p-6 sm:p-8',
+        'materials-kicker': 'text-sm font-medium text-ak-teal-dark',
+        'materials-message': 'rounded-xl border border-ak-line bg-white p-6 text-sm text-ak-muted',
+        'my-class-spinner': 'mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand motion-reduce:animate-none',
+    };
+
+    function applyTailwindClasses() {
+        Object.entries(tailwindClasses).forEach(([hook, classes]) => {
+            detailState.querySelectorAll('.' + hook).forEach((element) => element.classList.add(...classes.split(' ')));
+        });
+        detailState.querySelectorAll('.materials-detail-header h2').forEach((element) => element.classList.add('mt-2', 'text-xl', 'font-semibold', 'tracking-tight', 'text-ak-navy', 'sm:text-2xl'));
+        detailState.querySelectorAll('.materials-detail-section h2, .materials-detail-attachment h3').forEach((element) => element.classList.add('text-base', 'font-semibold', 'text-ak-navy'));
+        detailState.querySelectorAll('.materials-detail-section p:not([class]), .materials-detail-attachment figcaption').forEach((element) => element.classList.add('mt-2', 'text-sm', 'leading-6', 'text-ak-muted'));
+        detailState.querySelectorAll('.materials-error a').forEach((element) => element.classList.add('mt-3', 'inline-flex', 'min-h-11', 'items-center', 'rounded-lg', 'px-3', 'text-sm', 'font-semibold', 'text-ak-brand'));
+    }
+
+    new MutationObserver(applyTailwindClasses).observe(detailState, { childList: true, subtree: true });
+
     async function getData(url) {
         let response;
 
@@ -99,7 +134,7 @@ if (detailRoot) {
         }
 
         if (contentType === 'image' || attachment.mime_type?.startsWith('image/')) {
-            return `<figure class="materials-detail-attachment"><a class="materials-detail-image-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka gambar ${name}"><img class="materials-detail-image" src="${escapeHtml(url)}" alt="${escapeHtml(title)} — ${name}" loading="lazy" decoding="async"></a><figcaption>${name}${fileMeta}</figcaption></figure>`;
+            return `<figure class="materials-detail-attachment"><a class="materials-detail-image-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka gambar ${name}"><img class="materials-detail-image" src="${escapeHtml(url)}" alt="${escapeHtml(title)} · ${name}" loading="lazy" decoding="async"></a><figcaption>${name}${fileMeta}</figcaption></figure>`;
         }
 
         if (contentType === 'video' || attachment.mime_type?.startsWith('video/')) {

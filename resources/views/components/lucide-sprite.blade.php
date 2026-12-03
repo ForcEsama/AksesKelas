@@ -1,5 +1,8 @@
-<svg class="lucide-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<svg class="hidden" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <symbol id="lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="lucide-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="lucide-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8m8 4H8m8 4H8"/></symbol>
     <symbol id="lucide-house" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7"/><path d="M9 21v-8h6v8"/><path d="M5 9v12h14V9"/></symbol>
     <symbol id="lucide-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18V5a1 1 0 0 1 1-1h5a3 3 0 0 1 3 3 3 3 0 0 1 3-3h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-5a3 3 0 0 0-3 3 3 3 0 0 0-3-3H4a1 1 0 0 1-1-1Z"/></symbol>
     <symbol id="lucide-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="m12 6 4 14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
@@ -32,4 +35,8 @@
     <symbol id="lucide-users-round" viewBox="0 0 24 24"><path d="M18 21a7 7 0 0 0-14 0m10-16a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm2 4a4 4 0 0 0 0-8m5 20a7 7 0 0 0-5-6.7"/></symbol>
     <symbol id="lucide-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></symbol>
     <symbol id="lucide-settings-2" viewBox="0 0 24 24"><path d="M20 7h-9m-4 0H4m16 10h-5m-4 0H4"/><circle cx="14" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
+    <symbol id="lucide-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="lucide-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="lucide-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+    <symbol id="lucide-video" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482A.5.5 0 0 0 22 16.06V7.94a.5.5 0 0 0-.777-.416L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
 </svg>

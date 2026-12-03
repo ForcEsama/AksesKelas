@@ -9,6 +9,93 @@ if (root) {
     const feedback = document.querySelector('#admin-feedback');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
     const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null };
+    const adminTailwindClasses = {
+        'admin-feedback': 'mb-5 rounded-lg border p-4 text-sm leading-6',
+        'admin-state': 'rounded-xl border p-6',
+        'admin-state-error': 'border-red-200 bg-red-50 text-red-950',
+        'admin-loading': 'rounded-xl border border-ak-line bg-white p-6 text-sm text-ak-muted',
+        'admin-spinner': 'mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand motion-reduce:animate-none',
+        'admin-status': 'inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium',
+        'is-active': 'border border-teal-200 bg-ak-teal-soft text-ak-teal-dark',
+        'is-inactive': 'border border-ak-line bg-ak-paper text-ak-muted',
+        'is-error': 'border-red-200 bg-red-50 text-red-900',
+        'admin-stat-grid': 'grid gap-3 sm:grid-cols-2 xl:grid-cols-5',
+        'admin-stat': 'min-w-0 rounded-xl border border-ak-line bg-white p-4 sm:p-5',
+        'admin-section-block': 'mt-6 rounded-xl border border-ak-line bg-white p-5 sm:p-6',
+        'admin-section-heading': 'mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between',
+        'admin-text-link': 'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft',
+        'admin-table-wrap': 'w-full overflow-x-auto rounded-lg border border-ak-line',
+        'admin-cell-note': 'mt-1 block text-xs leading-5 text-ak-muted',
+        'admin-empty': 'rounded-xl border border-dashed border-ak-line bg-white p-8 text-center',
+        'admin-button': 'inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-colors disabled:opacity-60',
+        'admin-button-primary': 'bg-ak-brand text-white hover:bg-ak-brand-dark',
+        'admin-button-secondary': 'border border-ak-line bg-white text-ak-navy hover:bg-ak-paper',
+        'admin-quick-links': 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4',
+        'admin-inline-note': 'mt-4 rounded-lg bg-ak-teal-soft p-4 text-sm leading-6 text-ak-teal-dark',
+        'admin-link-button': 'inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft disabled:text-ak-muted',
+        'is-danger': 'text-red-800 hover:bg-red-50',
+        'admin-row-actions': 'flex flex-wrap gap-1',
+        'admin-list-toolbar': 'mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between',
+        'admin-filter': 'grid min-w-40 gap-1.5 text-sm font-medium text-ak-navy',
+        'admin-search': 'grid min-w-0 flex-1 gap-1.5 text-sm font-medium text-ak-navy sm:max-w-md',
+        'admin-pagination': 'mt-4 flex flex-col gap-3 text-sm text-ak-muted sm:flex-row sm:items-center sm:justify-between',
+        'visually-hidden': 'sr-only',
+        'admin-field': 'grid min-w-0 gap-1.5 text-sm font-medium text-ak-navy',
+        'admin-field-help': 'text-xs leading-5 font-normal text-ak-muted',
+        'admin-check-field': 'flex min-h-11 items-center gap-2 text-sm text-ak-ink',
+        'admin-form-grid': 'grid gap-4 sm:grid-cols-2',
+        'admin-form': 'space-y-5 px-5 pb-6 sm:px-7',
+        'admin-form-error': 'rounded-lg border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-950',
+        'admin-dialog-heading': 'px-5 pb-5 sm:px-7',
+        'admin-dialog-actions': 'mt-5 flex flex-wrap justify-end gap-2 border-t border-ak-line pt-4',
+        'admin-assignment-form': 'mt-4 flex flex-col items-start gap-3 border-t border-ak-line pt-4 sm:flex-row sm:items-end',
+        'admin-manager-empty': 'rounded-lg bg-ak-paper p-4 text-sm text-ak-muted',
+        'admin-manager-loading': 'm-5 rounded-lg bg-ak-paper p-5 text-sm text-ak-muted',
+        'admin-manager-section': 'space-y-3 border-t border-ak-line p-5 sm:p-6',
+        'admin-manager-title': 'flex items-baseline justify-between gap-3',
+        'admin-monitoring-class-list': 'mt-3 grid gap-2',
+        'admin-monitoring-classes': 'mt-5 rounded-xl border border-ak-line p-4 sm:p-5',
+        'admin-monitoring-empty': 'mt-3 rounded-lg bg-ak-paper p-4 text-sm text-ak-muted',
+        'admin-monitoring-profile': 'grid gap-3 px-5 sm:grid-cols-2 sm:px-7',
+        'admin-inline-error': 'mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-900',
+    };
+    function applyAdminTailwind(rootElement) {
+        Object.entries(adminTailwindClasses).forEach(([hook, classes]) => {
+            if (rootElement.matches?.('.' + hook)) rootElement.classList.add(...classes.split(' '));
+            rootElement.querySelectorAll('.' + hook).forEach((element) => element.classList.add(...classes.split(' ')));
+        });
+        rootElement.querySelectorAll('table').forEach((table) => {
+            table.classList.add('w-full', 'min-w-[36rem]', 'border-collapse', 'text-left', 'text-sm');
+            table.querySelectorAll('th').forEach((cell) => cell.classList.add('border-b', 'border-ak-line', 'bg-ak-paper', 'px-4', 'py-3', 'text-xs', 'font-semibold', 'text-ak-muted'));
+            table.querySelectorAll('td').forEach((cell) => cell.classList.add('border-b', 'border-ak-line', 'px-4', 'py-3', 'align-top', 'text-ak-ink', 'last:border-0'));
+        });
+        rootElement.querySelectorAll('.admin-field input, .admin-field select, .admin-field textarea, .admin-search input, .admin-filter select').forEach((field) => {
+            field.classList.add('min-h-11', 'w-full', 'rounded-lg', 'border', 'border-ak-line', 'bg-white', 'px-3', 'text-sm', 'text-ak-ink', 'focus-visible:border-ak-brand', 'disabled:bg-ak-paper');
+        });
+        rootElement.querySelectorAll('.admin-quick-links a').forEach((link) => link.classList.add('flex', 'min-h-20', 'flex-col', 'justify-center', 'rounded-xl', 'border', 'border-ak-line', 'bg-white', 'p-4', 'text-ak-navy', 'hover:border-ak-brand', 'hover:bg-ak-brand-soft'));
+        rootElement.querySelectorAll('.admin-monitoring-class-list li').forEach((item) => item.classList.add('flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2', 'rounded-lg', 'bg-ak-paper', 'p-3', 'text-sm'));
+        rootElement.querySelectorAll('.admin-monitoring-profile > div').forEach((item) => item.classList.add('rounded-lg', 'bg-ak-paper', 'p-4'));
+        rootElement.querySelectorAll('.admin-monitoring-profile dt').forEach((item) => item.classList.add('text-xs', 'font-medium', 'text-ak-muted'));
+        rootElement.querySelectorAll('.admin-monitoring-profile dd').forEach((item) => item.classList.add('mt-1', 'break-words', 'text-sm', 'font-medium', 'text-ak-navy'));
+        rootElement.querySelectorAll('.admin-stat > span, .admin-stat > small').forEach((item) => item.classList.add('block', 'text-xs', 'leading-5', 'text-ak-muted'));
+        rootElement.querySelectorAll('.admin-stat > strong').forEach((item) => item.classList.add('my-2', 'block', 'text-2xl', 'font-semibold', 'tabular-nums', 'text-ak-navy'));
+        rootElement.querySelectorAll('.admin-section-heading h2, .admin-manager-title h3').forEach((item) => item.classList.add('text-base', 'font-semibold', 'text-ak-navy'));
+        rootElement.querySelectorAll('.admin-section-heading p, .admin-dialog-heading > p').forEach((item) => item.classList.add('mt-1', 'text-sm', 'leading-6', 'text-ak-muted'));
+        rootElement.querySelectorAll('.admin-dialog-heading h2').forEach((item) => item.classList.add('text-xl', 'font-semibold', 'text-ak-navy'));
+        rootElement.querySelectorAll('.admin-empty > strong').forEach((item) => item.classList.add('block', 'font-semibold', 'text-ak-navy'));
+        rootElement.querySelectorAll('.admin-empty > p').forEach((item) => item.classList.add('mt-2', 'text-sm', 'leading-6', 'text-ak-muted'));
+        rootElement.querySelectorAll('.admin-state > strong').forEach((item) => item.classList.add('block', 'font-semibold'));
+        rootElement.querySelectorAll('.admin-state > p').forEach((item) => item.classList.add('mt-2', 'text-sm', 'leading-6'));
+        rootElement.querySelectorAll('.admin-pagination > div').forEach((item) => item.classList.add('flex', 'gap-2'));
+    }
+    const adminStylingObserver = new MutationObserver(() => {
+        applyAdminTailwind(root);
+        applyAdminTailwind(dialogContent);
+        applyAdminTailwind(headingActions);
+        applyAdminTailwind(feedback);
+    });
+    adminStylingObserver.observe(root.parentElement, { childList: true, subtree: true });
+    adminStylingObserver.observe(dialogContent, { childList: true, subtree: true });
 
     const pageConfig = {
         students: { endpoint: '/api/admin/students', singular: 'siswa', plural: 'siswa', type: 'student' },
@@ -25,7 +112,7 @@ if (root) {
     })[char]);
 
     const formatDate = (value) => {
-        if (!value) return '—';
+        if (!value) return '-';
         const date = new Date(`${value}T00:00:00`);
         return Number.isNaN(date.valueOf()) ? escapeHtml(value) : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date);
     };
@@ -66,6 +153,7 @@ if (root) {
     function showFeedback(message, kind = 'success') {
         feedback.textContent = message;
         feedback.className = `admin-feedback is-${kind}`;
+        applyAdminTailwind(feedback);
         feedback.hidden = false;
         window.clearTimeout(showFeedback.timeout);
         showFeedback.timeout = window.setTimeout(() => { feedback.hidden = true; }, 5000);
@@ -156,7 +244,7 @@ if (root) {
     }
 
     function cellRow(item) {
-        const school = item.school?.name ?? '—';
+        const school = item.school?.name ?? '-';
         const active = Boolean(item.is_active);
         if (pageConfig[section]?.readOnly) {
             return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><button class="admin-link-button" data-action="monitor" data-id="${item.id}" aria-label="Lihat ringkasan ${escapeHtml(item.name)}">Lihat ringkasan</button></td>`;
@@ -453,8 +541,8 @@ if (root) {
             dialogContent.innerHTML = `
                 <div class="admin-dialog-heading"><p>Monitoring ${label.toLowerCase()} · hanya-baca</p><h2 id="dialog-title">${escapeHtml(account.name)}</h2><p>Informasi akun dan penugasan yang tercatat di AksesKelas.</p></div>
                 <dl class="admin-monitoring-profile">
-                    <div><dt>Email</dt><dd>${escapeHtml(account.email || '—')}</dd></div>
-                    <div><dt>Sekolah</dt><dd>${escapeHtml(account.school?.name || '—')}</dd></div>
+                    <div><dt>Email</dt><dd>${escapeHtml(account.email || '-')}</dd></div>
+                    <div><dt>Sekolah</dt><dd>${escapeHtml(account.school?.name || '-')}</dd></div>
                     <div><dt>Status akun</dt><dd>${statusPill(Boolean(account.is_active))}</dd></div>
                 </dl>
                 <section class="admin-monitoring-classes" aria-labelledby="monitoring-classes-title"><div class="admin-manager-title"><h3 id="monitoring-classes-title">${config.type === 'student' ? 'Kelas aktif' : 'Kelas yang diampu'}</h3><span>${classes.length} kelas</span></div>${classList}</section>
