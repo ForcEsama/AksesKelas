@@ -107,6 +107,7 @@ class LearningMaterialService
         return DB::transaction(function () use ($teacher, $material, $data): LearningMaterial {
             $locked = LearningMaterial::query()->lockForUpdate()->findOrFail($material->id);
             abort_unless($this->access->teacherCanManage($teacher, $locked), 403);
+            abort_if($locked->status === 'archived', 409, 'Materi yang diarsipkan tidak dapat diubah.');
 
             if (isset($data['content_type']) && $data['content_type'] !== $locked->content_type) {
                 if ($locked->status !== 'draft' || $locked->attachments()->exists()) {

@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Services\TeacherDashboardData;
+use App\Services\TeacherDashboardPageData;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class TeacherDashboardPageController extends Controller
 {
     /** Render the signed-in teacher's active-year class workspace. */
-    public function __invoke(Request $request, TeacherDashboardData $dashboard): View
-    {
+    public function __invoke(
+        Request $request,
+        TeacherDashboardData $dashboard,
+        TeacherDashboardPageData $pageData,
+    ): View {
         $teacher = $request->user();
         $school = $teacher->school;
         $year = $school?->currentAcademicYear;
@@ -40,6 +44,7 @@ class TeacherDashboardPageController extends Controller
             'teacher' => $teacher,
             'summary' => $dashboard->for($teacher),
             'classes' => $classes,
+            'pageData' => $pageData->for($teacher),
         ]);
     }
 }

@@ -9,7 +9,9 @@ use App\Http\Controllers\StudentMyClassPageController;
 use App\Http\Controllers\TeacherClassesPageController;
 use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
+use App\Http\Controllers\TeacherEditMaterialPageController;
 use App\Http\Controllers\TeacherMaterialsPageController;
+use App\Http\Controllers\TeacherSubjectsPageController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +36,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/kelas', TeacherClassesPageController::class)
         ->middleware('role:teacher')
         ->name('teacher.classes');
+    Route::get('/guru/mata-pelajaran', TeacherSubjectsPageController::class)
+        ->middleware('role:teacher')
+        ->name('teacher.subjects');
     Route::get('/guru/kelas/{classId}/materi', TeacherMaterialsPageController::class)
         ->whereNumber('classId')
         ->middleware('role:teacher')
@@ -42,6 +47,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('classId')
         ->middleware('role:teacher')
         ->name('teacher.materials.create');
+    Route::get('/guru/kelas/{classId}/materi/{material}/edit', TeacherEditMaterialPageController::class)
+        ->whereNumber('classId')
+        ->whereNumber('material')
+        ->middleware('role:teacher')
+        ->name('teacher.materials.edit');
     Route::get('/dashboard', StudentDashboardController::class)
         ->middleware('role:student')
         ->name('student.dashboard');

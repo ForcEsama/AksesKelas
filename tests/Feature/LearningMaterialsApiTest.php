@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LearningMaterial;
 use App\Models\User;
+use App\Services\LearningMaterialService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class LearningMaterialsApiTest extends TestCase
@@ -409,6 +411,204 @@ class LearningMaterialsApiTest extends TestCase
         $this->actingAs($teacher, 'sanctum')
             ->patchJson('/api/teacher/materials/'.$material->id, ['title' => 'Diubah'])
             ->assertForbidden();
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$material->id.'/publish')
+            ->assertForbidden();
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$material->id.'/archive')
+            ->assertForbidden();
+    }
+
+    public function test_teacher_edit_page_is_limited_to_owned_material_in_the_matching_class(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $otherTeacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($otherTeacher, $this->classId, 'teacher');
+        $owned = $this->createMaterial($teacher, 'draft');
+        $others = $this->createMaterial($otherTeacher, 'draft');
+        $archived = $this->createMaterial($teacher, 'archived');
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.edit', ['classId' => $this->classId, 'material' => $owned->id]))
+            ->assertOk()
+            ->assertSee('Edit Materi')
+            ->assertSee(e($owned->title))
+            ->assertSee('PATCH', false)
+            ->assertSee('api\\/teacher\\/materials\\/'.$owned->id, false);
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.edit', ['classId' => $this->classId, 'material' => $others->id]))
+            ->assertNotFound();
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.edit', ['classId' => $this->classId + 900, 'material' => $owned->id]))
+            ->assertNotFound();
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.edit', ['classId' => $this->classId, 'material' => $archived->id]))
+            ->assertNotFound();
+    }
+
+    public function test_materials_list_page_only_marks_owned_non_archived_materials_as_editable(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $otherTeacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($otherTeacher, $this->classId, 'teacher');
+        $owned = $this->createMaterial($teacher, 'draft');
+        $others = $this->createMaterial($otherTeacher, 'draft');
+        $archived = $this->createMaterial($teacher, 'archived');
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials', ['classId' => $this->classId]))
+            ->assertOk()
+            ->assertSee('editableMaterialIds = new Set(["'.$owned->id.'"]', false)
+            ->assertDontSee('editableMaterialIds = new Set(["'.$others->id.'"]', false)
+            ->assertDontSee('editableMaterialIds = new Set(["'.$archived->id.'"]', false);
+    }
+
+    public function test_other_roles_cannot_open_teacher_edit_page(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $student = $this->makeUser('student', $this->schoolId);
+        $admin = $this->makeUser('admin', null);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'draft');
+        $url = route('teacher.materials.edit', ['classId' => $this->classId, 'material' => $material->id]);
+
+        $this->actingAs($student, 'web')->get($url)->assertForbidden();
+        $this->actingAs($admin, 'web')->get($url)->assertForbidden();
+    }
+
+    public function test_patch_updates_allowed_fields_without_changing_identity_status_or_existing_attachments(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'draft', 'image');
+        $attachment = $material->attachments()->create([
+            'disk' => 'local',
+            'file_path' => 'learning-materials/test/keep.png',
+            'original_name' => 'keep.png',
+            'mime_type' => 'image/png',
+            'file_size' => 128,
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->patchJson('/api/teacher/materials/'.$material->id, [
+                'title' => 'Judul diperbarui',
+                'description' => 'Deskripsi diperbarui',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Judul diperbarui')
+            ->assertJsonPath('data.description', 'Deskripsi diperbarui')
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.attachments.0.id', $attachment->id)
+            ->assertJsonMissingPath('data.attachments.0.file_path');
+
+        $material->refresh();
+        $this->assertSame($teacher->id, $material->created_by);
+        $this->assertSame($this->schoolId, $material->school_id);
+        $this->assertSame($this->mappingId, $material->class_subject_id);
+        $this->assertSame('image', $material->content_type);
+        $this->assertSame(1, $material->attachments()->count());
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials/'.$material->id)
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Judul diperbarui')
+            ->assertJsonPath('data.description', 'Deskripsi diperbarui');
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/materials')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $material->id]);
+    }
+
+    public function test_patch_format_change_follows_draft_and_attachment_restrictions(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $withAttachment = $this->createMaterial($teacher, 'draft', 'image');
+        $withAttachment->attachments()->create([
+            'disk' => 'local',
+            'file_path' => 'learning-materials/test/locked.png',
+            'original_name' => 'locked.png',
+            'mime_type' => 'image/png',
+            'file_size' => 128,
+        ]);
+        $published = $this->createMaterial($teacher, 'published');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->patchJson('/api/teacher/materials/'.$withAttachment->id, ['content_type' => 'text', 'body' => 'Materi baru'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('content_type');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->patchJson('/api/teacher/materials/'.$published->id, [
+                'content_type' => 'link',
+                'external_url' => 'https://example.com/materi',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('content_type');
+
+        $this->assertSame('image', $withAttachment->fresh()->content_type);
+        $this->assertSame('text', $published->fresh()->content_type);
+        $this->assertSame('Isi pembelajaran.', $published->fresh()->body);
+    }
+
+    public function test_draft_without_attachments_can_change_content_format_using_the_existing_patch_contract(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'draft', 'text');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->patchJson('/api/teacher/materials/'.$material->id, [
+                'content_type' => 'link',
+                'external_url' => 'https://example.com/materi',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.content_type', 'link')
+            ->assertJsonPath('data.external_url', 'https://example.com/materi')
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->assertNull($material->fresh()->body);
+    }
+
+    public function test_archived_material_is_not_updateable(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'archived');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->patchJson('/api/teacher/materials/'.$material->id, ['title' => 'Tidak boleh berubah'])
+            ->assertForbidden();
+
+        $this->assertNotSame('Tidak boleh berubah', $material->fresh()->title);
+        $this->assertSame('archived', $material->fresh()->status);
+    }
+
+    public function test_material_service_rechecks_archived_status_after_locking_for_update(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'archived');
+
+        try {
+            app(LearningMaterialService::class)->update($teacher, $material, ['title' => 'Tidak boleh berubah']);
+            $this->fail('Materi archived seharusnya ditolak oleh service.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertNotSame('Tidak boleh berubah', $material->fresh()->title);
+        $this->assertSame('archived', $material->fresh()->status);
     }
 
     public function test_teacher_publishes_complete_text_and_archived_material_cannot_be_republished(): void
@@ -441,6 +641,103 @@ class LearningMaterialsApiTest extends TestCase
         $this->actingAs($teacher, 'sanctum')
             ->postJson('/api/teacher/materials/'.$material->id.'/publish')
             ->assertUnprocessable();
+    }
+
+    public function test_publish_requires_a_safe_link_or_active_file_attachment(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $unsafeLink = $this->createMaterial($teacher, 'draft', 'link');
+        $unsafeLink->update(['external_url' => 'javascript:alert(1)']);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$unsafeLink->id.'/publish')
+            ->assertUnprocessable();
+
+        $pdf = $this->createMaterial($teacher, 'draft', 'pdf');
+        $path = 'learning-materials/test/'.Str::uuid().'.pdf';
+        Storage::disk('local')->put($path, 'test-only PDF placeholder');
+        $attachment = $pdf->attachments()->create([
+            'disk' => 'local',
+            'file_path' => $path,
+            'original_name' => 'fixture.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 25,
+        ]);
+        $attachment->delete();
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$pdf->id.'/publish')
+            ->assertUnprocessable();
+        Storage::disk('local')->assertExists($path);
+    }
+
+    public function test_teacher_can_publish_complete_materials_for_each_supported_format(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+
+        foreach (['text', 'link', 'pdf', 'image', 'video'] as $type) {
+            $material = $this->createMaterial($teacher, 'draft', $type);
+            if ($type === 'link') {
+                $material->update(['external_url' => 'https://example.com/lesson']);
+            }
+            if (in_array($type, ['pdf', 'image', 'video'], true)) {
+                $extension = ['pdf' => 'pdf', 'image' => 'png', 'video' => 'mp4'][$type];
+                $path = 'learning-materials/test/'.Str::uuid().'.'.$extension;
+                Storage::disk('local')->put($path, 'test-only attachment');
+                $material->attachments()->create([
+                    'disk' => 'local',
+                    'file_path' => $path,
+                    'original_name' => 'fixture.'.$extension,
+                    'mime_type' => ['pdf' => 'application/pdf', 'image' => 'image/png', 'video' => 'video/mp4'][$type],
+                    'file_size' => 20,
+                ]);
+            }
+
+            $this->actingAs($teacher, 'sanctum')
+                ->postJson('/api/teacher/materials/'.$material->id.'/publish')
+                ->assertOk()
+                ->assertJsonPath('data.status', 'published')
+                ->assertJsonPath('data.id', $material->id);
+
+            $this->assertNotNull($material->fresh()->published_at);
+        }
+    }
+
+    public function test_archiving_published_material_retains_metadata_and_private_attachment_and_hides_it_from_students(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'published', 'image');
+        $path = 'learning-materials/test/'.Str::uuid().'.png';
+        Storage::disk('local')->put($path, 'test-only private image');
+        $attachment = $material->attachments()->create([
+            'disk' => 'local',
+            'file_path' => $path,
+            'original_name' => 'fixture.png',
+            'mime_type' => 'image/png',
+            'file_size' => 24,
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$material->id.'/archive')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'archived');
+
+        $this->assertDatabaseHas('learning_materials', ['id' => $material->id, 'status' => 'archived', 'deleted_at' => null]);
+        $this->assertDatabaseHas('learning_material_attachments', ['id' => $attachment->id, 'learning_material_id' => $material->id, 'deleted_at' => null]);
+        Storage::disk('local')->assertExists($path);
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/materials')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $material->id]);
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/materials/'.$material->id)
+            ->assertForbidden();
     }
 
     public function test_students_only_list_published_material_for_their_current_class(): void

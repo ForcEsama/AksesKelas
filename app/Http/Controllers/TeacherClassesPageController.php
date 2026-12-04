@@ -10,6 +10,12 @@ class TeacherClassesPageController extends Controller
     /** Render the assigned-class page for the authenticated teacher. */
     public function __invoke(Request $request): View
     {
-        return view('teacher.classes', ['teacher' => $request->user()]);
+        $intent = $request->query('intent');
+        $allowedIntents = ['materials', 'create', 'draft', 'published'];
+
+        return view('teacher.classes', [
+            'teacher' => $request->user(),
+            'materialIntent' => in_array($intent, $allowedIntents, true) ? $intent : null,
+        ]);
     }
 }

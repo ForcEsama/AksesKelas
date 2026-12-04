@@ -9,28 +9,20 @@
 </head>
 <body>
 @include('components.lucide-sprite')
-<div class="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <aside class="hidden min-h-screen flex-col border-r border-ak-line bg-ak-surface px-5 py-6 lg:flex" aria-label="Navigasi guru">
-        <a class="mb-10 flex min-h-11 items-center gap-3 px-2 font-semibold text-ak-navy" href="{{ route('teacher.dashboard') }}" aria-label="AksesKelas, Ruang Guru">
-            <span class="grid size-10 place-items-center rounded-xl bg-ak-brand text-white"><x-icon name="book-open" class="size-6" /></span>
-            <span><strong class="block">AksesKelas</strong><small class="font-normal text-ak-muted">Ruang kerja guru</small></span>
-        </a>
-        <p class="mb-2 px-3 text-xs font-semibold text-ak-muted">PEMBELAJARAN</p>
-        <nav aria-label="Menu pembelajaran">
-            <a class="flex min-h-12 items-center gap-3 rounded-xl bg-ak-brand-soft px-3 text-sm font-medium text-ak-brand" href="{{ route('teacher.classes') }}" aria-current="page"><x-icon name="school" />Kelas yang diampu</a>
-        </nav>
-        <div class="mt-auto rounded-xl bg-ak-teal-soft p-4 text-sm"><strong class="text-ak-navy">Ruang belajar</strong><p class="mt-1 leading-6 text-ak-muted">Kelas aktif yang ditugaskan kepada Anda.</p></div>
-    </aside>
+<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
+    @include('teacher.partials.sidebar')
     <main class="min-w-0" id="konten-utama">
         <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
         <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
-            <a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" href="{{ route('teacher.dashboard') }}">Ruang Guru</a>
+            <div class="flex min-w-0 items-center gap-2">
+                <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
+                <a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" href="{{ route('teacher.dashboard') }}">Ruang Guru</a>
+            </div>
             <div class="ml-auto"><span class="block text-right text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="min-h-11 rounded-lg px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" type="submit">Keluar</button></form>
         </header>
-        <div class="mx-auto max-w-7xl space-y-7 px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
+        <div class="mx-auto max-w-7xl space-y-7 px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1" data-material-intent="{{ $materialIntent ?? '' }}">
             <div class="flex flex-wrap items-end justify-between gap-4">
-                <div><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / Kelas</p><h1 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Kelas yang Diampu</h1><p class="mt-2 text-sm text-ak-muted">Kelas aktif yang ditugaskan kepada Anda pada tahun ajaran berjalan.</p></div>
+                <div><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / {{ $materialIntent ? 'Materi' : 'Kelas' }}</p><h1 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">{{ match ($materialIntent) { 'create' => 'Pilih Kelas untuk Membuat Materi', 'draft' => 'Draf Materi', 'published' => 'Materi Terbit', 'materials' => 'Semua Materi', default => 'Kelas yang Diampu' } }}</h1><p class="mt-2 text-sm text-ak-muted">{{ $materialIntent ? 'Pilih kelas yang ditugaskan kepada Anda untuk melanjutkan.' : 'Kelas aktif yang ditugaskan kepada Anda pada tahun ajaran berjalan.' }}</p></div>
                 <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.dashboard') }}"><x-icon name="arrow-left" class="size-5" />Kembali ke Ruang Guru</a>
             </div>
             <section class="overflow-hidden rounded-xl border border-ak-line bg-ak-surface" aria-labelledby="teacher-classes-title">
@@ -48,6 +40,7 @@
     const endpoint = @json(url('/api/teacher/classes'));
     const materialsPageBase = @json(url('/guru/kelas'));
     const loginUrl = @json(route('login'));
+    const materialIntent = @json($materialIntent);
     const icon = '<svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#lucide-school"></use></svg>';
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
 
@@ -60,8 +53,12 @@
 
         state.innerHTML = `<ul class="divide-y divide-ak-line">${classes.map((classroom) => {
             const details = [classroom.school?.name, classroom.academic_year].filter(Boolean).map(escapeHtml);
-            const materialsUrl = `${materialsPageBase}/${encodeURIComponent(classroom.id)}/materi`;
-            return `<li><a class="flex min-h-16 min-w-0 items-start gap-4 rounded-lg py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand hover:bg-ak-paper" href="${escapeHtml(materialsUrl)}"><span class="grid size-11 shrink-0 place-items-center rounded-lg bg-ak-brand-soft text-ak-brand">${icon}</span><div class="min-w-0 flex-1"><h3 class="break-words font-medium text-ak-navy">${escapeHtml(classroom.name || 'Nama kelas belum tersedia')}</h3>${details.length ? `<p class="mt-1 break-words text-sm text-ak-muted">${details.join(' · ')}</p>` : ''}<span class="mt-2 inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-ak-brand">Lihat materi <span aria-hidden="true">→</span></span></div><span class="shrink-0 rounded-md bg-ak-teal-soft px-2.5 py-1 text-xs font-medium text-ak-teal-dark">Aktif</span></a></li>`;
+            const classMaterialsUrl = `${materialsPageBase}/${encodeURIComponent(classroom.id)}/materi`;
+            const materialsUrl = materialIntent === 'create'
+                ? `${classMaterialsUrl}/buat`
+                : `${classMaterialsUrl}${materialIntent === 'draft' ? '?status=draft' : materialIntent === 'published' ? '?status=published' : ''}`;
+            const actionLabel = materialIntent === 'create' ? 'Buat materi' : materialIntent === 'draft' ? 'Lihat draf' : materialIntent === 'published' ? 'Lihat materi terbit' : 'Lihat materi';
+            return `<li><a class="flex min-h-16 min-w-0 items-start gap-4 rounded-lg py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand hover:bg-ak-paper" href="${escapeHtml(materialsUrl)}"><span class="grid size-11 shrink-0 place-items-center rounded-lg bg-ak-brand-soft text-ak-brand">${icon}</span><div class="min-w-0 flex-1"><h3 class="break-words font-medium text-ak-navy">${escapeHtml(classroom.name || 'Nama kelas belum tersedia')}</h3>${details.length ? `<p class="mt-1 break-words text-sm text-ak-muted">${details.join(' · ')}</p>` : ''}<span class="mt-2 inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-ak-brand">${actionLabel} <span aria-hidden="true">→</span></span></div><span class="shrink-0 rounded-md bg-ak-teal-soft px-2.5 py-1 text-xs font-medium text-ak-teal-dark">Aktif</span></a></li>`;
         }).join('')}</ul>`;
     };
 

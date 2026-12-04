@@ -9,28 +9,18 @@
 </head>
 <body>
 @include('components.lucide-sprite')
-<div class="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <aside class="hidden min-h-screen flex-col border-r border-ak-line bg-ak-surface px-5 py-6 lg:flex" aria-label="Navigasi guru">
-        <a class="mb-10 flex min-h-11 items-center gap-3 px-2 font-semibold text-ak-navy" href="{{ route('teacher.dashboard') }}" aria-label="AksesKelas, Ruang Guru">
-            <span class="grid size-10 place-items-center rounded-xl bg-ak-brand text-white"><x-icon name="book-open" class="size-6" /></span>
-            <span><strong class="block">AksesKelas</strong><small class="font-normal text-ak-muted">Ruang kerja guru</small></span>
-        </a>
-        <p class="mb-2 px-3 text-xs font-semibold text-ak-muted">PEMBELAJARAN</p>
-        <nav aria-label="Menu pembelajaran">
-            <a class="flex min-h-12 items-center gap-3 rounded-xl bg-ak-brand-soft px-3 text-sm font-medium text-ak-brand" href="{{ route('teacher.classes') }}" aria-current="page"><x-icon name="school" />Kelas yang diampu</a>
-        </nav>
-        <div class="mt-auto rounded-xl bg-ak-teal-soft p-4 text-sm"><strong class="text-ak-navy">Ruang belajar</strong><p class="mt-1 leading-6 text-ak-muted">Materi kelas aktif yang ditugaskan kepada Anda.</p></div>
-    </aside>
+<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
+    @include('teacher.partials.sidebar')
     <main class="min-w-0" id="konten-utama">
         <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
         <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
+            <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
             <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}"><x-icon name="arrow-left" class="size-5" /><span class="hidden sm:inline">Kelas yang diampu</span><span class="sm:hidden">Kembali</span></a>
             <div class="ml-auto text-right"><span class="block text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="min-h-11 rounded-lg px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" type="submit">Keluar</button></form>
         </header>
         <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
             <div class="flex flex-wrap items-end justify-between gap-4">
-                <div class="min-w-0"><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / <a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.classes') }}">Kelas</a> / Materi</p><h1 class="mt-2 break-words text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Daftar Materi</h1><p class="mt-2 text-sm text-ak-muted">Materi yang tersedia untuk kelas yang diampu.</p></div>
+                <div class="min-w-0"><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / <a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.classes') }}">Kelas</a> / Materi</p><h1 class="mt-2 break-words text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Daftar Materi</h1><p class="mt-2 text-sm text-ak-muted">Materi yang tersedia untuk kelas yang diampu.@if ($subject) Filter mata pelajaran: {{ $subject->code ? $subject->code.' — ' : '' }}{{ $subject->name }}.@endif</p></div>
                 <div class="flex flex-wrap gap-3">
                     <a class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy" href="{{ route('teacher.materials.create', ['classId' => $classId]) }}">Buat Materi</a>
                     <a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}"><x-icon name="arrow-left" class="size-5" />Kembali ke kelas</a>
@@ -55,14 +45,33 @@
                 <div id="teacher-materials-state" class="p-5 sm:p-6" role="status" aria-live="polite" aria-busy="true">Memuat materi…</div>
                 <nav id="teacher-materials-pagination" class="hidden items-center justify-between gap-3 border-t border-ak-line px-5 py-4 sm:px-6" aria-label="Halaman daftar materi"></nav>
             </section>
+
+            <dialog id="material-status-dialog" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-ak-line bg-ak-surface p-0 text-ak-navy shadow-xl backdrop:bg-slate-950/40" aria-labelledby="material-status-title" aria-describedby="material-status-description">
+                <div class="space-y-4 p-5 sm:p-6">
+                    <div>
+                        <h2 class="text-lg font-semibold" id="material-status-title"></h2>
+                        <p class="mt-2 text-sm leading-6 text-ak-muted" id="material-status-description"></p>
+                    </div>
+                    <div class="rounded-lg bg-ak-paper p-4 text-sm leading-6" id="material-status-context" role="status" aria-live="polite"></div>
+                    <p class="hidden rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" id="material-status-error" role="alert"></p>
+                    <a class="hidden text-sm font-semibold text-ak-brand underline focus-visible:outline-2 focus-visible:outline-offset-2" id="material-edit-link">Lengkapi materi di halaman Edit</a>
+                    <div class="flex flex-col-reverse gap-3 border-t border-ak-line pt-4 sm:flex-row sm:justify-end">
+                        <button class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="material-status-cancel" type="button">Batal</button>
+                        <button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy disabled:cursor-wait disabled:opacity-60" id="material-status-confirm" type="button"></button>
+                    </div>
+                </div>
+            </dialog>
         </div>
     </main>
 </div>
 <script>
 (() => {
     const classId = @json((string) $classId);
+    const classSubjectId = @json($classSubjectId === null ? null : (string) $classSubjectId);
     const classesEndpoint = @json(url('/api/teacher/classes'));
     const materialsEndpoint = @json(url('/api/teacher/materials'));
+    const editMaterialBase = @json(url("/guru/kelas/{$classId}/materi"));
+    const editableMaterialIds = new Set(@json($editableMaterialIds));
     const classesUrl = @json(route('teacher.classes'));
     const loginUrl = @json(route('login'));
     const classState = document.getElementById('teacher-class-state');
@@ -70,21 +79,35 @@
     const pagination = document.getElementById('teacher-materials-pagination');
     const statusFilter = document.getElementById('material-status');
     const createdNotice = document.getElementById('teacher-material-created');
+    const statusDialog = document.getElementById('material-status-dialog');
+    const statusDialogTitle = document.getElementById('material-status-title');
+    const statusDialogDescription = document.getElementById('material-status-description');
+    const statusDialogContext = document.getElementById('material-status-context');
+    const statusDialogError = document.getElementById('material-status-error');
+    const statusEditLink = document.getElementById('material-edit-link');
+    const statusConfirm = document.getElementById('material-status-confirm');
+    const statusCancel = document.getElementById('material-status-cancel');
     let currentPage = 1;
     let selectedClass = null;
     const createdDraftKey = `akseskelas:teacher-material-created:${classId}`;
+    const updatedMaterialKey = `akseskelas:teacher-material-updated:${classId}`;
     let createdDraftId = null;
+    let updatedMaterialId = null;
+    let pendingStatusChange = null;
+    let changingStatus = false;
 
     const requestedStatus = new URLSearchParams(window.location.search).get('status');
     if (['draft', 'published', 'archived'].includes(requestedStatus)) statusFilter.value = requestedStatus;
     try {
         createdDraftId = sessionStorage.getItem(createdDraftKey);
         if (createdDraftId) statusFilter.value = 'draft';
+        updatedMaterialId = sessionStorage.getItem(updatedMaterialKey);
     } catch (_) {}
 
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
     const typeLabels = { pdf: 'PDF', image: 'Gambar', video: 'Video', link: 'Tautan', text: 'Teks' };
     const statusLabels = { draft: 'Draft', published: 'Published', archived: 'Archived' };
+    const statusEndpoints = { publish: 'publish', archive: 'archive' };
 
     const showSessionExpired = (target) => {
         target.setAttribute('role', 'alert');
@@ -111,15 +134,26 @@
         const items = Array.isArray(page?.data) ? page.data : [];
         materialsState.setAttribute('role', 'status');
         materialsState.setAttribute('aria-busy', 'false');
+        const confirmations = [];
         if (createdDraftId) {
             const appearsInList = items.some((item) => String(item.id) === createdDraftId);
-            createdNotice.textContent = appearsInList
+            confirmations.push(appearsInList
                 ? 'Draft berhasil disimpan dan sudah muncul di daftar.'
-                : 'Draft berhasil disimpan oleh server. Daftar belum menampilkan draft tersebut; coba muat ulang.';
+                : 'Draft berhasil disimpan oleh server. Daftar belum menampilkan draft tersebut; coba muat ulang.');
             createdNotice.classList.remove('hidden');
             try { sessionStorage.removeItem(createdDraftKey); } catch (_) {}
             createdDraftId = null;
         }
+        if (updatedMaterialId) {
+            const appearsInList = items.some((item) => String(item.id) === updatedMaterialId);
+            confirmations.push(appearsInList
+                ? 'Perubahan berhasil disimpan dan data terbaru sudah muncul di daftar.'
+                : 'Perubahan berhasil disimpan oleh server. Daftar belum menampilkan materi tersebut; coba muat ulang.');
+            createdNotice.classList.remove('hidden');
+            try { sessionStorage.removeItem(updatedMaterialKey); } catch (_) {}
+            updatedMaterialId = null;
+        }
+        if (confirmations.length) createdNotice.textContent = confirmations.join(' ');
         if (!items.length) {
             const filtered = Boolean(statusFilter.value);
             materialsState.innerHTML = `<div class="rounded-lg bg-ak-paper p-6 sm:p-8"><h3 class="font-semibold text-ak-navy">${filtered ? 'Tidak ada materi dengan status ini' : 'Belum ada materi untuk kelas ini'}</h3><p class="mt-2 text-sm leading-6 text-ak-muted">${filtered ? 'Coba pilih status lain untuk melihat materi yang sesuai.' : 'Materi akan tampil di sini setelah tersedia untuk kelas ini.'}</p></div>`;
@@ -132,7 +166,22 @@
             const date = material.published_at ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(material.published_at)) : 'Belum dipublikasikan';
             const label = statusLabels[material.status] || 'Status belum tersedia';
             const tone = material.status === 'published' ? 'bg-ak-teal-soft text-ak-teal-dark' : 'bg-ak-paper text-ak-navy';
-            return `<li class="flex min-w-0 flex-col gap-3 py-5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><h3 class="break-words font-semibold text-ak-navy">${escapeHtml(material.title || 'Judul belum tersedia')}</h3><p class="mt-1 break-words text-sm text-ak-muted">${escapeHtml(subject)} · ${escapeHtml(typeLabels[material.content_type] || 'Format belum tersedia')}</p><p class="mt-1 text-sm text-ak-muted">${escapeHtml(date)}</p></div><span class="inline-flex min-h-8 w-fit items-center rounded-md px-2.5 text-xs font-semibold ${tone}">${escapeHtml(label)}</span></li>`;
+            const canEdit = editableMaterialIds.has(String(material.id));
+            const safeId = Number(material.id);
+            const safeActionId = canEdit && Number.isSafeInteger(safeId) && safeId > 0 ? String(safeId) : '';
+            const escapedStatus = escapeHtml(material.status);
+            const actionContext = `data-material-title="${escapeHtml(material.title || 'Judul belum tersedia')}" data-material-subject="${escapeHtml(subject)}"`;
+            const editAction = safeActionId
+                ? `<a class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(`${editMaterialBase}/${safeId}/edit`)}" aria-label="Edit ${escapeHtml(material.title || 'materi')}">Edit</a>`
+                : '';
+            const actions = [];
+            if (safeActionId && material.status === 'draft') {
+                actions.push(`<button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-3 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy" type="button" data-status-action="publish" data-material-id="${safeActionId}" data-material-status="${escapedStatus}" ${actionContext}>Publikasikan</button>`);
+            }
+            if (safeActionId && ['draft', 'published'].includes(material.status)) {
+                actions.push(`<button class="inline-flex min-h-11 items-center justify-center rounded-lg border border-red-300 px-3 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700" type="button" data-status-action="archive" data-material-id="${safeActionId}" data-material-status="${escapedStatus}" ${actionContext}>Arsipkan</button>`);
+            }
+            return `<li class="flex min-w-0 flex-col gap-3 py-5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><h3 class="break-words font-semibold text-ak-navy">${escapeHtml(material.title || 'Judul belum tersedia')}</h3><p class="mt-1 break-words text-sm text-ak-muted">${escapeHtml(subject)} · ${escapeHtml(typeLabels[material.content_type] || 'Format belum tersedia')}</p><p class="mt-1 text-sm text-ak-muted">${escapeHtml(date)}</p></div><div class="flex flex-wrap items-center gap-2 sm:justify-end"><span class="inline-flex min-h-8 w-fit items-center rounded-md px-2.5 text-xs font-semibold ${tone}">${escapeHtml(label)}</span>${editAction}${actions.join('')}</div></li>`;
         }).join('')}</ul>`;
 
         const pageNumber = Number(page.current_page || 1);
@@ -149,6 +198,159 @@
         target.innerHTML = `<div class="rounded-lg border border-ak-line bg-white p-5"><h3 class="font-semibold text-ak-navy">${escapeHtml(title)}</h3><p class="mt-2 text-sm leading-6 text-ak-muted">${escapeHtml(message)}</p><button class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy" type="button" data-retry="${retry}">Coba lagi</button></div>`;
     };
 
+    const completenessFor = (material) => {
+        if (material.content_type === 'text') return Boolean(String(material.body ?? '').trim());
+        if (material.content_type === 'link') {
+            try {
+                const url = new URL(String(material.external_url ?? ''));
+                return ['http:', 'https:'].includes(url.protocol);
+            } catch (_) { return false; }
+        }
+        return ['pdf', 'image', 'video'].includes(material.content_type)
+            && Array.isArray(material.attachments)
+            && material.attachments.length > 0;
+    };
+
+    const statusErrorMessage = (response, result) => {
+        if (response.status === 401) return 'Sesi telah berakhir. Masuk kembali sebelum mengubah status materi.';
+        if (response.status === 403 || response.status === 404) return 'Materi tidak tersedia dalam kewenangan akun ini.';
+        if (response.status === 409) return result.message || 'Status materi sudah berubah. Muat ulang daftar sebelum mencoba lagi.';
+        if (response.status === 422) return result.message || 'Materi belum memenuhi persyaratan publikasi. Periksa isi atau lampirannya.';
+        if (response.status >= 500) return 'Server sedang mengalami kendala. Status perubahan belum dapat dipastikan; muat ulang daftar sebelum mencoba lagi.';
+        return result.message || 'Perubahan status belum dapat diproses.';
+    };
+
+    const openStatusDialog = async (action, item, trigger) => {
+        if (changingStatus || !selectedClass || !statusEndpoints[action]) return;
+        const id = Number(item.id);
+        if (!Number.isSafeInteger(id) || id < 1 || !editableMaterialIds.has(String(id))) return;
+
+        pendingStatusChange = { action, item, id, trigger };
+        statusDialogError.classList.add('hidden');
+        statusEditLink.classList.add('hidden');
+        statusConfirm.disabled = true;
+        statusConfirm.textContent = action === 'publish' ? 'Memeriksa materi…' : 'Memproses…';
+        statusDialogTitle.textContent = action === 'publish' ? 'Publikasikan materi?' : 'Arsipkan materi?';
+        statusDialogDescription.textContent = action === 'publish'
+            ? 'Materi akan tersedia bagi siswa yang memiliki akses ke kelas dan mata pelajaran ini.'
+            : item.status === 'published'
+                ? 'Materi terbit tidak lagi tersedia bagi siswa. Data dan lampiran tetap mengikuti kebijakan retensi sistem; materi tidak dihapus permanen.'
+                : 'Draft dipindahkan ke status arsip dan tidak dipublikasikan. Data dan lampiran tetap mengikuti kebijakan retensi sistem; materi tidak dihapus permanen.';
+        statusDialogContext.textContent = `Materi: ${item.title || 'Judul belum tersedia'} · Kelas: ${selectedClass.name || 'Belum tersedia'} · Mata pelajaran: ${item.subject?.name || item.subject?.code || 'Belum tersedia'}.`;
+        statusConfirm.textContent = action === 'publish' ? 'Publikasikan' : 'Arsipkan';
+        statusDialog.showModal();
+
+        if (action === 'archive') {
+            statusConfirm.disabled = false;
+            return;
+        }
+
+        try {
+            const detail = await requestJson(`${materialsEndpoint}/${encodeURIComponent(id)}`);
+            if (!statusDialog.open || pendingStatusChange?.id !== id) return;
+            if (detail.expired) {
+                statusDialogError.textContent = 'Sesi telah berakhir. Masuk kembali untuk melanjutkan.';
+                const login = document.createElement('a');
+                login.href = loginUrl;
+                login.className = 'ml-2 font-semibold underline';
+                login.textContent = 'Masuk kembali';
+                statusDialogError.append(login);
+                statusDialogError.classList.remove('hidden');
+                statusConfirm.disabled = true;
+                return;
+            }
+            const material = detail.body.data;
+            if (Number(material?.id) !== id || material.status !== 'draft') {
+                statusDialogError.textContent = 'Status materi berubah atau materi tidak lagi dapat dipublikasikan. Muat ulang daftar.';
+                statusDialogError.classList.remove('hidden');
+                statusConfirm.disabled = true;
+                return;
+            }
+            pendingStatusChange.item = material;
+            statusDialogContext.textContent = `Materi: ${material.title || 'Judul belum tersedia'} · Kelas: ${selectedClass.name || 'Belum tersedia'} · Mata pelajaran: ${material.subject?.name || material.subject?.code || 'Belum tersedia'}.`;
+            if (!completenessFor(material)) {
+                statusDialogContext.textContent += ' Kelengkapan belum terpenuhi untuk format materi ini.';
+                statusDialogError.textContent = 'Simpan isi teks atau tautan HTTP/HTTPS, atau tambahkan lampiran aktif melalui halaman Edit sebelum publikasi. Server tetap memeriksa ulang kelengkapan saat permintaan dikirim.';
+                statusDialogError.classList.remove('hidden');
+                statusEditLink.href = `${editMaterialBase}/${id}/edit`;
+                statusEditLink.classList.remove('hidden');
+                statusConfirm.disabled = true;
+                return;
+            }
+            statusConfirm.disabled = false;
+        } catch (error) {
+            statusDialogError.textContent = error.message || 'Kelengkapan materi belum dapat diperiksa. Coba lagi setelah koneksi pulih.';
+            statusDialogError.classList.remove('hidden');
+            statusConfirm.disabled = true;
+        }
+    };
+
+    const submitStatusChange = async () => {
+        if (!pendingStatusChange || changingStatus || statusConfirm.disabled) return;
+        changingStatus = true;
+        const { action, item, id } = pendingStatusChange;
+        statusConfirm.disabled = true;
+        statusCancel.disabled = true;
+        statusConfirm.textContent = action === 'publish' ? 'Mempublikasikan…' : 'Mengarsipkan…';
+        statusDialogError.classList.add('hidden');
+        let allowRetry = true;
+
+        try {
+            const response = await fetch(`${materialsEndpoint}/${encodeURIComponent(id)}/${statusEndpoints[action]}`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+            });
+            let result = {};
+            try { result = await response.json(); } catch (_) {}
+            if (!response.ok) {
+                allowRetry = false;
+                statusDialogError.textContent = statusErrorMessage(response, result);
+                statusDialogError.classList.remove('hidden');
+                if (response.status === 422) {
+                    statusEditLink.href = `${editMaterialBase}/${id}/edit`;
+                    statusEditLink.classList.remove('hidden');
+                } else if (response.status === 401) {
+                    const login = document.createElement('a');
+                    login.href = loginUrl;
+                    login.className = 'ml-2 font-semibold underline';
+                    login.textContent = 'Masuk kembali';
+                    statusDialogError.append(login);
+                }
+                return;
+            }
+
+            const expectedStatus = action === 'publish' ? 'published' : 'archived';
+            if (Number(result.data?.id) !== id || result.data?.status !== expectedStatus) {
+                allowRetry = false;
+                statusDialogError.textContent = 'Server belum mengonfirmasi status terbaru. Muat ulang daftar sebelum mencoba lagi.';
+                statusDialogError.classList.remove('hidden');
+                return;
+            }
+
+            statusDialog.close();
+            pendingStatusChange = null;
+            statusFilter.value = expectedStatus;
+            currentPage = 1;
+            statusFilter.focus();
+            createdNotice.textContent = `Materi “${result.data.title || item.title || 'Judul belum tersedia'}” berhasil ${action === 'publish' ? 'dipublikasikan' : 'diarsipkan'} oleh server.`;
+            createdNotice.classList.remove('hidden');
+            await loadMaterials();
+        } catch (_) {
+            allowRetry = false;
+            statusDialogError.textContent = 'Koneksi terganggu. Status perubahan belum dapat dipastikan; muat ulang daftar sebelum mencoba lagi.';
+            statusDialogError.classList.remove('hidden');
+            statusConfirm.disabled = true;
+        } finally {
+            changingStatus = false;
+            statusCancel.disabled = false;
+            if (pendingStatusChange) {
+                statusConfirm.disabled = !allowRetry;
+                statusConfirm.textContent = pendingStatusChange.action === 'publish' ? 'Publikasikan' : 'Arsipkan';
+            }
+        }
+    };
+
     const loadMaterials = async () => {
         materialsState.setAttribute('role', 'status');
         materialsState.setAttribute('aria-busy', 'true');
@@ -156,6 +358,7 @@
         pagination.classList.add('hidden');
         try {
             const params = new URLSearchParams({ class_id: classId, per_page: '10', page: String(currentPage) });
+            if (classSubjectId) params.set('class_subject_id', classSubjectId);
             if (statusFilter.value) params.set('status', statusFilter.value);
             const result = await requestJson(`${materialsEndpoint}?${params.toString()}`);
             if (result.expired) { showSessionExpired(materialsState); return; }
@@ -195,6 +398,17 @@
         currentPage = Number(button.dataset.page);
         loadMaterials();
     });
+    materialsState.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-status-action][data-material-id]');
+        if (!button) return;
+        openStatusDialog(button.dataset.statusAction, { id: button.dataset.materialId, status: button.dataset.materialStatus, title: button.dataset.materialTitle, subject: { name: button.dataset.materialSubject } }, button);
+    });
+    statusCancel.addEventListener('click', () => statusDialog.close());
+    statusDialog.addEventListener('close', () => {
+        if (!changingStatus) pendingStatusChange?.trigger?.focus();
+        if (!changingStatus) pendingStatusChange = null;
+    });
+    statusConfirm.addEventListener('click', submitStatusChange);
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-retry]');
         if (!button) return;

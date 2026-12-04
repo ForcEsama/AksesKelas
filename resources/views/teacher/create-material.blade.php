@@ -9,24 +9,14 @@
 </head>
 <body>
 @include('components.lucide-sprite')
-<div class="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-    <aside class="hidden min-h-screen flex-col border-r border-ak-line bg-ak-surface px-5 py-6 lg:flex" aria-label="Navigasi guru">
-        <a class="mb-10 flex min-h-11 items-center gap-3 px-2 font-semibold text-ak-navy" href="{{ route('teacher.dashboard') }}" aria-label="AksesKelas, Ruang Guru">
-            <span class="grid size-10 place-items-center rounded-xl bg-ak-brand text-white"><x-icon name="book-open" class="size-6" /></span>
-            <span><strong class="block">AksesKelas</strong><small class="font-normal text-ak-muted">Ruang kerja guru</small></span>
-        </a>
-        <p class="mb-2 px-3 text-xs font-semibold text-ak-muted">PEMBELAJARAN</p>
-        <nav aria-label="Menu pembelajaran">
-            <a class="flex min-h-12 items-center gap-3 rounded-xl bg-ak-brand-soft px-3 text-sm font-medium text-ak-brand" href="{{ route('teacher.classes') }}" aria-current="page"><x-icon name="school" />Kelas yang diampu</a>
-        </nav>
-        <div class="mt-auto rounded-xl bg-ak-teal-soft p-4 text-sm"><strong class="text-ak-navy">Ruang belajar</strong><p class="mt-1 leading-6 text-ak-muted">Buat draft materi untuk kelas yang Anda ampu.</p></div>
-    </aside>
+<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
+    @include('teacher.partials.sidebar')
     <main class="min-w-0" id="konten-utama">
         <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
         <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
+            <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
             <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.materials', ['classId' => $classId]) }}"><x-icon name="arrow-left" class="size-5" /><span class="hidden sm:inline">Daftar materi</span><span class="sm:hidden">Kembali</span></a>
             <div class="ml-auto text-right"><span class="block text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="min-h-11 rounded-lg px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" type="submit">Keluar</button></form>
         </header>
         <div class="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
             <div>
@@ -48,7 +38,7 @@
                     <label class="mb-2 block text-sm font-semibold text-ak-navy" for="class_subject_id">Mata pelajaran <span aria-hidden="true">*</span></label>
                     <select class="min-h-12 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="class_subject_id" name="class_subject_id" required aria-required="true" aria-describedby="error-class_subject_id">
                         @foreach ($mappings as $mapping)
-                            <option value="{{ $mapping->id }}">{{ $mapping->subject?->code ? $mapping->subject->code.' — ' : '' }}{{ $mapping->subject?->name ?? 'Mata pelajaran belum tersedia' }}</option>
+                            <option value="{{ $mapping->id }}" @selected($selectedClassSubjectId === (int) $mapping->id)>{{ $mapping->subject?->code ? $mapping->subject->code.' — ' : '' }}{{ $mapping->subject?->name ?? 'Mata pelajaran belum tersedia' }}</option>
                         @endforeach
                     </select>
                     <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-class_subject_id" data-field-error="class_subject_id"></p>
