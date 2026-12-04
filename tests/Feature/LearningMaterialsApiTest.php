@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\LearningMaterial;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -14,6 +15,9 @@ use Tests\TestCase;
 
 class LearningMaterialsApiTest extends TestCase
 {
+    /** @var list<string> */
+    private array $testStorageRoots = [];
+
     private int $schoolId;
 
     private int $otherSchoolId;
@@ -29,6 +33,8 @@ class LearningMaterialsApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->assertSafeTestDatabase();
+        $this->useIsolatedLocalStorage();
         $this->dropTestTables();
         $this->createTestTables();
         $this->seedBaseRows();
@@ -36,9 +42,314 @@ class LearningMaterialsApiTest extends TestCase
 
     protected function tearDown(): void
     {
-        Storage::disk('local')->deleteDirectory('learning-materials');
+        $this->assertSafeTestDatabase();
         $this->dropTestTables();
+        foreach ($this->testStorageRoots as $root) {
+            (new Filesystem)->deleteDirectory($root);
+        }
         parent::tearDown();
+    }
+
+    public function test_teacher_material_list_without_class_id_keeps_existing_behavior(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'draft');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials')
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.id', $material->id);
+    }
+
+    public function test_teacher_material_list_filters_to_assigned_class_and_intersects_existing_filters(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $otherClassId = $this->makeClass($this->schoolId, $this->yearId, 'VII C');
+        $otherMappingId = $this->makeMapping($otherClassId, $this->subjectId, $this->schoolId);
+        $this->assign($teacher, $otherClassId, 'teacher');
+        $inClass = $this->createMaterial($teacher, 'draft');
+        $inOtherClass = $this->createMaterial($teacher, 'published', 'text', $otherMappingId);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.id', $inClass->id);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId.'&class_subject_id='.$this->mappingId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.id', $inClass->id);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId.'&class_subject_id='.$otherMappingId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonPath('data.data', []);
+
+        $this->assertNotSame($inClass->id, $inOtherClass->id);
+    }
+
+    public function test_teacher_material_class_filter_validates_input_and_hides_unavailable_class_existence(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $unassignedClassId = $this->makeClass($this->schoolId, $this->yearId, 'VII D');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id=not-an-id')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('class_id');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id=0')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('class_id');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$unassignedClassId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonPath('data.data', []);
+    }
+
+    public function test_teacher_material_class_and_status_filters_keep_pagination_scoped(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $first = $this->createMaterial($teacher, 'published');
+        $second = $this->createMaterial($teacher, 'published');
+        $this->createMaterial($teacher, 'draft');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId.'&status=published&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.per_page', 1)
+            ->assertJsonPath('data.current_page', 1)
+            ->assertJsonPath('data.data.0.id', $second->id);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId.'&status=published&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.current_page', 2)
+            ->assertJsonPath('data.data.0.id', $first->id);
+    }
+
+    public function test_teacher_material_class_filter_excludes_cross_school_inactive_and_previous_year_assignments(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+
+        DB::table('class_members')->where('user_id', $teacher->id)->update(['is_active' => false]);
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$this->classId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 0);
+
+        DB::table('class_members')->where('user_id', $teacher->id)->update(['is_active' => true]);
+        $otherYearId = DB::table('academic_years')->insertGetId([
+            'school_id' => $this->schoolId,
+            'name' => '2025/2026',
+            'is_current' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $oldClassId = $this->makeClass($this->schoolId, $otherYearId, 'VI A');
+        DB::table('class_members')->insert([
+            'class_id' => $oldClassId,
+            'school_id' => $this->schoolId,
+            'user_id' => $teacher->id,
+            'member_role' => 'teacher',
+            'academic_year' => '2025/2026',
+            'academic_year_id' => $otherYearId,
+            'is_active' => true,
+            'joined_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$oldClassId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 0);
+
+        $otherSchoolYearId = DB::table('academic_years')->insertGetId([
+            'school_id' => $this->otherSchoolId,
+            'name' => '2026/2027',
+            'is_current' => true,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $otherSchoolClassId = $this->makeClass($this->otherSchoolId, $otherSchoolYearId, 'VII A');
+        $otherSchoolSubjectId = DB::table('subjects')->insertGetId([
+            'school_id' => $this->otherSchoolId,
+            'code' => 'MAT',
+            'name' => 'Matematika',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $otherSchoolMappingId = $this->makeMapping($otherSchoolClassId, $otherSchoolSubjectId, $this->otherSchoolId);
+        $otherSchoolTeacher = $this->makeUser('teacher', $this->otherSchoolId);
+        $otherSchoolMaterial = $this->createMaterial($otherSchoolTeacher, 'draft', 'text', $otherSchoolMappingId);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/teacher/materials?class_id='.$otherSchoolClassId)
+            ->assertOk()
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonMissing(['id' => $otherSchoolMaterial->id]);
+    }
+
+    public function test_teacher_create_material_page_only_exposes_authorized_class_subject_mappings(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $otherClassId = $this->makeClass($this->schoolId, $this->yearId, 'VII C');
+        $unassignedMappingId = $this->makeMapping($otherClassId, $this->subjectId, $this->schoolId);
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.create', ['classId' => $this->classId]))
+            ->assertOk()
+            ->assertSee('Buat Materi')
+            ->assertSee('VII B')
+            ->assertSee('2026/2027')
+            ->assertSee('Ilmu Pengetahuan Alam')
+            ->assertSee('value="'.$this->mappingId.'"', false)
+            ->assertDontSee('value="'.$unassignedMappingId.'"', false)
+            ->assertSee('Simpan Draft');
+
+        $this->actingAs($teacher, 'web')
+            ->get(route('teacher.materials.create', ['classId' => $otherClassId]))
+            ->assertNotFound();
+
+        $student = $this->makeUser('student', $this->schoolId);
+        $admin = $this->makeUser('admin', null);
+        $inactiveTeacher = $this->makeUser('teacher', $this->schoolId, false);
+
+        $this->actingAs($student, 'web')
+            ->get(route('teacher.materials.create', ['classId' => $this->classId]))
+            ->assertForbidden();
+
+        $this->actingAs($admin, 'web')
+            ->get(route('teacher.materials.create', ['classId' => $this->classId]))
+            ->assertForbidden();
+
+        $this->actingAs($inactiveTeacher, 'web')
+            ->get(route('teacher.materials.create', ['classId' => $this->classId]))
+            ->assertForbidden();
+    }
+
+    public function test_teacher_can_save_drafts_for_each_supported_content_type(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $inputs = [
+            ['content_type' => 'text', 'body' => 'Isi materi uji.'],
+            ['content_type' => 'link', 'external_url' => 'https://example.com/materi'],
+            ['content_type' => 'pdf'],
+            ['content_type' => 'image'],
+            ['content_type' => 'video'],
+        ];
+
+        foreach ($inputs as $index => $input) {
+            $response = $this->actingAs($teacher, 'sanctum')
+                ->postJson('/api/teacher/materials', [
+                    'class_subject_id' => $this->mappingId,
+                    'title' => 'Draft uji format '.($index + 1),
+                    ...$input,
+                ])
+                ->assertCreated()
+                ->assertJsonPath('data.status', 'draft')
+                ->assertJsonPath('data.content_type', $input['content_type']);
+
+            $this->assertDatabaseHas('learning_materials', [
+                'id' => $response->json('data.id'),
+                'class_subject_id' => $this->mappingId,
+                'created_by' => $teacher->id,
+                'school_id' => $this->schoolId,
+                'status' => 'draft',
+                'content_type' => $input['content_type'],
+            ]);
+        }
+    }
+
+    public function test_teacher_create_material_api_rejects_missing_content_and_unsupported_format(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials', [
+                'class_subject_id' => $this->mappingId,
+                'title' => 'Draft teks tanpa isi',
+                'content_type' => 'text',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('body');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials', [
+                'class_subject_id' => $this->mappingId,
+                'title' => 'Format yang tidak didukung',
+                'content_type' => 'audio',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('content_type');
+
+        $this->assertSame(0, LearningMaterial::query()->count());
+    }
+
+    public function test_teacher_cannot_create_material_for_inactive_or_previous_year_assignment(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        DB::table('class_members')->where('user_id', $teacher->id)->update(['is_active' => false]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials', $this->textMaterialInput())
+            ->assertForbidden();
+
+        $oldYearId = DB::table('academic_years')->insertGetId([
+            'school_id' => $this->schoolId,
+            'name' => '2025/2026',
+            'is_current' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $oldClassId = $this->makeClass($this->schoolId, $oldYearId, 'VI A');
+        $oldMappingId = $this->makeMapping($oldClassId, $this->subjectId, $this->schoolId);
+        DB::table('class_members')->insert([
+            'class_id' => $oldClassId,
+            'school_id' => $this->schoolId,
+            'user_id' => $teacher->id,
+            'member_role' => 'teacher',
+            'academic_year' => '2025/2026',
+            'academic_year_id' => $oldYearId,
+            'is_active' => true,
+            'joined_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials', [
+                'class_subject_id' => $oldMappingId,
+                'title' => 'Draft tahun lalu',
+                'content_type' => 'text',
+                'body' => 'Tidak boleh disimpan.',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(0, LearningMaterial::query()->count());
     }
 
     public function test_assigned_teacher_creates_owned_draft_and_client_cannot_set_authority_fields(): void
@@ -245,7 +556,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_valid_image_is_stored_privately_and_metadata_does_not_expose_path(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
         $material = $this->createMaterial($teacher, 'draft', 'image');
@@ -264,7 +575,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_fake_mime_and_extension_mismatch_are_rejected(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
         $material = $this->createMaterial($teacher, 'draft', 'pdf');
@@ -281,7 +592,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_pdf_and_video_content_signatures_are_accepted(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
         $pdf = $this->createMaterial($teacher, 'draft', 'pdf');
@@ -319,7 +630,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_upload_size_limit_and_failed_database_write_do_not_leave_orphans(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
         $material = $this->createMaterial($teacher, 'draft', 'image');
@@ -346,7 +657,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_student_download_requires_published_material_and_matching_attachment(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $student = $this->makeUser('student', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
@@ -395,7 +706,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_attachment_path_traversal_and_mismatched_parent_are_rejected(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $student = $this->makeUser('student', $this->schoolId);
         $this->assign($student, $this->classId, 'student');
@@ -420,7 +731,7 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_teacher_attachment_delete_soft_deletes_metadata_and_retains_private_file(): void
     {
-        Storage::fake('local');
+        $this->useIsolatedLocalStorage();
         $teacher = $this->makeUser('teacher', $this->schoolId);
         $this->assign($teacher, $this->classId, 'teacher');
         $material = $this->createMaterial($teacher, 'draft', 'image');
@@ -692,5 +1003,38 @@ class LearningMaterialsApiTest extends TestCase
             Schema::dropIfExists($table);
         }
         Schema::enableForeignKeyConstraints();
+    }
+
+    private function assertSafeTestDatabase(): void
+    {
+        if (
+            config('database.default') !== 'sqlite'
+            || config('database.connections.sqlite.database') !== ':memory:'
+            || filled(config('database.connections.sqlite.url'))
+        ) {
+            throw new \RuntimeException('Refusing test table changes unless the default database is SQLite in-memory.');
+        }
+
+        $connection = DB::connection();
+        if ($connection->getDriverName() !== 'sqlite') {
+            throw new \RuntimeException('Refusing test table changes because the active connection is not SQLite.');
+        }
+
+        $mainDatabase = collect($connection->select('PRAGMA database_list'))
+            ->firstWhere('name', 'main');
+
+        if (! $mainDatabase || $mainDatabase->file !== '') {
+            throw new \RuntimeException('Refusing test table changes because SQLite is not using an in-memory database.');
+        }
+    }
+
+    private function useIsolatedLocalStorage(): void
+    {
+        $root = sys_get_temp_dir().DIRECTORY_SEPARATOR.'akseskelas-learning-materials-api-'.Str::uuid();
+        $diskConfig = config('filesystems.disks.local');
+        $diskConfig['root'] = $root;
+
+        Storage::set('local', Storage::build($diskConfig));
+        $this->testStorageRoots[] = $root;
     }
 }

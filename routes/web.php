@@ -1,12 +1,15 @@
 <?php
 
-use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\Admin\AdminPageController;
+use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
 use App\Http\Controllers\StudentMyClassPageController;
+use App\Http\Controllers\TeacherClassesPageController;
+use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
+use App\Http\Controllers\TeacherMaterialsPageController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +31,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru', TeacherDashboardPageController::class)
         ->middleware('role:teacher')
         ->name('teacher.dashboard');
+    Route::get('/guru/kelas', TeacherClassesPageController::class)
+        ->middleware('role:teacher')
+        ->name('teacher.classes');
+    Route::get('/guru/kelas/{classId}/materi', TeacherMaterialsPageController::class)
+        ->whereNumber('classId')
+        ->middleware('role:teacher')
+        ->name('teacher.materials');
+    Route::get('/guru/kelas/{classId}/materi/buat', TeacherCreateMaterialPageController::class)
+        ->whereNumber('classId')
+        ->middleware('role:teacher')
+        ->name('teacher.materials.create');
     Route::get('/dashboard', StudentDashboardController::class)
         ->middleware('role:student')
         ->name('student.dashboard');

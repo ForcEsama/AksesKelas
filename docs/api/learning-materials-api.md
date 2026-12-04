@@ -44,7 +44,7 @@ Semua route berikut memerlukan `auth:sanctum`, akun aktif, dan role `teacher`.
 
 | Method | Path | Ringkasan |
 | --- | --- | --- |
-| GET | `/api/teacher/materials` | Daftar terpaginasikan. Filter opsional `per_page`, `class_subject_id`, `status`. |
+| GET | `/api/teacher/materials` | Daftar terpaginasikan. Filter opsional `per_page`, `class_id`, `class_subject_id`, `status`. `class_id` mempersempit hasil ke kelas yang termasuk penugasan aktif Guru; jika digabung dengan `class_subject_id`, kedua filter harus cocok. ID kelas yang tidak tersedia dalam cakupan Guru menghasilkan daftar kosong tanpa mengungkap keberadaan resource. |
 | POST | `/api/teacher/materials` | Buat draft. Menerima `class_subject_id`, `title`, `description`, `content_type`, `body`, `external_url`. `school_id`, `created_by`, dan `status` dari client diabaikan. |
 | GET | `/api/teacher/materials/{material}` | Detail materi dalam kelas yang ditugaskan. |
 | PATCH | `/api/teacher/materials/{material}` | Ubah metadata materi sendiri. Pemetaan kelas, sekolah, pembuat, dan status tidak dapat diubah lewat endpoint ini. |

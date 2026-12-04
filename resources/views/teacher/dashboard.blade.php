@@ -16,7 +16,7 @@
             <span><strong class="block">AksesKelas</strong><small class="font-normal text-ak-muted">Ruang kerja guru</small></span>
         </a>
         <p class="mb-2 px-3 text-xs font-semibold text-ak-muted">PEMBELAJARAN</p>
-        <nav><a class="flex min-h-12 items-center gap-3 rounded-xl bg-ak-brand-soft px-3 text-sm font-medium text-ak-brand" href="#kelas" aria-current="page"><x-icon name="book-open" />Kelas yang diampu</a></nav>
+        <nav><a class="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}"><x-icon name="school" />Kelas yang diampu</a></nav>
         <div class="mt-auto rounded-xl bg-ak-teal-soft p-4 text-sm"><strong class="text-ak-navy">Ruang belajar</strong><p class="mt-1 leading-6 text-ak-muted">Ringkasan penugasan kelas aktif Anda.</p></div>
     </aside>
     <main class="min-w-0" id="konten-utama">
@@ -36,7 +36,7 @@
                 <article class="rounded-xl border border-ak-line bg-ak-surface p-5"><span class="text-sm text-ak-muted">Siswa di kelas</span><strong class="mt-2 block text-3xl font-semibold tabular-nums text-ak-navy">{{ $summary['students_in_classes'] }}</strong></article>
             </section>
             <section class="overflow-hidden rounded-xl border border-ak-line bg-ak-surface" id="kelas" aria-labelledby="teacher-classes-title">
-                <div class="border-b border-ak-line p-5 sm:p-6"><h2 class="text-lg font-semibold text-ak-navy" id="teacher-classes-title">Kelas yang diampu</h2><p class="mt-1 text-sm text-ak-muted">Daftar penugasan aktif pada tahun ajaran sekarang.</p></div>
+                <div class="flex flex-wrap items-start justify-between gap-4 border-b border-ak-line p-5 sm:p-6"><div><h2 class="text-lg font-semibold text-ak-navy" id="teacher-classes-title">Kelas yang diampu</h2><p class="mt-1 text-sm text-ak-muted">Daftar penugasan aktif pada tahun ajaran sekarang.</p></div><a class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}">Lihat semua kelas</a></div>
                 @if ($classes->isEmpty())
                     <div class="p-8 text-center"><x-icon name="book-open" class="mx-auto size-8 text-ak-muted" /><strong class="mt-3 block text-ak-navy">Belum ada kelas aktif</strong><p class="mt-1 text-sm text-ak-muted">Kelas akan tampil di sini setelah penugasan aktif tersedia.</p></div>
                 @else

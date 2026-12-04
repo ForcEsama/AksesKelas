@@ -12,6 +12,7 @@ class LearningMaterialMigrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->assertSafeTestDatabase();
         Schema::disableForeignKeyConstraints();
         foreach (['learning_material_attachments', 'learning_materials', 'class_subjects', 'users'] as $table) {
             Schema::dropIfExists($table);
@@ -31,12 +32,36 @@ class LearningMaterialMigrationTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->assertSafeTestDatabase();
         Schema::disableForeignKeyConstraints();
         foreach (['learning_material_attachments', 'learning_materials', 'class_subjects', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
         Schema::enableForeignKeyConstraints();
         parent::tearDown();
+    }
+
+    private function assertSafeTestDatabase(): void
+    {
+        if (
+            config('database.default') !== 'sqlite'
+            || config('database.connections.sqlite.database') !== ':memory:'
+            || filled(config('database.connections.sqlite.url'))
+        ) {
+            throw new \RuntimeException('Refusing migration test table changes unless the default database is SQLite in-memory.');
+        }
+
+        $connection = DB::connection();
+        if ($connection->getDriverName() !== 'sqlite') {
+            throw new \RuntimeException('Refusing migration test table changes because the active connection is not SQLite.');
+        }
+
+        $mainDatabase = collect($connection->select('PRAGMA database_list'))
+            ->firstWhere('name', 'main');
+
+        if (! $mainDatabase || $mainDatabase->file !== '') {
+            throw new \RuntimeException('Refusing migration test table changes because SQLite is not using an in-memory database.');
+        }
     }
 
     public function test_migration_creates_material_tables_composite_keys_and_reverses_cleanly(): void

@@ -16,6 +16,7 @@ class LearningMaterialListRequest extends FormRequest
     {
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'class_id' => ['sometimes', 'integer', 'min:1'],
             'class_subject_id' => ['sometimes', 'integer'],
             'status' => ['sometimes', 'in:draft,published,archived'],
         ];

@@ -24,7 +24,13 @@ class LearningMaterialService
     {
         $query = LearningMaterial::query()
             ->whereIn('class_subject_id', $this->access->teacherMappings($teacher)->select('id'))
-            ->whereHas('classSubject.classroom', fn (Builder $class): Builder => $class->where('school_id', $teacher->school_id))
+            ->whereHas('classSubject.classroom', function (Builder $class) use ($teacher, $filters): void {
+                $class->where('school_id', $teacher->school_id);
+
+                if (isset($filters['class_id'])) {
+                    $class->whereKey($filters['class_id']);
+                }
+            })
             ->with(['classSubject.subject:id,code,name', 'attachments' => fn (Relation $files): Relation => $files->orderBy('id')])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
