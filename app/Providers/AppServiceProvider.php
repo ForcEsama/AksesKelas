@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\StudentAccessibilityPreferenceResolver;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +21,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        View::composer([
+            'student.dashboard',
+            'student.my-class',
+            'student.materials',
+            'student.material-detail',
+            'student.accessibility-settings',
+        ], function ($view): void {
+            $preferences = app(StudentAccessibilityPreferenceResolver::class)->forRequest(request());
+
+            $view->with('studentAccessibilityPreferences', $preferences);
+        });
     }
 }

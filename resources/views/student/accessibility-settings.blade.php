@@ -7,7 +7,7 @@
     <title>Pengaturan Aksesibilitas | AksesKelas</title>
     @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/student-accessibility-settings.js'])
 </head>
-<body class="bg-ak-paper font-sans text-ak-ink">
+<body class="bg-ak-paper font-sans text-ak-ink" @include('student.partials.accessibility-attributes')>
 @include('components.lucide-sprite')
 <main class="min-h-screen pb-24 lg:pb-0" id="main-content">
     <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#page-content">Lewati ke konten utama</a>
@@ -32,6 +32,10 @@
 
         <form action="{{ route('student.accessibility-settings.update') }}" method="POST" id="accessibility-settings-form" class="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
             @csrf
+            @foreach ($preferences as $field => $value)
+                @php($baselineValue = $field === 'audio_playback_speed' ? rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.') : $value)
+                <input type="hidden" name="_baseline[{{ $field }}]" value="{{ $baselineValue }}">
+            @endforeach
             <div class="min-w-0 space-y-6">
                 <section class="rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-6" aria-labelledby="appearance-title">
                     <div class="mb-5"><h2 class="text-lg font-semibold text-ak-navy" id="appearance-title">Preferensi tampilan</h2><p class="mt-1 text-sm leading-6 text-ak-muted">Perubahan dapat dilihat pada contoh materi di samping.</p></div>

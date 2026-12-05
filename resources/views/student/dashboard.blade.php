@@ -7,7 +7,7 @@
     <title>Beranda siswa | AksesKelas</title>
     @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/student-dashboard.js'])
 </head>
-<body class="bg-ak-paper font-sans text-ak-ink">
+<body class="bg-ak-paper font-sans text-ak-ink" @include('student.partials.accessibility-attributes')>
 @include('components.lucide-sprite')
 @php
     $studentName = $dashboard['student']['name'] ?? 'Siswa';

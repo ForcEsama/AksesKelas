@@ -9,7 +9,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/student-material-detail.js'])
     @endif
 </head>
-<body>
+<body class="bg-ak-paper font-sans text-ak-ink" @include('student.partials.accessibility-attributes')>
 @include('components.lucide-sprite')
 <div class="min-h-screen">
     <main class="min-w-0 pb-24 lg:pb-0" id="main-content">

@@ -15,7 +15,12 @@ class StudentMyClassPageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('', config('database.connections.sqlite.url'));
+
         Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('accessibility_preferences');
         Schema::dropIfExists('user_roles');
         Schema::dropIfExists('roles');
         Schema::dropIfExists('users');
@@ -65,11 +70,15 @@ class StudentMyClassPageTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        $preferenceMigration = require database_path('migrations/2026_12_05_090000_create_accessibility_preferences_table.php');
+        $preferenceMigration->up();
     }
 
     protected function tearDown(): void
     {
         Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('accessibility_preferences');
         Schema::dropIfExists('user_roles');
         Schema::dropIfExists('roles');
         Schema::dropIfExists('users');

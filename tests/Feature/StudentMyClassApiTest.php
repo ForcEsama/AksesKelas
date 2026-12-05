@@ -22,6 +22,10 @@ class StudentMyClassApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->assertSame('sqlite', config('database.default'));
+        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+        $this->assertSame('', config('database.connections.sqlite.url'));
+
         $this->dropTestTables();
         $this->createTestTables();
         $this->seedBaseRows();
@@ -667,6 +671,9 @@ class StudentMyClassApiTest extends TestCase
             $table->text('payload');
             $table->integer('last_activity')->index();
         });
+
+        $preferenceMigration = require database_path('migrations/2026_12_05_090000_create_accessibility_preferences_table.php');
+        $preferenceMigration->up();
     }
 
     private function seedBaseRows(): void
@@ -794,6 +801,7 @@ class StudentMyClassApiTest extends TestCase
     {
         Schema::disableForeignKeyConstraints();
         foreach ([
+            'accessibility_preferences',
             'class_subjects',
             'sessions',
             'personal_access_tokens',

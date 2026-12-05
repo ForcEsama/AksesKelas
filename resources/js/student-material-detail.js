@@ -29,6 +29,16 @@ if (detailRoot) {
         "'": '&#039;',
     })[character]);
 
+    const renderPlainTextParagraphs = (value) => String(value ?? '')
+        .split(/(?:\r?\n[ \t]*){2,}/)
+        .filter((paragraph) => paragraph.trim() !== '')
+        .map((paragraph) => {
+            const lines = paragraph.split(/\r?\n/).map(escapeHtml).join('<br>');
+
+            return `<p class="materials-detail-text__paragraph">${lines}</p>`;
+        })
+        .join('');
+
     const icon = (name) => `<svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#lucide-${name}"></use></svg>`;
 
     const tailwindClasses = {
@@ -152,7 +162,7 @@ if (detailRoot) {
 
         if (material.content_type === 'text') {
             content = body.trim()
-                ? `<section class="materials-detail-section"><h2>Isi materi</h2><div class="materials-detail-text">${escapeHtml(body)}</div></section>`
+                ? `<section class="materials-detail-section"><h2>Isi materi</h2><div class="materials-detail-text">${renderPlainTextParagraphs(body)}</div></section>`
                 : '<section class="materials-detail-section"><h2>Isi materi</h2><p>Konten materi belum tersedia.</p></section>';
         } else if (material.content_type === 'link') {
             content = externalUrl

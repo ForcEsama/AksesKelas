@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Student\UpdateStudentAccessibilityPreferenceRequest;
-use App\Models\AccessibilityPreference;
+use App\Services\StudentAccessibilityPreferenceResolver;
 use App\Services\StudentAccessibilityPreferenceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,10 +11,10 @@ use Illuminate\View\View;
 
 class StudentAccessibilitySettingsController extends Controller
 {
-    public function show(Request $request): View
+    public function show(Request $request, StudentAccessibilityPreferenceResolver $preferences): View
     {
         return view('student.accessibility-settings', [
-            'preferences' => $request->user()->accessibilityPreference?->effectiveValues() ?? AccessibilityPreference::DEFAULTS,
+            'preferences' => $preferences->forRequest($request),
         ]);
     }
 
@@ -22,7 +22,28 @@ class StudentAccessibilitySettingsController extends Controller
         UpdateStudentAccessibilityPreferenceRequest $request,
         StudentAccessibilityPreferenceService $preferences,
     ): RedirectResponse {
-        $preferences->update($request->user(), $request->validated());
+        $changes = $request->validated();
+        $baseline = $changes['_baseline'] ?? null;
+        unset($changes['_baseline']);
+
+        if (is_array($baseline)) {
+            foreach ($changes as $field => $value) {
+                if (! array_key_exists($field, $baseline)) {
+                    continue;
+                }
+
+                $submitted = $field === 'audio_playback_speed' ? (float) $value : $value;
+                $initial = $field === 'audio_playback_speed' ? (float) $baseline[$field] : $baseline[$field];
+
+                if ($submitted === $initial) {
+                    unset($changes[$field]);
+                }
+            }
+        }
+
+        if ($changes !== []) {
+            $preferences->update($request->user(), $changes);
+        }
 
         return redirect()->route('student.accessibility-settings')->with('status', 'Pengaturan aksesibilitas berhasil disimpan.');
     }
