@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminPageController;
 use App\Http\Controllers\Auth\WebAuthController;
+use App\Http\Controllers\StudentAccessibilitySettingsController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
@@ -65,6 +66,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('material')
         ->middleware('role:student')
         ->name('student.materials.detail');
+    Route::get('/siswa/pengaturan-aksesibilitas', [StudentAccessibilitySettingsController::class, 'show'])
+        ->middleware('role:student')
+        ->name('student.accessibility-settings');
+    Route::post('/siswa/pengaturan-aksesibilitas', [StudentAccessibilitySettingsController::class, 'update'])
+        ->middleware('role:student')
+        ->name('student.accessibility-settings.update');
+    Route::post('/siswa/pengaturan-aksesibilitas/reset', [StudentAccessibilitySettingsController::class, 'reset'])
+        ->middleware('role:student')
+        ->name('student.accessibility-settings.reset');
     Route::get('/auth/success', [WebAuthController::class, 'success'])->name('auth.success');
     Route::post('/logout', [WebAuthController::class, 'logout'])->name('logout');
 });
