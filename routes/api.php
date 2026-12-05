@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Student\AccessibilityPreferenceController;
 use App\Http\Controllers\Api\StudentDashboardController;
 use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
@@ -194,6 +195,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         ->prefix('student')
         ->group(function () {
 
+            Route::get('/accessibility-preferences', [AccessibilityPreferenceController::class, 'show']);
+            Route::patch('/accessibility-preferences', [AccessibilityPreferenceController::class, 'update']);
+            Route::post('/accessibility-preferences/reset', [AccessibilityPreferenceController::class, 'reset']);
             Route::get('/my-class', [StudentMyClassController::class, 'show']);
             Route::get('/dashboard', [StudentDashboardController::class, 'show']);
             Route::get('/materials', [StudentLearningMaterialController::class, 'index']);

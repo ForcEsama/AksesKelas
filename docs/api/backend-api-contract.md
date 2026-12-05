@@ -48,6 +48,54 @@ Website sign-in/out remains on Laravel web session routes; API bearer tokens are
 | GET | `/api/teacher/classes` | Teacher | Active current-year classes assigned to the authenticated teacher. |
 | GET | `/api/student/dashboard` | Student | Dashboard summary using the same current-class selection as My Class. |
 | GET | `/api/student/my-class` | Student | Active current-year class, same-school subjects, roster count, school and available homeroom/learning summary data. |
+| GET | `/api/student/accessibility-preferences` | Active Student | Read effective preferences for the authenticated student; defaults are returned without creating a record. |
+| PATCH | `/api/student/accessibility-preferences` | Active Student | Partially update allowlisted preferences for the authenticated student. |
+| POST | `/api/student/accessibility-preferences/reset` | Active Student | Persist the approved defaults for the authenticated student. |
+
+### Student accessibility preferences
+
+All three endpoints require `auth:sanctum`, the existing active-account middleware, and the student role. The authenticated principal determines ownership; request fields such as `user_id`, `id`, and `role` are rejected. Responses use the standard `{message, data}` envelope, and validation failures use HTTP 422 with field errors.
+
+`GET` returns every effective preference. When no row exists, it returns the defaults below without inserting a row. `PATCH` accepts one or more preference fields, preserves omitted values, rejects empty payloads, unknown fields, nulls, arrays, and invalid values, and saves all fields atomically. `POST .../reset` writes the defaults to the current student's row; it rejects request parameters/payloads and repeated resets have the same result.
+
+| Field | Allowed values | Default |
+| --- | --- | --- |
+| `font_size` | `default`, `large`, `larger` | `default` |
+| `font_family` | `poppins`, `system` | `poppins` |
+| `contrast_mode` | `standard`, `high` | `standard` |
+| `line_spacing` | `normal`, `relaxed`, `wide` | `normal` |
+| `paragraph_spacing` | `normal`, `relaxed`, `wide` | `normal` |
+| `preferred_material_format` | `automatic`, `text`, `audio`, `visual`, `simplified` | `automatic` |
+| `audio_playback_speed` | `0.75`, `1.00`, `1.25`, `1.50`, `1.75`, `2.00` (JSON number) | `1.00` |
+
+The API stores preference choices; applying text, contrast, and spacing settings is planned for later phases. `audio` and `simplified` are preference values only: they do not mean Smart Reading, TTS, AI simplification, or format conversion is currently available. `automatic` leaves the representation choice to existing material behavior. Account deactivation retains the preference row; the foreign key follows the project's restrictive account-history deletion policy.
+
+Example partial update:
+
+```json
+{
+  "font_size": "large",
+  "contrast_mode": "high",
+  "line_spacing": "relaxed"
+}
+```
+
+Example success response (`GET`, `PATCH`, or reset):
+
+```json
+{
+  "message": "Preferensi aksesibilitas berhasil disimpan.",
+  "data": {
+    "font_size": "large",
+    "font_family": "poppins",
+    "contrast_mode": "high",
+    "line_spacing": "relaxed",
+    "paragraph_spacing": "normal",
+    "preferred_material_format": "automatic",
+    "audio_playback_speed": 1.0
+  }
+}
+```
 
 Dashboard year selection uses the school's explicit current academic-year marker and active state. It does not infer the current year by sorting year labels. A missing or contradictory current-year setup fails closed rather than returning a potentially incorrect class.
 
