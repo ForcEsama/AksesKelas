@@ -389,7 +389,10 @@ class _ClassSectionTitle extends StatelessWidget {
       if (trailing != null)
         Text(
           trailing!,
-          style: const TextStyle(fontSize: 11, color: Color(0xff75809a)),
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
     ],
   );
@@ -668,7 +671,7 @@ class _ClassProgressCard extends StatelessWidget {
               Text(
                 '—',
                 style: TextStyle(
-                  color: Color(0xff75809a),
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.w700,
                 ),
               ),

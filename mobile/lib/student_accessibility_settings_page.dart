@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'accessibility_preferences.dart';
 import 'app_icon.dart';
 import 'student_navigation_bar.dart';
+import 'student_accessibility_state.dart';
 
 const _settingsPaper = Color(0xfff7faf9);
 const _settingsSurface = Color(0xffffffff);
@@ -25,6 +26,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
     required this.onLogout,
     this.onSessionInvalid,
     this.client,
+    this.sharedState,
     super.key,
   });
 
@@ -37,6 +39,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
   final Future<void> Function() onLogout;
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
+  final StudentAccessibilityState? sharedState;
 
   @override
   State<StudentAccessibilitySettingsPage> createState() =>
@@ -45,8 +48,8 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
 
 class _StudentAccessibilitySettingsPageState
     extends State<StudentAccessibilitySettingsPage> {
-  late http.Client _client;
-  late AccessibilityPreferencesRepository _repository;
+  late http.Client? _client;
+  late AccessibilityPreferencesRepository? _repository;
   AccessibilityPreferences? _saved;
   AccessibilityPreferences? _draft;
   String? _error;
@@ -64,7 +67,14 @@ class _StudentAccessibilitySettingsPageState
   void initState() {
     super.initState();
     _createRepository();
-    _loadPreferences();
+    final shared = widget.sharedState;
+    if (shared != null && shared.hasConfirmedPreferences) {
+      _saved = shared.preferences;
+      _draft = shared.preferences;
+      _loading = false;
+    } else {
+      _loadPreferences();
+    }
   }
 
   @override
@@ -84,14 +94,19 @@ class _StudentAccessibilitySettingsPageState
   }
 
   void _createRepository() {
+    if (widget.sharedState != null) {
+      _client = null;
+      _repository = null;
+      return;
+    }
     _client = widget.client ?? http.Client();
-    _repository = AccessibilityPreferencesRepository(client: _client);
+    _repository = AccessibilityPreferencesRepository(client: _client!);
   }
 
   @override
   void dispose() {
     _requestVersion++;
-    if (widget.client == null) _client.close();
+    if (widget.client == null) _client?.close();
     super.dispose();
   }
 
@@ -105,10 +120,9 @@ class _StudentAccessibilitySettingsPageState
     });
 
     try {
-      final preferences = await _repository.fetch(
-        widget.preferencesEndpoint,
-        token,
-      );
+      final preferences = widget.sharedState == null
+          ? await _repository!.fetch(widget.preferencesEndpoint, token)
+          : await widget.sharedState!.refresh();
       if (!mounted || version != _requestVersion) return;
       setState(() {
         _saved = preferences;
@@ -198,11 +212,14 @@ class _StudentAccessibilitySettingsPageState
     });
 
     try {
-      final saved = await _repository.update(
-        widget.preferencesEndpoint,
-        token,
-        draft,
-      );
+      final saved = widget.sharedState == null
+          ? await _repository!.update(
+              widget.preferencesEndpoint,
+              token,
+              draft,
+              baseline: _saved,
+            )
+          : await widget.sharedState!.update(draft);
       if (!mounted || version != _requestVersion) return;
       setState(() {
         _saved = saved;
@@ -282,7 +299,9 @@ class _StudentAccessibilitySettingsPageState
     });
 
     try {
-      final reset = await _repository.reset(widget.resetEndpoint, token);
+      final reset = widget.sharedState == null
+          ? await _repository!.reset(widget.resetEndpoint, token)
+          : await widget.sharedState!.reset();
       if (!mounted || version != _requestVersion) return;
       setState(() {
         _saved = reset;
@@ -649,7 +668,12 @@ class _StudentAccessibilitySettingsPageState
           ),
         ),
         const SizedBox(height: 14),
-        _preview(preferences),
+        MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: MediaQueryData.fromView(View.of(context)).textScaler,
+          ),
+          child: _preview(preferences),
+        ),
         const SizedBox(height: 16),
       ],
     ),

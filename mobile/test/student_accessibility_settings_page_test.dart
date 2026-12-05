@@ -72,7 +72,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('saves all selected preferences and adopts server response', (
+  testWidgets('saves changed preferences and adopts server response', (
     tester,
   ) async {
     http.Request? patchRequest;
@@ -81,10 +81,7 @@ void main() {
         return http.Response(jsonEncode(_payload()), 200);
       }
       patchRequest = request;
-      return http.Response(
-        jsonEncode(_payload(fontSize: 'large', contrast: 'high')),
-        200,
-      );
+      return http.Response(jsonEncode(_payload(fontSize: 'large')), 200);
     });
 
     await tester.pumpWidget(_app(client));
@@ -100,7 +97,7 @@ void main() {
     expect(patchRequest?.url.toString(), _endpoint);
     expect(patchRequest?.headers['authorization'], 'Bearer test-session');
     final payload = jsonDecode(patchRequest!.body) as Map<String, dynamic>;
-    expect(payload.keys.toSet(), accessibilityPreferenceDefaults.keys.toSet());
+    expect(payload.keys.toSet(), {'font_size'});
     expect(payload['font_size'], 'large');
     expect(
       find.text('Pengaturan aksesibilitas berhasil disimpan.'),

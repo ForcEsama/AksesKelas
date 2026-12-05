@@ -118,6 +118,15 @@ class AccessibilityPreferences {
       preferredMaterialFormat == other.preferredMaterialFormat &&
       audioPlaybackSpeed == other.audioPlaybackSpeed;
 
+  Map<String, dynamic> changesFrom(AccessibilityPreferences confirmed) {
+    final values = toJson();
+    final previous = confirmed.toJson();
+    return {
+      for (final entry in values.entries)
+        if (entry.value != previous[entry.key]) entry.key: entry.value,
+    };
+  }
+
   static String _enumValue(String field, Object? value, Set<String> allowed) {
     if (value is String && allowed.contains(value)) return value;
     throw FormatException('Nilai $field dari server tidak valid.');
@@ -146,8 +155,16 @@ class AccessibilityPreferencesRepository {
   Future<AccessibilityPreferences> update(
     Uri endpoint,
     String token,
-    AccessibilityPreferences preferences,
-  ) => _send(endpoint, token, method: 'PATCH', body: preferences.toJson());
+    AccessibilityPreferences preferences, {
+    AccessibilityPreferences? baseline,
+  }) => _send(
+    endpoint,
+    token,
+    method: 'PATCH',
+    body: baseline == null
+        ? preferences.toJson()
+        : preferences.changesFrom(baseline),
+  );
 
   Future<AccessibilityPreferences> reset(Uri endpoint, String token) =>
       _send(endpoint, token, method: 'POST', body: const {});

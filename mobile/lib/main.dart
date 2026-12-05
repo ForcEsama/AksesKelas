@@ -13,6 +13,8 @@ import 'student_materials_page.dart';
 import 'student_material_detail_page.dart';
 import 'student_navigation_bar.dart';
 import 'student_accessibility_settings_page.dart';
+import 'accessibility_preferences.dart';
+import 'student_accessibility_state.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -80,6 +82,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   late final AuthSessionManager _sessionManager;
+  late final StudentAccessibilityState _accessibilityState;
   final formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
@@ -100,6 +103,12 @@ class _LoginPageState extends State<LoginPage> {
       tokenStore: widget.tokenStore,
       client: widget.client,
     );
+    _accessibilityState = StudentAccessibilityState(
+      repository: AccessibilityPreferencesRepository(
+        client: _sessionManager.client,
+      ),
+      onUnauthenticated: endSessionAfterAuthorizationFailure,
+    );
     restoreSession();
   }
 
@@ -108,6 +117,7 @@ class _LoginPageState extends State<LoginPage> {
     emailController.dispose();
     passwordController.dispose();
     _sessionManager.dispose();
+    _accessibilityState.dispose();
     super.dispose();
   }
 
@@ -116,6 +126,12 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> restoreSession() async {
     final result = await _sessionManager.restore();
     if (!mounted) return;
+
+    if (result.status == SessionRestoreStatus.restored &&
+        result.role == 'student' &&
+        result.token != null) {
+      _activateStudentPreferences(result.user, result.token!);
+    }
 
     setState(() {
       switch (result.status) {
@@ -224,6 +240,11 @@ class _LoginPageState extends State<LoginPage> {
           authenticatedUser = user;
           role = detectedRole;
         });
+        if (detectedRole == 'student') {
+          _activateStudentPreferences(user, issuedToken);
+        } else {
+          _accessibilityState.clear();
+        }
         tokenAwaitingStorage = null;
       }
     } on TimeoutException {
@@ -274,6 +295,7 @@ class _LoginPageState extends State<LoginPage> {
     required String message,
   }) async {
     final currentToken = token;
+    _accessibilityState.clear();
     setState(() => loading = true);
     var serverRevoked = !revokeServer;
     try {
@@ -298,6 +320,22 @@ class _LoginPageState extends State<LoginPage> {
         });
       }
     }
+  }
+
+  void _activateStudentPreferences(Map<String, dynamic>? user, String value) {
+    if (role != null && role != 'student') {
+      _accessibilityState.clear();
+      return;
+    }
+    final accountId = user?['id'];
+    unawaited(
+      _accessibilityState.activate(
+        accountKey: accountId == null ? 'session:$value' : 'user:$accountId',
+        endpoint: endpoint('student/accessibility-preferences'),
+        resetEndpoint: endpoint('student/accessibility-preferences/reset'),
+        token: value,
+      ),
+    );
   }
 
   String roleTitle(String value) => switch (value) {
@@ -598,11 +636,15 @@ class _LoginPageState extends State<LoginPage> {
     }
     if (role != null) {
       if (role == 'student' && token != null) {
-        return StudentDashboardPage(
-          token: token!,
-          user: authenticatedUser ?? const {},
-          onLogout: signOut,
-          onSessionInvalid: endSessionAfterAuthorizationFailure,
+        return StudentAccessibilityPresentation(
+          state: _accessibilityState,
+          child: StudentDashboardPage(
+            token: token!,
+            user: authenticatedUser ?? const {},
+            onLogout: signOut,
+            onSessionInvalid: endSessionAfterAuthorizationFailure,
+            accessibilityState: _accessibilityState,
+          ),
         );
       }
       return PopScope(
@@ -679,6 +721,7 @@ class StudentDashboardPage extends StatefulWidget {
     required this.onLogout,
     this.onSessionInvalid,
     this.client,
+    this.accessibilityState,
   });
 
   final String token;
@@ -686,6 +729,7 @@ class StudentDashboardPage extends StatefulWidget {
   final Future<void> Function() onLogout;
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
+  final StudentAccessibilityState? accessibilityState;
 
   @override
   State<StudentDashboardPage> createState() => _StudentDashboardPageState();
@@ -710,32 +754,44 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   String get _apiRoot => apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
 
+  Widget _withAccessibility(Widget child) {
+    final state = widget.accessibilityState;
+    return state == null
+        ? child
+        : StudentAccessibilityPresentation(state: state, child: child);
+  }
+
   void _openAccessibilitySettings() {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => StudentAccessibilitySettingsPage(
-          token: widget.token,
-          preferencesEndpoint: Uri.parse(
-            '$_apiRoot/student/accessibility-preferences',
+        builder: (_) => _withAccessibility(
+          StudentAccessibilitySettingsPage(
+            token: widget.token,
+            preferencesEndpoint: Uri.parse(
+              '$_apiRoot/student/accessibility-preferences',
+            ),
+            resetEndpoint: Uri.parse(
+              '$_apiRoot/student/accessibility-preferences/reset',
+            ),
+            onHome: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+            onClass: () {
+              Navigator.of(context).pop();
+              WidgetsBinding.instance.addPostFrameCallback((_) => _openClass());
+            },
+            onMaterials: () {
+              Navigator.of(context).pop();
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _openMaterials(),
+              );
+            },
+            onLogout: widget.onLogout,
+            onSessionInvalid: widget.accessibilityState == null
+                ? widget.onSessionInvalid
+                : null,
+            client: widget.client,
+            sharedState: widget.accessibilityState,
           ),
-          resetEndpoint: Uri.parse(
-            '$_apiRoot/student/accessibility-preferences/reset',
-          ),
-          onHome: () =>
-              Navigator.of(context).popUntil((route) => route.isFirst),
-          onClass: () {
-            Navigator.of(context).pop();
-            WidgetsBinding.instance.addPostFrameCallback((_) => _openClass());
-          },
-          onMaterials: () {
-            Navigator.of(context).pop();
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => _openMaterials(),
-            );
-          },
-          onLogout: widget.onLogout,
-          onSessionInvalid: widget.onSessionInvalid,
-          client: widget.client,
         ),
       ),
     );
@@ -745,16 +801,18 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     final serverRoot = _apiRoot.replaceFirst(RegExp(r'/api$'), '');
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => StudentMyClassPage(
-          token: widget.token,
-          onLogout: widget.onLogout,
-          endpoint: Uri.parse('$_apiRoot/student/my-class'),
-          illustration: Uri.parse(
-            '$serverRoot/images/dashboard/student-mobile.png',
+        builder: (_) => _withAccessibility(
+          StudentMyClassPage(
+            token: widget.token,
+            onLogout: widget.onLogout,
+            endpoint: Uri.parse('$_apiRoot/student/my-class'),
+            illustration: Uri.parse(
+              '$serverRoot/images/dashboard/student-mobile.png',
+            ),
+            onSessionInvalid: widget.onSessionInvalid,
+            onMaterials: _openMaterials,
+            onAccessibility: _openAccessibilitySettings,
           ),
-          onSessionInvalid: widget.onSessionInvalid,
-          onMaterials: _openMaterials,
-          onAccessibility: _openAccessibilitySettings,
         ),
       ),
     );
@@ -763,17 +821,19 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   void _openMaterials() {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => StudentMaterialsPage(
-          token: widget.token,
-          materialsEndpoint: Uri.parse('$_apiRoot/student/materials'),
-          myClassEndpoint: Uri.parse('$_apiRoot/student/my-class'),
-          onSessionInvalid: widget.onSessionInvalid,
-          onLogout: widget.onLogout,
-          onHome: () =>
-              Navigator.of(context).popUntil((route) => route.isFirst),
-          onClass: _openClass,
-          onOpenMaterial: _openMaterial,
-          onAccessibility: _openAccessibilitySettings,
+        builder: (_) => _withAccessibility(
+          StudentMaterialsPage(
+            token: widget.token,
+            materialsEndpoint: Uri.parse('$_apiRoot/student/materials'),
+            myClassEndpoint: Uri.parse('$_apiRoot/student/my-class'),
+            onSessionInvalid: widget.onSessionInvalid,
+            onLogout: widget.onLogout,
+            onHome: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+            onClass: _openClass,
+            onOpenMaterial: _openMaterial,
+            onAccessibility: _openAccessibilitySettings,
+          ),
         ),
       ),
     );
@@ -788,21 +848,25 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (detailContext) => StudentMaterialDetailPage(
-          token: widget.token,
-          detailEndpoint: Uri.parse('$_apiRoot/student/materials/$materialId'),
-          classroom: classroom,
-          onSessionInvalid: widget.onSessionInvalid,
-          client: widget.client,
-          onHome: () =>
-              Navigator.of(detailContext).popUntil((route) => route.isFirst),
-          onClass: () {
-            Navigator.of(detailContext).pop();
-            WidgetsBinding.instance.addPostFrameCallback((_) => _openClass());
-          },
-          onMaterials: () => Navigator.of(detailContext).pop(),
-          onLogout: widget.onLogout,
-          onAccessibility: _openAccessibilitySettings,
+        builder: (detailContext) => _withAccessibility(
+          StudentMaterialDetailPage(
+            token: widget.token,
+            detailEndpoint: Uri.parse(
+              '$_apiRoot/student/materials/$materialId',
+            ),
+            classroom: classroom,
+            onSessionInvalid: widget.onSessionInvalid,
+            client: widget.client,
+            onHome: () =>
+                Navigator.of(detailContext).popUntil((route) => route.isFirst),
+            onClass: () {
+              Navigator.of(detailContext).pop();
+              WidgetsBinding.instance.addPostFrameCallback((_) => _openClass());
+            },
+            onMaterials: () => Navigator.of(detailContext).pop(),
+            onLogout: widget.onLogout,
+            onAccessibility: _openAccessibilitySettings,
+          ),
         ),
       ),
     );
@@ -905,6 +969,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Widget build(BuildContext context) {
     final classInfo = dashboard?['class'] as Map<String, dynamic>?;
     final metrics = dashboard?['metrics'] as Map<String, dynamic>? ?? {};
+    final accessibilityState = StudentAccessibilityScope.maybeOf(context);
     return Scaffold(
       backgroundColor: const Color(0xfff7faf9),
       appBar: AppBar(
@@ -959,6 +1024,16 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               const _StatusStrip(
                 text: 'Mode offline · data terakhir mungkin belum diperbarui',
                 icon: AppIconName.cloudOff,
+              ),
+            if (accessibilityState?.error != null)
+              _StatusStrip(
+                text: 'Preferensi aksesibilitas belum dapat dimuat.',
+                icon: AppIconName.alert,
+                onRetry: () {
+                  accessibilityState!.refresh().catchError(
+                    (_) => accessibilityState.preferences,
+                  );
+                },
               ),
             if (loading)
               const Padding(
@@ -1179,7 +1254,10 @@ class _SectionTitle extends StatelessWidget {
       if (trailing != null)
         Text(
           trailing!,
-          style: const TextStyle(color: Color(0xff75809a), fontSize: 11),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 11,
+          ),
         ),
     ],
   );
@@ -1399,9 +1477,10 @@ class _ErrorCard extends StatelessWidget {
 }
 
 class _StatusStrip extends StatelessWidget {
-  const _StatusStrip({required this.text, required this.icon});
+  const _StatusStrip({required this.text, required this.icon, this.onRetry});
   final String text;
   final AppIconName icon;
+  final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 12),
@@ -1420,6 +1499,13 @@ class _StatusStrip extends StatelessWidget {
             style: const TextStyle(fontSize: 11, color: Color(0xff694900)),
           ),
         ),
+        if (onRetry != null)
+          IconButton(
+            tooltip: 'Muat ulang preferensi aksesibilitas',
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            onPressed: onRetry,
+            icon: const AppIcon(name: AppIconName.refresh, size: 18),
+          ),
       ],
     ),
   );

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_icon.dart';
 import 'student_material_video.dart';
 import 'student_navigation_bar.dart';
+import 'student_accessibility_state.dart';
 
 const _mediumBlue = Color(0xff287f83);
 const _darkBlue = Color(0xff25243f);
@@ -578,21 +579,13 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           if (description != null && description.trim().isNotEmpty)
             _section(
               title: 'Deskripsi',
-              child: SelectableText(
-                description,
-                style: const TextStyle(color: _darkBlue, height: 1.55),
-              ),
+              child: StudentAccessibleParagraphs(text: description),
             ),
           if (contentType == 'text')
             _section(
               title: 'Isi materi',
-              child: SelectableText(
-                body.isEmpty ? 'Konten materi belum tersedia.' : body,
-                style: const TextStyle(
-                  color: _darkBlue,
-                  fontSize: 15,
-                  height: 1.65,
-                ),
+              child: StudentAccessibleParagraphs(
+                text: body.isEmpty ? 'Konten materi belum tersedia.' : body,
               ),
             ),
           if (contentType == 'link') _linkContent(material['external_url']),
