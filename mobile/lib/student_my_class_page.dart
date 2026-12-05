@@ -17,6 +17,7 @@ class StudentMyClassPage extends StatefulWidget {
     this.onSessionInvalid,
     this.onLogout,
     this.onMaterials,
+    this.onAccessibility,
     this.client,
   });
 
@@ -26,6 +27,7 @@ class StudentMyClassPage extends StatefulWidget {
   final Future<void> Function()? onSessionInvalid;
   final Future<void> Function()? onLogout;
   final VoidCallback? onMaterials;
+  final VoidCallback? onAccessibility;
   final http.Client? client;
 
   @override
@@ -252,6 +254,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
       onHome: () => Navigator.maybePop(context),
       onClass: () {},
       onMaterials: widget.onMaterials ?? () {},
+      onAccessibility: widget.onAccessibility,
       onLogout: widget.onLogout,
     ),
   );

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
 
-enum StudentNavigationSection { home, classRoom, materials }
+enum StudentNavigationSection { home, classRoom, materials, accessibility }
 
 /// Student navigation keeps unfinished destinations visible but unavailable.
 class StudentNavigationBar extends StatelessWidget {
@@ -11,6 +11,7 @@ class StudentNavigationBar extends StatelessWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onAccessibility,
     this.onLogout,
     super.key,
   });
@@ -19,6 +20,7 @@ class StudentNavigationBar extends StatelessWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onAccessibility;
   final Future<void> Function()? onLogout;
 
   static const _secondaryItems = <(AppIconName, String)>[
@@ -48,22 +50,44 @@ class StudentNavigationBar extends StatelessWidget {
                 ),
               ),
               for (final (icon, label) in _secondaryItems)
-                Semantics(
-                  enabled: false,
-                  child: ListTile(
-                    enabled: false,
+                if (icon == AppIconName.accessibility &&
+                    onAccessibility != null)
+                  ListTile(
+                    selected:
+                        selectedSection ==
+                        StudentNavigationSection.accessibility,
+                    selectedTileColor: const Color(0xffeaf4fd),
                     leading: AppIcon(
                       name: icon,
-                      color: const Color(0xff8793a4),
+                      color: const Color(0xff287f83),
                     ),
                     title: Text(label),
-                    trailing: const Text(
-                      'Segera Hadir',
-                      style: TextStyle(fontSize: 12, color: Color(0xff69748c)),
-                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onAccessibility!();
+                    },
                     minLeadingWidth: 28,
+                  )
+                else
+                  Semantics(
+                    enabled: false,
+                    child: ListTile(
+                      enabled: false,
+                      leading: AppIcon(
+                        name: icon,
+                        color: const Color(0xff8793a4),
+                      ),
+                      title: Text(label),
+                      trailing: const Text(
+                        'Segera Hadir',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xff69748c),
+                        ),
+                      ),
+                      minLeadingWidth: 28,
+                    ),
                   ),
-                ),
               if (onLogout != null) ...[
                 const Divider(height: 16),
                 ListTile(

@@ -46,6 +46,7 @@ class StudentMaterialDetailPage extends StatefulWidget {
     required this.onClass,
     required this.onMaterials,
     this.onLogout,
+    this.onAccessibility,
     this.onSessionInvalid,
     this.client,
     this.openExternal,
@@ -60,6 +61,7 @@ class StudentMaterialDetailPage extends StatefulWidget {
   final VoidCallback onClass;
   final VoidCallback onMaterials;
   final Future<void> Function()? onLogout;
+  final VoidCallback? onAccessibility;
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
   final Future<bool> Function(Uri uri)? openExternal;
@@ -725,6 +727,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
       onHome: widget.onHome,
       onClass: widget.onClass,
       onMaterials: widget.onMaterials,
+      onAccessibility: widget.onAccessibility,
       onLogout: widget.onLogout,
     ),
   );

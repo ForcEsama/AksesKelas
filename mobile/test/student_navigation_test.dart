@@ -92,4 +92,31 @@ void main() {
     expect(find.text('Pengaturan Aksesibilitas'), findsOneWidget);
     expect(find.text('Segera Hadir'), findsNWidgets(6));
   });
+
+  testWidgets('accessibility settings become a working More destination', (
+    tester,
+  ) async {
+    var accessibilityOpens = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: StudentNavigationBar(
+            selectedSection: StudentNavigationSection.home,
+            onHome: () {},
+            onClass: () {},
+            onMaterials: () {},
+            onAccessibility: () => accessibilityOpens++,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Lainnya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pengaturan Aksesibilitas'), findsOneWidget);
+    expect(find.text('Segera Hadir'), findsNWidgets(5));
+    await tester.tap(find.text('Pengaturan Aksesibilitas'));
+    await tester.pumpAndSettle();
+    expect(accessibilityOpens, 1);
+  });
 }

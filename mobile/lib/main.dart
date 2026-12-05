@@ -12,6 +12,7 @@ import 'student_my_class_page.dart';
 import 'student_materials_page.dart';
 import 'student_material_detail_page.dart';
 import 'student_navigation_bar.dart';
+import 'student_accessibility_settings_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -709,6 +710,37 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   String get _apiRoot => apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
 
+  void _openAccessibilitySettings() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => StudentAccessibilitySettingsPage(
+          token: widget.token,
+          preferencesEndpoint: Uri.parse(
+            '$_apiRoot/student/accessibility-preferences',
+          ),
+          resetEndpoint: Uri.parse(
+            '$_apiRoot/student/accessibility-preferences/reset',
+          ),
+          onHome: () =>
+              Navigator.of(context).popUntil((route) => route.isFirst),
+          onClass: () {
+            Navigator.of(context).pop();
+            WidgetsBinding.instance.addPostFrameCallback((_) => _openClass());
+          },
+          onMaterials: () {
+            Navigator.of(context).pop();
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _openMaterials(),
+            );
+          },
+          onLogout: widget.onLogout,
+          onSessionInvalid: widget.onSessionInvalid,
+          client: widget.client,
+        ),
+      ),
+    );
+  }
+
   void _openClass() {
     final serverRoot = _apiRoot.replaceFirst(RegExp(r'/api$'), '');
     Navigator.of(context).push<void>(
@@ -722,6 +754,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
           ),
           onSessionInvalid: widget.onSessionInvalid,
           onMaterials: _openMaterials,
+          onAccessibility: _openAccessibilitySettings,
         ),
       ),
     );
@@ -740,6 +773,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               Navigator.of(context).popUntil((route) => route.isFirst),
           onClass: _openClass,
           onOpenMaterial: _openMaterial,
+          onAccessibility: _openAccessibilitySettings,
         ),
       ),
     );
@@ -768,6 +802,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
           },
           onMaterials: () => Navigator.of(detailContext).pop(),
           onLogout: widget.onLogout,
+          onAccessibility: _openAccessibilitySettings,
         ),
       ),
     );
@@ -1016,6 +1051,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
         onHome: () {},
         onClass: _openClass,
         onMaterials: _openMaterials,
+        onAccessibility: _openAccessibilitySettings,
         onLogout: widget.onLogout,
       ),
     );
