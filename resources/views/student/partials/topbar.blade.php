@@ -9,6 +9,7 @@
         ['key' => 'dashboard', 'label' => 'Beranda', 'icon' => 'house', 'route' => 'student.dashboard'],
         ['key' => 'my-class', 'label' => 'Kelas Saya', 'icon' => 'school', 'route' => 'student.my-class'],
         ['key' => 'materials', 'label' => 'Materi Pembelajaran', 'icon' => 'library', 'route' => 'student.materials'],
+        ['key' => 'evaluations', 'label' => 'Tugas & Evaluasi', 'icon' => 'clipboard-list', 'route' => 'student.evaluations'],
     ];
 @endphp
 

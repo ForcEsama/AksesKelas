@@ -219,7 +219,7 @@ class StudentMyClassPageTest extends TestCase
             ->assertDontSee('student-mobile-more');
     }
 
-    public function test_student_navigation_lists_the_three_learning_destinations_and_keeps_logout_separate(): void
+    public function test_student_navigation_lists_learning_destinations_and_keeps_logout_separate(): void
     {
         $student = User::where('email', 'student-page@example.test')->firstOrFail();
         $html = $this->actingAs($student, 'web')->get('/materi')->assertOk()->getContent();
@@ -229,15 +229,17 @@ class StudentMyClassPageTest extends TestCase
         $this->assertSame(1, preg_match('~<nav[^>]*aria-label="Navigasi siswa"[^>]*>(.*?)</nav>~s', $html, $mobileMatches));
         $mobileMenu = $mobileMatches[1];
 
-        $this->assertSame(3, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
-        $this->assertSame(3, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
+        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
+        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
         foreach ([
             'Beranda',
             'Kelas Saya',
             'Materi Pembelajaran',
+            'Tugas &amp; Evaluasi',
         ] as $label) {
             $this->assertStringContainsString($label, $desktopMenu);
         }
+        $this->assertStringContainsString('Tugas', $mobileMenu);
 
         $this->assertStringNotContainsString('Lainnya', $desktopMenu);
         $this->assertStringNotContainsString('<details', $desktopMenu);

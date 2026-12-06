@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\StudentAccessibilitySettingsController;
 use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentEvaluationsPageController;
 use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
 use App\Http\Controllers\StudentMyClassPageController;
@@ -82,6 +83,17 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('material')
         ->middleware('role:student')
         ->name('student.materials.detail');
+    Route::get('/evaluasi', [StudentEvaluationsPageController::class, 'index'])
+        ->middleware('role:student')
+        ->name('student.evaluations');
+    Route::get('/evaluasi/{evaluation}', [StudentEvaluationsPageController::class, 'show'])
+        ->whereNumber('evaluation')
+        ->middleware('role:student')
+        ->name('student.evaluations.detail');
+    Route::get('/evaluasi/{evaluation}/pengerjaan', [StudentEvaluationsPageController::class, 'attempt'])
+        ->whereNumber('evaluation')
+        ->middleware('role:student')
+        ->name('student.evaluations.attempt');
     Route::get('/siswa/pengaturan-aksesibilitas', [StudentAccessibilitySettingsController::class, 'show'])
         ->middleware('role:student')
         ->name('student.accessibility-settings');
