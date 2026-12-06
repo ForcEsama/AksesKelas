@@ -145,4 +145,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserRoleHistory::class)->orderByDesc('changed_at');
     }
+
+    public function createdEvaluations(): HasMany
+    {
+        return $this->hasMany(Evaluation::class, 'created_by');
+    }
+
+    public function evaluationAttempts(): HasMany
+    {
+        return $this->hasMany(EvaluationAttempt::class, 'student_id');
+    }
 }

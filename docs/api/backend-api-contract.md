@@ -152,3 +152,25 @@ Class assignment endpoints validate account role, active status, school and acad
 - Login/profile aliases are intentionally retained until both website and Android consumers have migrated and compatibility can be retired separately.
 - Admin dashboard counts are global because the product decision defines one global administrator. Teacher and student data are scoped to the authenticated user's school and identity.
 - No endpoint trusts `user_id` from the request to choose student data.
+
+## Teacher evaluations (Phase 7 Batch 2)
+
+All evaluation API routes require an authenticated, active teacher. Reads are scoped to the teacher's active assignments for the current academic year and school. The creator may mutate their own draft and control its publication/archive lifecycle; assigned collaborators may read but cannot mutate another teacher's evaluation. Errors use the existing `{ message, data, errors? }` response convention.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/teacher/evaluations` | Paginated list; optional `class_id`, `class_subject_id`, `status`, `search`, `page`, `per_page`; includes only authorized mappings. |
+| POST | `/api/teacher/evaluations` | Create a draft on an authorized `class_subject_id`; optional `title`, `instructions`, and `opens_at`/`closes_at` in WIB `Y-m-d\TH:i`. |
+| GET | `/api/teacher/evaluations/{evaluation}` | Read an evaluation within current assignment scope. |
+| PATCH | `/api/teacher/evaluations/{evaluation}` | Update own draft fields and schedule. |
+| POST | `/api/teacher/evaluations/{evaluation}/publish` | Validate and publish own draft. |
+| POST | `/api/teacher/evaluations/{evaluation}/archive` | Archive an authorized evaluation outside its active participation window. |
+| POST | `/api/teacher/evaluations/{evaluation}/questions` | Add an objective or short-answer draft question. |
+| PATCH | `/api/teacher/evaluations/{evaluation}/questions/reorder` | Reorder all active questions by their IDs. |
+| PATCH, DELETE | `/api/teacher/evaluations/{evaluation}/questions/{question}` | Update or deactivate a question in an owned draft. |
+| POST | `/api/teacher/evaluations/{evaluation}/questions/{question}/attachments` | Add a private JPEG/PNG image with required alternative text. |
+| PATCH, DELETE, GET | `/api/teacher/evaluations/{evaluation}/questions/{question}/attachments/{attachment}` | Update alt text, deactivate, or fetch an authorized private image. |
+
+Schedule input is interpreted in `Asia/Jakarta`, persisted in UTC, and serialized as ISO-8601 UTC timestamps. The opening boundary is inclusive and closing boundary exclusive; server time controls availability. Publication validates title, schedule, question prompts and positive fixed-precision points, objective answer keys, and image alt text. Published assessment content and schedules are immutable. The list response's `data` contains `items`, `pagination`, `filters`, and authorized `mappings`; detail responses contain evaluation, questions, options, and attachments. Internal storage paths are never serialized.
+
+Phase 7 Batch 2 does not expose student evaluation/attempt/answer routes, result publication, grading execution, or Admin evaluation routes. Attempts and answers tables are reserved for later batches; student serializers must remain separate so answer keys are not exposed. The Website Teacher preview is read-only: answer controls are disabled, do not create attempts, and do not persist responses.

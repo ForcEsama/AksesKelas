@@ -4,9 +4,9 @@ use App\Http\Controllers\Api\Admin\AcademicYearController;
 use App\Http\Controllers\Api\Admin\ClassController;
 use App\Http\Controllers\Api\Admin\ClassSubjectController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\SchoolLookupController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
-use App\Http\Controllers\Api\Admin\SchoolLookupController;
 use App\Http\Controllers\Api\Admin\SubjectController;
 use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
 use App\Http\Controllers\Api\TeacherClassController;
 use App\Http\Controllers\Api\TeacherDashboardController;
+use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Api\TeacherLearningMaterialController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
@@ -173,6 +174,21 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             // Daftar kelas yang ditugaskan kepada Guru
             Route::get('/classes', [TeacherClassController::class, 'index']);
+
+            Route::get('/evaluations', [TeacherEvaluationController::class, 'index']);
+            Route::post('/evaluations', [TeacherEvaluationController::class, 'store']);
+            Route::get('/evaluations/{evaluation}', [TeacherEvaluationController::class, 'show'])->whereNumber('evaluation');
+            Route::patch('/evaluations/{evaluation}', [TeacherEvaluationController::class, 'update'])->whereNumber('evaluation');
+            Route::post('/evaluations/{evaluation}/publish', [TeacherEvaluationController::class, 'publish'])->whereNumber('evaluation');
+            Route::post('/evaluations/{evaluation}/archive', [TeacherEvaluationController::class, 'archive'])->whereNumber('evaluation');
+            Route::post('/evaluations/{evaluation}/questions', [TeacherEvaluationController::class, 'storeQuestion'])->whereNumber('evaluation');
+            Route::patch('/evaluations/{evaluation}/questions/reorder', [TeacherEvaluationController::class, 'reorderQuestions'])->whereNumber('evaluation');
+            Route::patch('/evaluations/{evaluation}/questions/{question}', [TeacherEvaluationController::class, 'updateQuestion'])->whereNumber('evaluation')->whereNumber('question');
+            Route::delete('/evaluations/{evaluation}/questions/{question}', [TeacherEvaluationController::class, 'destroyQuestion'])->whereNumber('evaluation')->whereNumber('question');
+            Route::post('/evaluations/{evaluation}/questions/{question}/attachments', [TeacherEvaluationController::class, 'storeAttachment'])->whereNumber('evaluation')->whereNumber('question');
+            Route::patch('/evaluations/{evaluation}/questions/{question}/attachments/{attachment}', [TeacherEvaluationController::class, 'updateAttachmentAlt'])->whereNumber('evaluation')->whereNumber('question')->whereNumber('attachment');
+            Route::delete('/evaluations/{evaluation}/questions/{question}/attachments/{attachment}', [TeacherEvaluationController::class, 'destroyAttachment'])->whereNumber('evaluation')->whereNumber('question')->whereNumber('attachment');
+            Route::get('/evaluations/{evaluation}/questions/{question}/attachments/{attachment}', [TeacherEvaluationController::class, 'showAttachment'])->whereNumber('evaluation')->whereNumber('question')->whereNumber('attachment')->name('api.teacher.evaluations.attachments.show');
 
             Route::get('/materials', [TeacherLearningMaterialController::class, 'index']);
             Route::post('/materials', [TeacherLearningMaterialController::class, 'store']);

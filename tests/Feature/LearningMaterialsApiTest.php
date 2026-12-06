@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\LearningMaterial;
 use App\Models\User;
 use App\Services\LearningMaterialService;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
@@ -39,6 +40,7 @@ class LearningMaterialsApiTest extends TestCase
         $this->useIsolatedLocalStorage();
         $this->dropTestTables();
         $this->createTestTables();
+        $this->createEvaluationTables();
         $this->seedBaseRows();
     }
 
@@ -63,6 +65,164 @@ class LearningMaterialsApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.data.0.id', $material->id);
+    }
+
+    public function test_teacher_evaluation_api_scopes_list_to_active_mappings_and_supports_draft_creation(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $evaluation = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations', [
+            'class_subject_id' => $this->mappingId,
+            'title' => 'Kuis IPA',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.class.name', 'VII B')
+            ->assertJsonPath('data.subject.name', 'Ilmu Pengetahuan Alam')
+            ->json('data');
+
+        $this->actingAs($teacher)->get(route('teacher.evaluations.edit', $evaluation['id']))
+            ->assertOk()
+            ->assertSee('Pratinjau Guru')
+            ->assertSee('evaluation-preview-open');
+        $this->assertDatabaseCount('evaluation_attempts', 0);
+
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.id', $evaluation['id'])
+            ->assertJsonPath('data.items.0.permissions.can_edit', true);
+
+        $unassignedClass = $this->makeClass($this->schoolId, $this->yearId, 'VII C');
+        $unassignedMapping = $this->makeMapping($unassignedClass, $this->subjectId, $this->schoolId);
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations', [
+            'class_subject_id' => $unassignedMapping,
+            'title' => 'Tidak boleh dibuat',
+        ])->assertNotFound();
+
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations?status=invalid')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_evaluation_question_validation_publish_immutability_and_schedule_use_jakarta_input(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $start = now('Asia/Jakarta')->subMinute()->format('Y-m-d\\TH:i');
+        $end = now('Asia/Jakarta')->addHour()->format('Y-m-d\\TH:i');
+        $evaluation = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations', [
+            'class_subject_id' => $this->mappingId,
+            'title' => 'Evaluasi Bab 1',
+            'opens_at' => $start,
+            'closes_at' => $end,
+        ])->assertCreated()->json('data');
+        $question = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions', [
+            'type' => 'multiple_choice',
+            'options' => [['label' => 'Pilihan 1', 'is_correct' => false], ['label' => 'Pilihan 2', 'is_correct' => false]],
+        ])->assertCreated()->json('data');
+
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/publish')
+            ->assertUnprocessable();
+
+        $this->actingAs($teacher, 'sanctum')->patchJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions/'.$question['id'], [
+            'prompt' => 'Berapakah hasil 2 + 2?',
+            'max_points' => '2.50',
+            'options' => [['label' => '3', 'is_correct' => false], ['label' => '4', 'is_correct' => true]],
+        ])->assertOk();
+
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.maximum_points', '2.50')
+            ->assertJsonPath('data.questions.0.options.1.is_correct', true);
+
+        $this->actingAs($teacher, 'sanctum')->patchJson('/api/teacher/evaluations/'.$evaluation['id'], ['title' => 'Tidak boleh berubah'])
+            ->assertForbidden();
+        $this->assertSame('Evaluasi Bab 1', DB::table('evaluations')->where('id', $evaluation['id'])->value('title'));
+    }
+
+    public function test_teacher_evaluation_questions_and_private_images_require_creator_authorization(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $collaborator = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($collaborator, $this->classId, 'teacher');
+        $evaluation = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations', ['class_subject_id' => $this->mappingId])->json('data');
+        $question = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions', ['type' => 'short_answer'])->json('data');
+
+        $this->actingAs($collaborator, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluation['id'])->assertOk();
+        $this->actingAs($collaborator, 'sanctum')->patchJson('/api/teacher/evaluations/'.$evaluation['id'], ['title' => 'Bukan pemilik'])->assertForbidden();
+        $this->actingAs($collaborator)->get(route('teacher.evaluations.edit', $evaluation['id']))
+            ->assertOk()
+            ->assertSee('Pratinjau')
+            ->assertDontSee('Simpan draft');
+
+        $upload = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions/'.$question['id'].'/attachments', [
+            'file' => UploadedFile::fake()->image('diagram.png', 10, 10),
+            'alt_text' => 'Diagram penjelasan sains',
+        ])->assertCreated()->json('data');
+
+        $this->assertStringNotContainsString('file_path', json_encode($upload));
+        $this->actingAs($teacher, 'sanctum')->get('/api/teacher/evaluations/'.$evaluation['id'].'/questions/'.$question['id'].'/attachments/'.$upload['id'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+    }
+
+    public function test_evaluation_types_order_schedule_boundaries_and_archive_window(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', 'Asia/Jakarta')->utc());
+
+        try {
+            $evaluation = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations', [
+                'class_subject_id' => $this->mappingId,
+                'title' => 'Uji batas jadwal',
+                'opens_at' => '2026-12-10T09:00',
+                'closes_at' => '2026-12-10T10:00',
+            ])->assertCreated()->json('data');
+
+            $trueFalse = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions', [
+                'type' => 'true_false',
+                'prompt' => 'Air membeku pada suhu 0°C.',
+                'max_points' => '1.00',
+                'options' => [['label' => 'Ya', 'is_correct' => true], ['label' => 'Tidak', 'is_correct' => false]],
+            ])->assertCreated()->json('data');
+
+            $shortAnswer = $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions', [
+                'type' => 'short_answer',
+                'prompt' => 'Jelaskan perubahan wujud air.',
+                'max_points' => '2.50',
+            ])->assertCreated()->json('data');
+
+            $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/publish')
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('questions.0.options');
+
+            $this->actingAs($teacher, 'sanctum')->patchJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions/'.$trueFalse['id'], [
+                'options' => [['label' => 'Benar', 'is_correct' => true], ['label' => 'Salah', 'is_correct' => false]],
+            ])->assertOk();
+
+            $this->actingAs($teacher, 'sanctum')->patchJson('/api/teacher/evaluations/'.$evaluation['id'].'/questions/reorder', [
+                'question_ids' => [$shortAnswer['id'], $trueFalse['id']],
+            ])->assertOk()->assertJsonPath('data.questions.0.id', $shortAnswer['id']);
+
+            $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/publish')
+                ->assertOk();
+
+            Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'Asia/Jakarta')->utc());
+            $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluation['id'])
+                ->assertOk()->assertJsonPath('data.availability', 'open');
+            $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/archive')
+                ->assertConflict();
+
+            Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00', 'Asia/Jakarta')->utc());
+            $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluation['id'])
+                ->assertOk()->assertJsonPath('data.availability', 'closed');
+            $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluation['id'].'/archive')
+                ->assertOk()->assertJsonPath('data.status', 'archived');
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_teacher_material_list_filters_to_assigned_class_and_intersects_existing_filters(): void
@@ -1172,6 +1332,7 @@ class LearningMaterialsApiTest extends TestCase
             $table->boolean('is_active')->default(true);
             $table->rememberToken();
             $table->timestamps();
+            $table->unique(['id', 'school_id']);
         });
         Schema::create('roles', function (Blueprint $table): void {
             $table->id();
@@ -1237,6 +1398,7 @@ class LearningMaterialsApiTest extends TestCase
             $table->timestamp('assigned_at')->nullable();
             $table->timestamp('removed_at')->nullable();
             $table->timestamps();
+            $table->unique(['id', 'school_id']);
         });
         Schema::create('learning_materials', function (Blueprint $table): void {
             $table->id();
@@ -1289,10 +1451,18 @@ class LearningMaterialsApiTest extends TestCase
         $this->mappingId = $this->makeMapping($this->classId, $this->subjectId, $this->schoolId);
     }
 
+    private function createEvaluationTables(): void
+    {
+        $migration = require database_path('migrations/2026_12_06_090000_create_evaluation_tables.php');
+        $migration->up();
+    }
+
     private function dropTestTables(): void
     {
         Schema::disableForeignKeyConstraints();
         foreach ([
+            'evaluation_answers', 'evaluation_attempts', 'evaluation_question_attachments',
+            'evaluation_question_options', 'evaluation_questions', 'evaluations',
             'learning_material_attachments', 'learning_materials', 'class_subjects', 'subjects',
             'class_members', 'classes', 'academic_years', 'user_roles', 'roles', 'users',
             'schools', 'personal_access_tokens',

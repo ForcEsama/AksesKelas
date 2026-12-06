@@ -48,4 +48,9 @@ class School extends Model
     {
         return $this->hasMany(Subject::class);
     }
+
+    public function evaluations(): HasMany
+    {
+        return $this->hasMany(Evaluation::class);
+    }
 }

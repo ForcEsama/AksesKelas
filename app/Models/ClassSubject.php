@@ -46,4 +46,9 @@ class ClassSubject extends Model
     {
         return $this->hasMany(LearningMaterial::class);
     }
+
+    public function evaluations(): HasMany
+    {
+        return $this->hasMany(Evaluation::class);
+    }
 }
