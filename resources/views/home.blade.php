@@ -68,7 +68,7 @@
             </div>
 
             <div class="min-w-0">
-                <img class="block h-auto w-full max-w-full rounded-2xl object-contain" src="{{ asset('images/login/login-illustration-desktop.png') }}" alt="Tiga siswa berbincang di halaman sekolah dengan pepohonan dan gedung belajar." width="2752" height="1536" fetchpriority="high">
+                <img class="mx-auto block h-auto w-full max-w-xl object-contain lg:ml-auto" src="{{ asset('images/illustrations/hero-student-learning.webp') }}" alt="Siswa sedang menulis di meja belajar dengan buku dan laptop." width="505" height="277" fetchpriority="high">
             </div>
         </div>
     </section>

@@ -153,6 +153,7 @@ Tiga sheet sumber `public/images/asset1.webp`, `public/images/asset2.webp`, dan 
 
 | Aset turunan | Pemakaian yang sesuai | Teks alternatif |
 |---|---|---|
+| `images/illustrations/hero-student-learning.webp` | Ilustrasi utama hero beranda Website, diekstrak lossless dari adegan siswa menulis pada `asset2.webp`; ditampilkan langsung di atas latar biru muda tanpa kartu terpisah. | `Siswa sedang menulis di meja belajar dengan buku dan laptop.` |
 | `images/illustrations/learning-books.png` | Bagian pengenalan format materi dan empty state materi bila diperlukan. | Deskripsikan buku jika memberi konteks baru; gunakan `alt=""` jika teks di samping sudah menyampaikan pesan yang sama. |
 | `images/illustrations/student-study.png` | Empty state Kelas Saya atau konteks belajar individual. | Kosong untuk dekorasi yang berulang dengan pesan di sebelahnya. |
 | `images/illustrations/digital-learning.png` | Bagian fitur belajar digital atau empty state materi. | Deskripsikan kegiatan perangkat belajar hanya bila bermakna bagi alur. |
@@ -160,7 +161,7 @@ Tiga sheet sumber `public/images/asset1.webp`, `public/images/asset2.webp`, dan 
 | `images/illustrations/teacher-classroom.png` | Empty state daftar evaluasi atau konteks kerja guru. | Kosong bila teks status sudah menjelaskan keadaan. |
 | `images/illustrations/achievement-trophy.png` | Disimpan untuk halaman pencapaian ketika halaman dan data pencapaian nyata tersedia. | Jelaskan penghargaan hanya saat terhubung ke konteks yang nyata. |
 
-Ilustrasi hero desktop yang sudah dipakai di `home.blade.php`, `images/login/login-illustration-desktop.png`, tetap menggunakan file asli yang sama dan ditempatkan utuh di sisi kanan layout desktop. Jangan crop karakter, menambahkan tulisan di dalam gambar, atau memakai elemen UI yang tertanam pada sheet sebagai kontrol. Dashboard siswa tetap memakai banner dashboard yang telah disetujui; jangan menumpuk ilustrasi dekoratif baru di atas data kelas.
+Hero beranda Website memakai `images/illustrations/hero-student-learning.webp`, hasil crop lossless dari adegan siswa menulis di bagian atas-tengah `asset2.webp`. Gambar tampil langsung tanpa frame, border, atau shadow; pada desktop berada di kolom kanan dan pada mobile berada setelah teks utama serta tombol. Pertahankan rasio dan transparansinya. Halaman Login tetap memakai `images/login/login-illustration-desktop.png` tanpa perubahan. Jangan menambahkan tulisan ke ilustrasi atau memakai elemen UI yang tertanam pada sheet sebagai kontrol. Dashboard siswa tetap memakai banner dashboard yang telah disetujui; jangan menumpuk ilustrasi dekoratif baru di atas data kelas.
 
 ### 7.2 Catatan sumber referensi
 
