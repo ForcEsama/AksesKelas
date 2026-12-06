@@ -14,6 +14,7 @@
     $draftSelectionUrl = route('teacher.classes', ['intent' => 'draft']);
     $publishedSelectionUrl = route('teacher.classes', ['intent' => 'published']);
     $onSubjects = request()->routeIs('teacher.subjects');
+    $onEvaluations = request()->routeIs('teacher.evaluations.*');
 @endphp
 
 <style>
@@ -113,7 +114,10 @@
                         <li class="min-w-0"><button class="teacher-nav-link flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-left text-sm text-ak-muted" type="button" disabled aria-disabled="true" aria-label="Accessibility Checker, segera hadir"><x-icon name="accessibility" class="size-4 shrink-0" /><span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Accessibility Checker</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span></button></li>
                     </ul>
                 </li>
-                @foreach ([['Evaluasi & Penilaian', 'clipboard-list'], ['Perkembangan Siswa', 'chart-no-axes-combined'], ['Notifikasi', 'bell'], ['Profil', 'user-round']] as [$label, $icon])
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand {{ $onEvaluations ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('teacher.evaluations.index') }}" @if ($onEvaluations) aria-current="page" @endif aria-label="Evaluasi dan Penilaian" title="Evaluasi dan Penilaian">
+                    <x-icon name="clipboard-list" class="size-5 shrink-0" /><span class="teacher-nav-label">Evaluasi &amp; Penilaian</span>
+                </a></li>
+                @foreach ([['Perkembangan Siswa', 'chart-no-axes-combined'], ['Notifikasi', 'bell'], ['Profil', 'user-round']] as [$label, $icon])
                     <li><button class="teacher-nav-link flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-ak-muted" type="button" disabled aria-disabled="true" aria-label="{{ $label }}, segera hadir" title="{{ $label }} — Segera hadir">
                         <x-icon :name="$icon" class="size-5 shrink-0" /><span class="teacher-nav-label min-w-0 flex-1"><span class="block break-words">{{ $label }}</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>
                     </button></li>

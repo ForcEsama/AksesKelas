@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminPageController;
+use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\StudentAccessibilitySettingsController;
 use App\Http\Controllers\StudentDashboardController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\TeacherClassesPageController;
 use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
 use App\Http\Controllers\TeacherEditMaterialPageController;
+use App\Http\Controllers\TeacherEvaluationsPageController;
 use App\Http\Controllers\TeacherMaterialsPageController;
 use App\Http\Controllers\TeacherSubjectsPageController;
 use App\Http\Middleware\ThrottleLoginAttempts;
@@ -40,6 +42,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/mata-pelajaran', TeacherSubjectsPageController::class)
         ->middleware('role:teacher')
         ->name('teacher.subjects');
+    Route::get('/guru/evaluasi', [TeacherEvaluationsPageController::class, 'index'])
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.index');
+    Route::get('/guru/evaluasi/buat', [TeacherEvaluationsPageController::class, 'create'])
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.create');
+    Route::get('/guru/evaluasi/{evaluation}', [TeacherEvaluationsPageController::class, 'edit'])
+        ->whereNumber('evaluation')
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.edit');
+    Route::get('/guru/evaluasi/{evaluation}/soal/{question}/lampiran/{attachment}', [TeacherEvaluationController::class, 'showAttachment'])
+        ->whereNumber('evaluation')->whereNumber('question')->whereNumber('attachment')
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.attachments.show');
     Route::get('/guru/kelas/{classId}/materi', TeacherMaterialsPageController::class)
         ->whereNumber('classId')
         ->middleware('role:teacher')

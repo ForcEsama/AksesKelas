@@ -118,8 +118,8 @@ class TeacherMaterialsPageTest extends TestCase
         $this->assertStringContainsString('data-sidebar-open', $html);
         $this->assertStringNotContainsString('href="#"', $html);
         $this->assertStringContainsString('href="'.route('teacher.classes').'"', $html);
-        $this->assertSame(6, substr_count($html, 'type="button" disabled'));
-        $this->assertSame(6, substr_count($html, 'Segera hadir</span>'));
+        $this->assertSame(5, substr_count($html, 'type="button" disabled'));
+        $this->assertSame(5, substr_count($html, 'Segera hadir</span>'));
         $logoutAction = 'action="'.route('logout').'"';
         $this->assertSame(1, substr_count($html, $logoutAction));
         $this->assertStringContainsString('method="POST" '.$logoutAction, $html);
