@@ -18,6 +18,7 @@ class StudentMyClassPage extends StatefulWidget {
     this.onLogout,
     this.onMaterials,
     this.onAccessibility,
+    this.onEvaluations,
     this.client,
   });
 
@@ -28,6 +29,7 @@ class StudentMyClassPage extends StatefulWidget {
   final Future<void> Function()? onLogout;
   final VoidCallback? onMaterials;
   final VoidCallback? onAccessibility;
+  final VoidCallback? onEvaluations;
   final http.Client? client;
 
   @override
@@ -255,6 +257,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
       onClass: () {},
       onMaterials: widget.onMaterials ?? () {},
       onAccessibility: widget.onAccessibility,
+      onEvaluations: widget.onEvaluations,
       onLogout: widget.onLogout,
     ),
   );

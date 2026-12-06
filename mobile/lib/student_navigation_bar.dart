@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
 
-enum StudentNavigationSection { home, classRoom, materials, accessibility }
+enum StudentNavigationSection { home, classRoom, materials, evaluations, accessibility }
 
 /// Student navigation keeps unfinished destinations visible but unavailable.
 class StudentNavigationBar extends StatelessWidget {
@@ -11,6 +11,7 @@ class StudentNavigationBar extends StatelessWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onEvaluations,
     this.onAccessibility,
     this.onLogout,
     super.key,
@@ -20,6 +21,7 @@ class StudentNavigationBar extends StatelessWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onEvaluations;
   final VoidCallback? onAccessibility;
   final Future<void> Function()? onLogout;
 
@@ -50,7 +52,19 @@ class StudentNavigationBar extends StatelessWidget {
                 ),
               ),
               for (final (icon, label) in _secondaryItems)
-                if (icon == AppIconName.accessibility &&
+                if (icon == AppIconName.assignments && onEvaluations != null)
+                  ListTile(
+                    selected: selectedSection == StudentNavigationSection.evaluations,
+                    selectedTileColor: const Color(0xffeaf4fd),
+                    leading: const AppIcon(name: AppIconName.assignments, color: Color(0xff287f83)),
+                    title: Text(label),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onEvaluations!();
+                    },
+                    minLeadingWidth: 28,
+                  )
+                else if (icon == AppIconName.accessibility &&
                     onAccessibility != null)
                   ListTile(
                     selected:

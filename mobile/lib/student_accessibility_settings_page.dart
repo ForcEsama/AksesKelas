@@ -27,6 +27,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
     this.onSessionInvalid,
     this.client,
     this.sharedState,
+    this.onEvaluations,
     super.key,
   });
 
@@ -40,6 +41,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
   final StudentAccessibilityState? sharedState;
+  final VoidCallback? onEvaluations;
 
   @override
   State<StudentAccessibilitySettingsPage> createState() =>
@@ -797,6 +799,7 @@ class _StudentAccessibilitySettingsPageState
                     onAccessibility: () {
                       _refreshPreferences();
                     },
+                    onEvaluations: widget.onEvaluations,
                     onLogout: widget.onLogout,
                   ),
                 ],

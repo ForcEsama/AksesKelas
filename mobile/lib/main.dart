@@ -15,6 +15,7 @@ import 'student_navigation_bar.dart';
 import 'student_accessibility_settings_page.dart';
 import 'accessibility_preferences.dart';
 import 'student_accessibility_state.dart';
+import 'student_evaluations_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -791,6 +792,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                 : null,
             client: widget.client,
             sharedState: widget.accessibilityState,
+            onEvaluations: _openEvaluations,
           ),
         ),
       ),
@@ -812,6 +814,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             onSessionInvalid: widget.onSessionInvalid,
             onMaterials: _openMaterials,
             onAccessibility: _openAccessibilitySettings,
+            onEvaluations: _openEvaluations,
           ),
         ),
       ),
@@ -832,7 +835,27 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                 Navigator.of(context).popUntil((route) => route.isFirst),
             onClass: _openClass,
             onOpenMaterial: _openMaterial,
+            onEvaluations: _openEvaluations,
             onAccessibility: _openAccessibilitySettings,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openEvaluations() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _withAccessibility(
+          StudentEvaluationsPage(
+            token: widget.token,
+            endpoint: Uri.parse('$_apiRoot/student/evaluations'),
+            onSessionInvalid: widget.onSessionInvalid,
+            onLogout: widget.onLogout,
+            onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
+            onClass: _openClass,
+            onMaterials: _openMaterials,
+            client: widget.client,
           ),
         ),
       ),
@@ -866,6 +889,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             onMaterials: () => Navigator.of(detailContext).pop(),
             onLogout: widget.onLogout,
             onAccessibility: _openAccessibilitySettings,
+            onEvaluations: _openEvaluations,
           ),
         ),
       ),
@@ -1126,6 +1150,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
         onHome: () {},
         onClass: _openClass,
         onMaterials: _openMaterials,
+        onEvaluations: _openEvaluations,
         onAccessibility: _openAccessibilitySettings,
         onLogout: widget.onLogout,
       ),
