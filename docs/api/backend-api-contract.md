@@ -173,4 +173,22 @@ All evaluation API routes require an authenticated, active teacher. Reads are sc
 
 Schedule input is interpreted in `Asia/Jakarta`, persisted in UTC, and serialized as ISO-8601 UTC timestamps. The opening boundary is inclusive and closing boundary exclusive; server time controls availability. Publication validates title, schedule, question prompts and positive fixed-precision points, objective answer keys, and image alt text. Published assessment content and schedules are immutable. The list response's `data` contains `items`, `pagination`, `filters`, and authorized `mappings`; detail responses contain evaluation, questions, options, and attachments. Internal storage paths are never serialized.
 
-Phase 7 Batch 2 does not expose student evaluation/attempt/answer routes, result publication, grading execution, or Admin evaluation routes. Attempts and answers tables are reserved for later batches; student serializers must remain separate so answer keys are not exposed. The Website Teacher preview is read-only: answer controls are disabled, do not create attempts, and do not persist responses.
+Phase 7 Batch 2 did not expose student evaluation/attempt/answer routes, result publication, grading execution, or Admin evaluation routes. The Website Teacher preview remains read-only: answer controls do not create attempts or persist responses.
+
+## Student evaluations (Phase 7 Batch 3)
+
+These endpoints require `auth:sanctum`, an active account, and the `student` role. The authenticated student is always taken from the server session or bearer token; clients cannot select a `user_id`. Evaluation access is limited to published or archived evaluations mapped to the student's active class for the school's explicit current academic year. Drafts, other classes, other schools, inactive mappings, and inactive subjects are excluded. A current-class configuration conflict returns HTTP 409 using the standard API envelope; unauthorized or unknown evaluation details return 404 to avoid disclosing resource existence.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/student/evaluations` | Paginated list for the authenticated student's active class. Optional `status`, `page`, and `per_page` (1–50). |
+| GET | `/api/student/evaluations/{evaluation}` | Authorized evaluation overview and schedule; does not return question answer keys. |
+| GET | `/api/student/evaluations/{evaluation}/attempt` | Return the authenticated student's existing attempt or `null`. |
+| POST | `/api/student/evaluations/{evaluation}/attempt` | Start once or resume the cross-platform attempt while the published evaluation is open. |
+| PUT | `/api/student/evaluations/{evaluation}/attempts/{attempt}/answers/{question}` | Upsert one answer; accepts `selected_option_id` or `answer_text`, validated against the question type and option ownership. |
+| POST | `/api/student/evaluations/{evaluation}/attempts/{attempt}/submit` | Validate required responses and submit idempotently. Submission does not grade or publish results. |
+| GET | `/api/student/evaluations/{evaluation}/questions/{question}/attachments/{attachment}` | Stream an authorized private question image; no storage path is returned. |
+
+Success responses use `{ message, data }`. List `data` contains `items`, `pagination`, and `filters`. A start/resume response has `data.attempt`; its questions include prompt, options without `is_correct`, the student's own answer, and authorized private image URLs. Answer upsert returns question ID, the student's answer fields, `saved_at`, and derived attempt status. Submit returns attempt ID, status, start/submission timestamps, and evaluation metadata only. Scores, grading keys, grader notes, and published results are not exposed in this phase.
+
+Statuses are derived from server schedule and attempt state: `upcoming`, `available`, `in_progress`, `submitted`, `closed`, `expired` (an in-progress attempt after its close time), and `archived`. Opening time is inclusive and closing time is exclusive, evaluated in UTC from persisted timestamps. Answer writes lock the evaluation and the student's own attempt in a transaction; unique constraints remain the final duplicate guard. Autosave is a client workflow over the answer endpoint; the server persists each accepted answer independently, and submission waits until required answers are present. No evaluation migration, seeder, or database schema change is introduced by Batch 3.

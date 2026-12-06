@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\Admin\UserRoleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AccessibilityPreferenceController;
 use App\Http\Controllers\Api\StudentDashboardController;
+use App\Http\Controllers\Api\StudentEvaluationController;
 use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
 use App\Http\Controllers\Api\TeacherClassController;
@@ -216,6 +217,17 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/accessibility-preferences/reset', [AccessibilityPreferenceController::class, 'reset']);
             Route::get('/my-class', [StudentMyClassController::class, 'show']);
             Route::get('/dashboard', [StudentDashboardController::class, 'show']);
+            Route::get('/evaluations', [StudentEvaluationController::class, 'index']);
+            Route::get('/evaluations/{evaluation}', [StudentEvaluationController::class, 'show'])->whereNumber('evaluation');
+            Route::get('/evaluations/{evaluation}/attempt', [StudentEvaluationController::class, 'attempt'])->whereNumber('evaluation');
+            Route::post('/evaluations/{evaluation}/attempt', [StudentEvaluationController::class, 'start'])->whereNumber('evaluation');
+            Route::put('/evaluations/{evaluation}/attempts/{attempt}/answers/{question}', [StudentEvaluationController::class, 'saveAnswer'])
+                ->whereNumber('evaluation')->whereNumber('attempt')->whereNumber('question');
+            Route::post('/evaluations/{evaluation}/attempts/{attempt}/submit', [StudentEvaluationController::class, 'submit'])
+                ->whereNumber('evaluation')->whereNumber('attempt');
+            Route::get('/evaluations/{evaluation}/questions/{question}/attachments/{attachment}', [StudentEvaluationController::class, 'attachment'])
+                ->whereNumber('evaluation')->whereNumber('question')->whereNumber('attachment')
+                ->name('api.student.evaluations.attachments.show');
             Route::get('/materials', [StudentLearningMaterialController::class, 'index']);
             Route::get('/materials/{material}', [StudentLearningMaterialController::class, 'show']);
             Route::get(

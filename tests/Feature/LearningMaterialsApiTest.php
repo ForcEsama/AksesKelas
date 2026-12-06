@@ -956,6 +956,208 @@ class LearningMaterialsApiTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_student_evaluations_are_limited_to_current_class_and_never_expose_answer_keys(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $evaluation = $this->createEvaluation($this->mappingId, 'published');
+        $question = $this->createEvaluationQuestion($evaluation, 'multiple_choice');
+        $this->createEvaluationOption($evaluation, $question, 'Pilihan A', false);
+        $this->createEvaluationOption($evaluation, $question, 'Pilihan B', true);
+
+        $otherClass = $this->makeClass($this->schoolId, $this->yearId, 'VII C');
+        $otherMapping = $this->makeMapping($otherClass, $this->subjectId, $this->schoolId);
+        $outside = $this->createEvaluation($otherMapping, 'published');
+        $draft = $this->createEvaluation($this->mappingId, 'draft');
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/evaluations')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.id', $evaluation)
+            ->assertJsonMissing(['id' => $outside])
+            ->assertJsonMissing(['id' => $draft]);
+
+        $attempt = $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempt')
+            ->assertOk()
+            ->assertJsonPath('data.attempt.status', 'in_progress')
+            ->assertJsonMissingPath('data.attempt.questions.0.options.0.is_correct')
+            ->json('data.attempt');
+
+        $this->assertSame(2, count($attempt['questions'][0]['options']));
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/evaluations/'.$outside)
+            ->assertNotFound();
+    }
+
+    public function test_student_evaluation_autosave_submit_and_idempotent_resume(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $evaluation = $this->createEvaluation($this->mappingId, 'published');
+        $choice = $this->createEvaluationQuestion($evaluation, 'multiple_choice');
+        $option = $this->createEvaluationOption($evaluation, $choice, 'Pilihan benar', true);
+        $short = $this->createEvaluationQuestion($evaluation, 'short_answer', 2);
+
+        $started = $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempt')
+            ->assertOk()
+            ->json('data.attempt');
+        $attemptId = $started['id'];
+
+        $this->actingAs($student, 'sanctum')
+            ->putJson('/api/student/evaluations/'.$evaluation.'/attempts/'.$attemptId.'/answers/'.$choice, ['selected_option_id' => $option])
+            ->assertOk()
+            ->assertJsonPath('data.answer.selected_option_id', $option);
+        $this->actingAs($student, 'sanctum')
+            ->putJson('/api/student/evaluations/'.$evaluation.'/attempts/'.$attemptId.'/answers/'.$short, ['answer_text' => 'Jawaban tersimpan'])
+            ->assertOk();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempts/'.$attemptId.'/submit')
+            ->assertOk()
+            ->assertJsonPath('data.attempt.status', 'submitted');
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempt')
+            ->assertOk()
+            ->assertJsonPath('data.attempt.status', 'submitted');
+        $this->assertSame(1, DB::table('evaluation_attempts')->where('evaluation_id', $evaluation)->where('student_id', $student->id)->count());
+        $this->assertSame(2, DB::table('evaluation_answers')->where('attempt_id', $attemptId)->count());
+        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $attemptId)->value('points_awarded'));
+    }
+
+    public function test_student_attempt_includes_authorized_private_question_image_url(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $evaluation = $this->createEvaluation($this->mappingId, 'draft');
+        $teacher = User::query()->findOrFail(DB::table('evaluations')->where('id', $evaluation)->value('created_by'));
+        $this->assign($teacher, $this->classId, 'teacher');
+        $question = $this->createEvaluationQuestion($evaluation, 'short_answer');
+
+        $attachment = $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/evaluations/'.$evaluation.'/questions/'.$question.'/attachments', [
+                'file' => UploadedFile::fake()->image('diagram.png', 12, 12),
+                'alt_text' => 'Ilustrasi pembelajaran sintetis',
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/evaluations/'.$evaluation.'/publish')
+            ->assertOk();
+
+        $attempt = $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempt')
+            ->assertOk()
+            ->assertJsonPath('data.attempt.questions.0.attachments.0.alt_text', 'Ilustrasi pembelajaran sintetis')
+            ->json('data.attempt');
+
+        $this->assertSame(
+            route('api.student.evaluations.attachments.show', [$evaluation, $question, $attachment['id']]),
+            $attempt['questions'][0]['attachments'][0]['url'],
+        );
+
+        $this->actingAs($student, 'sanctum')
+            ->get($attempt['questions'][0]['attachments'][0]['url'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/evaluations/'.$evaluation.'/attempt')
+            ->assertOk()
+            ->assertJsonPath('data.attempt.questions.0.attachments.0.url', $attempt['questions'][0]['attachments'][0]['url']);
+    }
+
+    public function test_student_evaluation_routes_enforce_role_ownership_and_required_answers(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $otherStudent = $this->makeUser('student', $this->schoolId);
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $this->assign($otherStudent, $this->classId, 'student');
+        $evaluation = $this->createEvaluation($this->mappingId, 'published');
+        $question = $this->createEvaluationQuestion($evaluation, 'short_answer');
+        $this->getJson('/api/student/evaluations')->assertUnauthorized();
+        $attempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluation.'/attempt')->json('data.attempt');
+
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/student/evaluations')->assertForbidden();
+        $this->actingAs($otherStudent, 'sanctum')
+            ->putJson('/api/student/evaluations/'.$evaluation.'/attempts/'.$attempt['id'].'/answers/'.$question, ['answer_text' => 'Tidak boleh'])
+            ->assertNotFound();
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/evaluations/'.$evaluation.'/attempts/'.$attempt['id'].'/submit')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('answers');
+
+        $this->assertDatabaseMissing('evaluation_answers', ['attempt_id' => $attempt['id']]);
+    }
+
+    public function test_student_evaluation_web_pages_are_role_protected_and_include_navigation(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+
+        $this->get('/evaluasi')->assertRedirect('/login');
+        $this->actingAs($student)->get(route('student.evaluations'))
+            ->assertOk()
+            ->assertSee('Tugas &amp; Evaluasi', false)
+            ->assertSee('data-detail-base="'.url('/evaluasi').'"', false)
+            ->assertSee('student-evaluations');
+        $this->actingAs($student)->get(route('student.evaluations.detail', 27))->assertOk();
+        $this->actingAs($student)->get(route('student.evaluations.attempt', 27))->assertOk();
+        $this->actingAs($teacher)->get(route('student.evaluations'))->assertForbidden();
+    }
+
+    private function createEvaluation(int $mappingId, string $status): int
+    {
+        return DB::table('evaluations')->insertGetId([
+            'school_id' => $this->schoolId,
+            'class_subject_id' => $mappingId,
+            'created_by' => $this->makeUser('teacher', $this->schoolId)->id,
+            'title' => 'Evaluasi uji '.Str::uuid(),
+            'instructions' => 'Baca soal dengan teliti.',
+            'status' => $status,
+            'opens_at' => now()->subHour(),
+            'closes_at' => now()->addHour(),
+            'published_at' => $status === 'published' ? now() : null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function createEvaluationQuestion(int $evaluationId, string $type, int $position = 1): int
+    {
+        return DB::table('evaluation_questions')->insertGetId([
+            'evaluation_id' => $evaluationId,
+            'school_id' => $this->schoolId,
+            'position' => $position,
+            'type' => $type,
+            'prompt' => 'Pertanyaan uji?',
+            'max_points' => '1.00',
+            'is_required' => true,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function createEvaluationOption(int $evaluationId, int $questionId, string $label, bool $correct): int
+    {
+        $position = (int) DB::table('evaluation_question_options')->where('question_id', $questionId)->max('position') + 1;
+
+        return DB::table('evaluation_question_options')->insertGetId([
+            'question_id' => $questionId,
+            'evaluation_id' => $evaluationId,
+            'school_id' => $this->schoolId,
+            'position' => $position,
+            'label' => $label,
+            'is_correct' => $correct,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     public function test_students_without_class_get_empty_material_list_and_cannot_read_other_class(): void
     {
         $student = $this->makeUser('student', $this->schoolId);
@@ -1334,6 +1536,18 @@ class LearningMaterialsApiTest extends TestCase
             $table->timestamps();
             $table->unique(['id', 'school_id']);
         });
+        Schema::create('accessibility_preferences', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->unique();
+            $table->string('font_size', 16)->default('default');
+            $table->string('font_family', 16)->default('poppins');
+            $table->string('contrast_mode', 16)->default('standard');
+            $table->string('line_spacing', 16)->default('normal');
+            $table->string('paragraph_spacing', 16)->default('normal');
+            $table->string('preferred_material_format', 16)->default('automatic');
+            $table->decimal('audio_playback_speed', 3, 2)->default(1.00);
+            $table->timestamps();
+        });
         Schema::create('roles', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
@@ -1464,7 +1678,8 @@ class LearningMaterialsApiTest extends TestCase
             'evaluation_answers', 'evaluation_attempts', 'evaluation_question_attachments',
             'evaluation_question_options', 'evaluation_questions', 'evaluations',
             'learning_material_attachments', 'learning_materials', 'class_subjects', 'subjects',
-            'class_members', 'classes', 'academic_years', 'user_roles', 'roles', 'users',
+            'class_members', 'classes', 'academic_years', 'user_roles', 'roles',
+            'accessibility_preferences', 'users',
             'schools', 'personal_access_tokens',
         ] as $table) {
             Schema::dropIfExists($table);
