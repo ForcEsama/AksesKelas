@@ -32,10 +32,11 @@
     const materialUrl = state.dataset.materialUrl;
     const loginUrl = state.dataset.loginUrl;
     const classEndpoint = state.dataset.classEndpoint;
+    const studyIllustration = @json(asset('images/illustrations/student-study.png'));
     const icon = (name, classes = 'size-5') => '<svg class="' + classes + ' shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#lucide-' + name + '"></use></svg>';
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
     const subjectTones = ['bg-ak-row-blue text-ak-brand-dark', 'bg-ak-row-peach text-ak-navy', 'bg-ak-row-pink text-ak-navy', 'bg-ak-teal-soft text-ak-brand-dark'];
-    const emptyClass = () => '<section class="rounded-xl border border-ak-line bg-ak-surface p-6 sm:p-8 lg:col-span-2"><span class="grid size-12 place-items-center rounded-xl bg-ak-brand-soft text-ak-brand">' + icon('school') + '</span><h2 class="mt-5 text-xl font-semibold text-ak-navy">Belum ada kelas aktif</h2><p class="mt-2 max-w-xl text-sm leading-6 text-ak-muted">Kelas akan tampil setelah sekolah menetapkan kelas Anda. Silakan hubungi sekolah atau wali kelas jika informasi ini belum sesuai.</p></section>';
+    const emptyClass = () => '<section class="grid items-center gap-6 rounded-xl border border-ak-line bg-ak-surface p-6 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.55fr)] sm:p-8 lg:col-span-2"><div><span class="grid size-12 place-items-center rounded-xl bg-ak-brand-soft text-ak-brand">' + icon('school') + '</span><h2 class="mt-5 text-xl font-semibold text-ak-navy">Belum ada kelas aktif</h2><p class="mt-2 max-w-xl text-sm leading-6 text-ak-muted">Kelas akan tampil setelah sekolah menetapkan kelas Anda. Silakan hubungi sekolah atau wali kelas jika informasi ini belum sesuai.</p></div><img class="mx-auto h-auto w-full max-w-56 object-contain" src="' + studyIllustration + '" alt="" aria-hidden="true" width="420" height="340" loading="lazy"></section>';
     const renderClass = (payload) => {
         const classroom = payload?.class;
         if (!classroom) {

@@ -28,7 +28,7 @@
     const state = document.getElementById('materials-state');
     const tailwindClasses = {
         'lucide-icon': 'size-5 shrink-0',
-        'materials-empty': 'rounded-xl border border-dashed border-ak-line bg-white p-8 text-center',
+        'materials-empty': 'grid items-center gap-6 border-y border-ak-line bg-white px-5 py-8 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.5fr)] sm:px-8',
         'materials-card': 'flex flex-col gap-4 rounded-xl border border-ak-line bg-white p-5 sm:flex-row sm:p-6',
         'materials-card-icon': 'grid size-11 shrink-0 place-items-center rounded-lg',
         'materials-card-copy': 'min-w-0 flex-1',
@@ -49,7 +49,7 @@
         state.querySelectorAll('.materials-card h2').forEach((element) => element.classList.add('mt-2', 'text-lg', 'font-semibold'));
         state.querySelectorAll('.materials-card p').forEach((element) => element.classList.add('mt-2', 'text-sm', 'leading-6', 'text-ak-muted'));
         state.querySelectorAll('.materials-card time').forEach((element) => element.classList.add('mt-3', 'block', 'text-xs', 'text-ak-muted'));
-        state.querySelectorAll('.materials-empty > .lucide-icon').forEach((element) => element.classList.add('mx-auto', 'size-9', 'text-ak-brand'));
+        state.querySelectorAll('.materials-empty > .lucide-icon').forEach((element) => element.classList.add('hidden'));
         state.querySelectorAll('.materials-more-wrap button, .materials-error button').forEach((element) => element.classList.add('inline-flex', 'min-h-11', 'items-center', 'rounded-lg', 'bg-ak-brand', 'px-4', 'text-sm', 'font-semibold', 'text-white', 'hover:bg-ak-brand-dark'));
         state.querySelectorAll('.materials-error a').forEach((element) => element.classList.add('ml-2', 'inline-flex', 'min-h-11', 'items-center', 'px-3', 'text-sm', 'font-semibold', 'text-ak-brand'));
     }
@@ -88,7 +88,7 @@
     };
     const renderCards = () => {
         if (!loaded.length) {
-            state.innerHTML = `<div class="materials-empty">${icon('library')}<h2>Belum ada materi</h2><p>${classAvailable ? 'Belum ada materi yang diterbitkan untuk mata pelajaran kelas Anda.' : 'Anda belum memiliki kelas aktif. Materi akan tersedia setelah kelas ditetapkan.'}</p></div>`;
+            state.innerHTML = `<div class="materials-empty"><div><p class="text-sm font-semibold tabular-nums text-ak-teal-dark">Materi / Kosong</p><h2>Belum ada materi</h2><p>${classAvailable ? 'Belum ada materi yang diterbitkan untuk mata pelajaran kelas Anda.' : 'Anda belum memiliki kelas aktif. Materi akan tersedia setelah kelas ditetapkan.'}</p></div><img class="mx-auto h-auto w-full max-w-56 object-contain" src="{{ asset('images/illustrations/digital-learning.png') }}" alt="" aria-hidden="true" width="395" height="300" loading="lazy"></div>`;
             return;
         }
         const cards = loaded.map((material) => {

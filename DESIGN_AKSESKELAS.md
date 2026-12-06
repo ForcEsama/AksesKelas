@@ -29,15 +29,16 @@ Arah visual yang disarankan: biru sebagai warna utama, putih dan slate sebagai p
 
 | Token | Nilai | Penggunaan |
 |---|---|---|
-| Primary 700 | `#1D4ED8` | Tombol utama, link aktif, fokus utama |
-| Primary 600 | `#2563EB` | Warna brand/interaksi |
-| Primary 100 | `#DBEAFE` | Latar aksen lembut |
+| Primary 700 | `#173DA8` | Tombol utama, link aktif, fokus utama |
+| Primary 600 | `#1D4ED8` | Warna brand/interaksi |
+| Primary 100 | `#EAF1FF` | Latar aksen lembut |
 | Navy 900 | `#172554` | Heading penting, teks kuat |
-| Background | `#F8FAFC` | Latar aplikasi |
+| Background | `#EBF5FE` | Latar aplikasi |
 | Surface | `#FFFFFF` | Panel dan kartu |
-| Border | `#E2E8F0` | Garis pemisah |
-| Text | `#334155` | Teks utama |
-| Muted | `#64748B` | Deskripsi dan metadata |
+| Border | `#D6E4F2` | Garis pemisah |
+| Text | `#27364B` | Teks utama |
+| Muted | `#526176` | Deskripsi dan metadata |
+| Teal support | `#49BBBD` / `#126E70` | Penanda pendukung dan teks aksen yang memenuhi kontras |
 | Success | `#15803D` | Status berhasil/aktif |
 | Warning | `#B45309` | Peringatan/perlu perhatian |
 | Danger | `#B91C1C` | Tindakan berisiko/kegagalan |
@@ -128,6 +129,42 @@ Kelompok menu:
 - Profil dan Keluar
 
 Admin tunggal: jangan sediakan pendaftaran admin publik atau alur membuat admin kedua. Aksi sensitif harus memerlukan konfirmasi, alasan tindakan bila relevan, dan verifikasi ulang/MFA sesuai kebijakan sistem.
+
+## 7. Arah editorial pendidikan (implementasi turunan)
+
+Arah visual untuk halaman publik dan halaman baru yang belum memiliki frame Figma khusus adalah **Modern Editorial Education**. Referensi editorial dipakai untuk ritme tipografi, penomoran bagian, ruang kosong, dan pemisah tipis; isi dan interaksi tetap mengikuti AksesKelas. Ini bukan spesifikasi pengganti untuk halaman role yang sudah disetujui.
+
+**Design read:** ENERGY 2 / RHYTHM 3 / MOTION 1. Identitas pendidikan inklusif dijaga lewat ilustrasi siswa dan warna AksesKelas; variasi ritme datang dari komposisi teks, ilustrasi pilihan, serta daftar berpenomoran, bukan dari animasi atau dekorasi latar.
+
+| Keputusan | Aturan implementasi | Alasan |
+|---|---|---|
+| Warna | Gunakan token aktif dari `resources/css/app.css`: biru brand `#1D4ED8`, biru gelap `#173DA8`, navy `#172554`, dasar `#EBF5FE`, putih, dan teal dukungan. Orange/cokelat hanya aksen kecil. | Menjaga halaman tetap satu keluarga dengan aplikasi dan mempertahankan kontras teks. |
+| Tipografi | Poppins adalah font proyek. Gunakan ukuran judul yang bertingkat, tracking rapat untuk heading, dan body yang nyaman dibaca. | Memberi hirarki editorial tanpa menambahkan font atau dependency. |
+| Spacing | Gunakan utility Tailwind pada skala yang sudah tampak di aplikasi (`4`, `6`, `8`, `10`, `12`, `16`), dengan ruang bagian lebih lebar daripada jarak dalam daftar. | Membuat urutan baca jelas di desktop dan tetap padat wajar di mobile. |
+| Bentuk | Input dan kontrol tetap mudah dikenali; panel konten umumnya datar dengan garis pemisah. Radius sedang (`rounded-lg`/`rounded-xl`), bukan kapsul menyeluruh. | Membedakan bidang interaktif dari struktur editorial. |
+| Elevation | Kartu dan daftar tidak diberi shadow secara default. Elevasi hanya dipakai untuk dialog atau kontrol yang memang berada di atas konten. | Menjaga halaman tetap berpijak dan hierarki tidak kabur. |
+| Ikon | Gunakan sprite Lucide yang sudah ada hanya untuk aksi/fungsi. Penomoran dan teks menjadi penanda struktur editorial. | Menghindari ikon dekoratif dan tidak menambah library. |
+| Motion | Tidak ada marquee otomatis. Transisi kecil hanya untuk hover/focus; hormati `prefers-reduced-motion`. | Konten pendidikan dibaca dan dinavigasi, bukan ticker yang terus bergerak. |
+| Responsive | Split hero menyatu menjadi satu kolom pada layar sempit; ilustrasi memakai rasio aslinya dan daftar berubah menjadi satu kolom. | Menjaga teks dan tokoh tetap terbaca tanpa overflow atau crop penting. |
+
+### 7.1 Aset ilustrasi
+
+Tiga sheet sumber `public/images/asset1.webp`, `public/images/asset2.webp`, dan `public/images/asset3.png` adalah aset asli. Jangan mengedit, mengganti nama, mengoptimalkan ulang, atau menghapus sumbernya. Sheet berisi beberapa motif serupa; crop yang bersih diambil dari `asset3.png` yang memiliki transparansi agar tiap ilustrasi dapat ditata secara mandiri. Crop hanya memisahkan komposisi; warna, karakter, dan gaya sumber dipertahankan.
+
+| Aset turunan | Pemakaian yang sesuai | Teks alternatif |
+|---|---|---|
+| `images/illustrations/learning-books.png` | Bagian pengenalan format materi dan empty state materi bila diperlukan. | Deskripsikan buku jika memberi konteks baru; gunakan `alt=""` jika teks di samping sudah menyampaikan pesan yang sama. |
+| `images/illustrations/student-study.png` | Empty state Kelas Saya atau konteks belajar individual. | Kosong untuk dekorasi yang berulang dengan pesan di sebelahnya. |
+| `images/illustrations/digital-learning.png` | Bagian fitur belajar digital atau empty state materi. | Deskripsikan kegiatan perangkat belajar hanya bila bermakna bagi alur. |
+| `images/illustrations/student-collaboration.png` | Bagian publik tentang belajar bersama dan konteks kelas. | Sebut siswa belajar bersama; jangan menggandakan caption yang sama. |
+| `images/illustrations/teacher-classroom.png` | Empty state daftar evaluasi atau konteks kerja guru. | Kosong bila teks status sudah menjelaskan keadaan. |
+| `images/illustrations/achievement-trophy.png` | Disimpan untuk halaman pencapaian ketika halaman dan data pencapaian nyata tersedia. | Jelaskan penghargaan hanya saat terhubung ke konteks yang nyata. |
+
+Ilustrasi hero desktop yang sudah dipakai di `home.blade.php`, `images/login/login-illustration-desktop.png`, tetap menggunakan file asli yang sama dan ditempatkan utuh di sisi kanan layout desktop. Jangan crop karakter, menambahkan tulisan di dalam gambar, atau memakai elemen UI yang tertanam pada sheet sebagai kontrol. Dashboard siswa tetap memakai banner dashboard yang telah disetujui; jangan menumpuk ilustrasi dekoratif baru di atas data kelas.
+
+### 7.2 Catatan sumber referensi
+
+`DESIGN_AKSESKELAS.md` tetap berstatus draft. Figma diperlakukan sebagai sumber utama saat frame yang relevan tersedia, tetapi frame tidak dapat diverifikasi dalam sesi ini; karena itu perubahan yang dibuat adalah implementasi turunan dari dokumen desain, aset lokal, dan arahan pemilik. Situs [Kiryuu](https://kiryuu.io/) dipakai terbatas sebagai rujukan ritme editorial dan variasi hierarki, bukan sebagai pola isi atau identitas visual.
 
 ## 5. Halaman dan spesifikasi fitur siswa
 

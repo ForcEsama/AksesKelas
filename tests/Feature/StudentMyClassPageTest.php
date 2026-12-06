@@ -95,6 +95,7 @@ class StudentMyClassPageTest extends TestCase
             ->assertOk()
             ->assertSee('Kelas Saya')
             ->assertSee('/api/student/my-class')
+            ->assertSee('student-study.png')
             ->assertSee(route('student.dashboard'))
             ->assertSee('Menu siswa')
             ->assertSee('Beranda')
@@ -195,6 +196,7 @@ class StudentMyClassPageTest extends TestCase
             ->assertOk()
             ->assertSee('Materi Pembelajaran')
             ->assertSee('/api/student/materials')
+            ->assertSee('digital-learning.png')
             ->assertSee(route('student.my-class'))
             ->assertSee('bg-ak-brand-soft text-ak-brand', false)
             ->assertSee('aria-current="page"', false);
