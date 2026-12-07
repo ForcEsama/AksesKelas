@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\EvaluationListRequest;
+use App\Http\Requests\Teacher\EvaluationSubmissionsRequest;
+use App\Http\Requests\Teacher\GradeEvaluationAnswerRequest;
+use App\Http\Requests\Teacher\PublishEvaluationResultsRequest;
 use App\Http\Requests\Teacher\ReorderEvaluationQuestionsRequest;
 use App\Http\Requests\Teacher\StoreEvaluationQuestionAttachmentRequest;
 use App\Http\Requests\Teacher\StoreEvaluationQuestionRequest;
@@ -15,6 +18,7 @@ use App\Models\Evaluation;
 use App\Models\EvaluationQuestion;
 use App\Models\EvaluationQuestionAttachment;
 use App\Services\EvaluationAccess;
+use App\Services\EvaluationGradingService;
 use App\Services\TeacherEvaluationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +26,49 @@ use Illuminate\Http\Request;
 
 class TeacherEvaluationController extends Controller
 {
+    public function submissions(EvaluationSubmissionsRequest $request, Evaluation $evaluation, EvaluationGradingService $grading): JsonResponse
+    {
+        $page = $grading->submissions($request->user(), $evaluation, $request->validated());
+
+        return ApiResponse::success('Daftar kiriman evaluasi berhasil diambil.', [
+            'items' => $page->items(),
+            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'summary' => $grading->submissionStats($request->user(), $evaluation),
+            'filters' => $request->validated(),
+        ]);
+    }
+
+    public function submission(Request $request, Evaluation $evaluation, int $attempt, EvaluationGradingService $grading): JsonResponse
+    {
+        abort_unless($request->user()?->is_active && $request->user()->hasRole('teacher'), 403);
+
+        return ApiResponse::success('Detail kiriman evaluasi berhasil diambil.', $grading->submission($request->user(), $evaluation, $attempt));
+    }
+
+    public function grade(GradeEvaluationAnswerRequest $request, Evaluation $evaluation, int $attempt, int $question, EvaluationGradingService $grading): JsonResponse
+    {
+        return ApiResponse::success('Penilaian berhasil disimpan.', $grading->gradeAnswer(
+            $request->user(), $evaluation, $attempt, $question, $request->validated('points'), $request->validated('feedback'),
+        ));
+    }
+
+    public function publishSubmission(PublishEvaluationResultsRequest $request, Evaluation $evaluation, int $attempt, EvaluationGradingService $grading): JsonResponse
+    {
+        return ApiResponse::success('Hasil siswa berhasil diterbitkan.', $grading->publishOne($request->user(), $evaluation, $attempt, (bool) $request->validated('confirmed')));
+    }
+
+    public function publishResults(PublishEvaluationResultsRequest $request, Evaluation $evaluation, EvaluationGradingService $grading): JsonResponse
+    {
+        return ApiResponse::success('Hasil evaluasi berhasil diterbitkan.', $grading->publishMany($request->user(), $evaluation, $request->validated('attempt_ids', []), (bool) $request->validated('confirmed')));
+    }
+
+    public function initializeObjectiveGrades(Request $request, Evaluation $evaluation, int $attempt, EvaluationAccess $access, EvaluationGradingService $grading): JsonResponse
+    {
+        abort_unless($request->user()?->is_active && $request->user()->hasRole('teacher') && $access->canRead($request->user(), $evaluation), 404);
+
+        return ApiResponse::success('Nilai objektif kiriman berhasil disiapkan.', $grading->initializeObjectiveGrades($request->user(), $evaluation, $attempt));
+    }
+
     public function index(EvaluationListRequest $request, TeacherEvaluationService $evaluations): JsonResponse
     {
         $teacher = $request->user();

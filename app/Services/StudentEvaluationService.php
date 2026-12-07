@@ -25,19 +25,26 @@ class StudentEvaluationService
     {
         $this->assertActiveStudent($student);
         $classroom = $this->myClassData->for($student)['class'];
-        if ($classroom === null) {
-            return new Paginator(collect(), 0, (int) ($filters['per_page'] ?? 15), (int) ($filters['page'] ?? 1));
-        }
 
         $rows = Evaluation::query()
             ->where('school_id', $student->school_id)
-            ->whereHas('classSubject', fn ($query) => $query
-                ->where('school_id', $student->school_id)
-                ->where('class_id', $classroom['id'])
-                ->where('is_active', true)
-                ->whereHas('subject', fn ($subject) => $subject
-                    ->where('school_id', $student->school_id)
-                    ->where('is_active', true)))
+            ->where(function ($scope) use ($classroom, $student): void {
+                if ($classroom !== null) {
+                    $scope->whereHas('classSubject', fn ($query) => $query
+                        ->where('school_id', $student->school_id)
+                        ->where('class_id', $classroom['id'])
+                        ->where('is_active', true)
+                        ->whereHas('subject', fn ($subject) => $subject
+                            ->where('school_id', $student->school_id)
+                            ->where('is_active', true)));
+                }
+
+                $scope->orWhere(function ($history) use ($student): void {
+                    $history->where('status', 'archived')
+                        ->whereHas('classSubject', fn ($mapping) => $mapping->where('school_id', $student->school_id))
+                        ->whereHas('attempts', fn ($attempt) => $attempt->where('student_id', $student->id)->where('status', 'submitted'));
+                });
+            })
             ->whereIn('status', ['published', 'archived'])
             ->with([
                 'classSubject.classroom:id,name,grade_level,academic_year,academic_year_id,school_id,is_active',
@@ -207,6 +214,36 @@ class StudentEvaluationService
                     'answers' => ['Lengkapi semua soal wajib sebelum mengirim evaluasi.'],
                     'required_questions' => $missing,
                 ]);
+            }
+
+            // Freeze objective scores in the same transaction that closes the attempt.
+            $answersByQuestion = $answers;
+            foreach ($questions as $question) {
+                $answer = $answersByQuestion->get($question->id);
+                if (! $answer) {
+                    $answer = (new EvaluationAnswer)->forceFill([
+                        'attempt_id' => $attempt->id,
+                        'evaluation_id' => $lockedEvaluation->id,
+                        'school_id' => $lockedEvaluation->school_id,
+                        'question_id' => $question->id,
+                        'selected_option_id' => null,
+                        'answer_text' => null,
+                    ]);
+                    $answer->save();
+                }
+
+                if ($question->type === 'short_answer') {
+                    continue;
+                }
+
+                $correctOption = $question->options()->where('is_correct', true)->first();
+                $isCorrect = $correctOption !== null
+                    && (int) $answer->selected_option_id === (int) $correctOption->id;
+                $answer->forceFill([
+                    'points_awarded' => $isCorrect ? $question->max_points : '0.00',
+                    'graded_by' => null,
+                    'graded_at' => now('UTC'),
+                ])->save();
             }
 
             $attempt->forceFill(['status' => 'submitted', 'submitted_at' => now('UTC')])->save();
@@ -445,7 +482,15 @@ class StudentEvaluationService
 
     private function sumPoints(array $points): string
     {
-        $cents = array_sum(array_map(static fn ($value): int => (int) round((float) $value * 100), $points));
+        $cents = 0;
+        foreach ($points as $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+            if (preg_match('/^(\d{1,6})(?:\.(\d{1,2}))?$/', (string) $value, $matches)) {
+                $cents += ((int) $matches[1] * 100) + (int) str_pad($matches[2] ?? '', 2, '0');
+            }
+        }
 
         return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
     }

@@ -1023,7 +1023,164 @@ class LearningMaterialsApiTest extends TestCase
             ->assertJsonPath('data.attempt.status', 'submitted');
         $this->assertSame(1, DB::table('evaluation_attempts')->where('evaluation_id', $evaluation)->where('student_id', $student->id)->count());
         $this->assertSame(2, DB::table('evaluation_answers')->where('attempt_id', $attemptId)->count());
-        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $attemptId)->value('points_awarded'));
+        $this->assertEquals(1.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attemptId)->where('question_id', $choice)->value('points_awarded'));
+        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $attemptId)->where('question_id', $short)->value('points_awarded'));
+    }
+
+    public function test_objective_grading_manual_feedback_and_published_student_result(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $evaluationId = $this->createEvaluation($this->mappingId, 'published');
+        $teacherId = (int) DB::table('evaluations')->where('id', $evaluationId)->value('created_by');
+        $teacher = User::query()->findOrFail($teacherId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $correctQuestion = $this->createEvaluationQuestion($evaluationId, 'multiple_choice', 1);
+        $correctOption = $this->createEvaluationOption($evaluationId, $correctQuestion, 'Benar', true);
+        $this->createEvaluationOption($evaluationId, $correctQuestion, 'Salah', false);
+        $wrongQuestion = $this->createEvaluationQuestion($evaluationId, 'true_false', 2);
+        $wrongOption = $this->createEvaluationOption($evaluationId, $wrongQuestion, 'Salah', false);
+        $this->createEvaluationOption($evaluationId, $wrongQuestion, 'Benar', true);
+        $shortQuestion = $this->createEvaluationQuestion($evaluationId, 'short_answer', 3);
+
+        $attempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempt')->assertOk()->json('data.attempt');
+        foreach ([[$correctQuestion, $correctOption], [$wrongQuestion, $wrongOption]] as [$questionId, $optionId]) {
+            $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$questionId, ['selected_option_id' => $optionId])->assertOk();
+        }
+        $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$shortQuestion, ['answer_text' => 'Uraian siswa'])->assertOk();
+        $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/submit')->assertOk();
+        $this->assertEquals(1.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $correctQuestion)->value('points_awarded'));
+        $this->assertEquals(0.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $wrongQuestion)->value('points_awarded'));
+        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $shortQuestion)->value('points_awarded'));
+
+        $base = '/api/teacher/evaluations/'.$evaluationId.'/submissions/'.$attempt['id'];
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions')
+            ->assertOk()->assertJsonPath('data.summary.pending_manual_answers', 1)->assertJsonPath('data.summary.fully_graded_submissions', 0);
+        $this->actingAs($teacher, 'sanctum')->getJson($base)->assertOk()->assertJsonPath('data.questions.0.options.0.is_correct', true);
+        $this->actingAs($student, 'sanctum')->getJson('/api/student/evaluations/'.$evaluationId.'/result')
+            ->assertOk()->assertJsonPath('data.available', false)->assertJsonMissingPath('data.earned_points');
+        $this->actingAs($student, 'sanctum')->getJson($base)->assertForbidden();
+        $this->actingAs($teacher, 'sanctum')->postJson($base.'/publish', ['confirmed' => true])->assertStatus(409);
+        $this->actingAs($teacher, 'sanctum')->patchJson($base.'/answers/'.$shortQuestion, ['points' => '-0.01'])->assertUnprocessable();
+        $this->actingAs($teacher, 'sanctum')->patchJson($base.'/answers/'.$shortQuestion, ['points' => '1.01'])->assertUnprocessable();
+        $this->actingAs($teacher, 'sanctum')->patchJson($base.'/answers/'.$shortQuestion, ['points' => '0.001'])->assertUnprocessable();
+        $this->actingAs($teacher, 'sanctum')->patchJson($base.'/answers/'.$shortQuestion, ['points' => '0.75', 'feedback' => 'Penjelasan sudah mengarah dengan baik.'])->assertOk();
+        $this->assertEquals(0.75, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $shortQuestion)->value('points_awarded'));
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions')
+            ->assertOk()->assertJsonPath('data.summary.fully_graded_submissions', 1)->assertJsonPath('data.summary.awaiting_publication', 1);
+        $this->actingAs($teacher, 'sanctum')->postJson($base.'/publish', ['confirmed' => true])->assertOk();
+        $this->actingAs($student, 'sanctum')->getJson('/api/student/evaluations/'.$evaluationId.'/result')
+            ->assertOk()->assertJsonPath('data.available', true)->assertJsonPath('data.earned_points', '1.75')->assertJsonPath('data.maximum_points', '3.00')
+            ->assertJsonMissingPath('data.questions.0.is_correct')->assertJsonMissingPath('data.questions.0.selected_option_id');
+        $this->actingAs($teacher, 'sanctum')->postJson($base.'/publish', ['confirmed' => true])->assertOk();
+        $this->assertSame(1, DB::table('evaluation_attempts')->where('id', $attempt['id'])->whereNotNull('results_published_at')->count());
+        $otherStudent = $this->makeUser('student', $this->schoolId);
+        $this->assign($otherStudent, $this->classId, 'student');
+        $this->actingAs($otherStudent, 'sanctum')->getJson('/api/student/evaluations/'.$evaluationId.'/result')->assertNotFound();
+    }
+
+    public function test_all_objective_and_all_subjective_attempts_are_graded_by_type(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $objectiveEvaluation = $this->createEvaluation($this->mappingId, 'published');
+        $multipleChoice = $this->createEvaluationQuestion($objectiveEvaluation, 'multiple_choice', 1);
+        $wrong = $this->createEvaluationOption($objectiveEvaluation, $multipleChoice, 'Salah', false);
+        $this->createEvaluationOption($objectiveEvaluation, $multipleChoice, 'Benar', true);
+        $trueFalse = $this->createEvaluationQuestion($objectiveEvaluation, 'true_false', 2);
+        $right = $this->createEvaluationOption($objectiveEvaluation, $trueFalse, 'Benar', true);
+        $this->createEvaluationOption($objectiveEvaluation, $trueFalse, 'Salah', false);
+        $attempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$objectiveEvaluation.'/attempt')->assertOk()->json('data.attempt');
+        foreach ([[$multipleChoice, $wrong], [$trueFalse, $right]] as [$questionId, $optionId]) {
+            $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$objectiveEvaluation.'/attempts/'.$attempt['id'].'/answers/'.$questionId, ['selected_option_id' => $optionId])->assertOk();
+        }
+        $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$objectiveEvaluation.'/attempts/'.$attempt['id'].'/submit')->assertOk();
+        $this->assertEquals(0.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $multipleChoice)->value('points_awarded'));
+        $this->assertEquals(1.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $trueFalse)->value('points_awarded'));
+
+        $subjectiveEvaluation = $this->createEvaluation($this->mappingId, 'published');
+        $subjective = $this->createEvaluationQuestion($subjectiveEvaluation, 'short_answer');
+        $subjectiveAttempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$subjectiveEvaluation.'/attempt')->assertOk()->json('data.attempt');
+        $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$subjectiveEvaluation.'/attempts/'.$subjectiveAttempt['id'].'/answers/'.$subjective, ['answer_text' => 'Uraian untuk dinilai'])->assertOk();
+        $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$subjectiveEvaluation.'/attempts/'.$subjectiveAttempt['id'].'/submit')->assertOk();
+        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $subjectiveAttempt['id'])->where('question_id', $subjective)->value('points_awarded'));
+        $this->assertNull(DB::table('evaluation_answers')->where('attempt_id', $subjectiveAttempt['id'])->where('question_id', $subjective)->value('graded_by'));
+    }
+
+    public function test_legacy_submissions_can_initialize_missing_objective_and_manual_answer_rows(): void
+    {
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $evaluationId = $this->createEvaluation($this->mappingId, 'published');
+        $teacher = User::query()->findOrFail(DB::table('evaluations')->where('id', $evaluationId)->value('created_by'));
+        $this->assign($teacher, $this->classId, 'teacher');
+        $objective = $this->createEvaluationQuestion($evaluationId, 'multiple_choice');
+        $correct = $this->createEvaluationOption($evaluationId, $objective, 'Benar', true);
+        $this->createEvaluationOption($evaluationId, $objective, 'Salah', false);
+        $short = $this->createEvaluationQuestion($evaluationId, 'short_answer', 2);
+
+        $attempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempt')->assertOk()->json('data.attempt');
+        $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$objective, ['selected_option_id' => $correct])->assertOk();
+        $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$short, ['answer_text' => 'Respons tersimpan'])->assertOk();
+        $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/submit')->assertOk();
+
+        DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->delete();
+
+        $base = '/api/teacher/evaluations/'.$evaluationId.'/submissions/'.$attempt['id'];
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions?grading_status=pending')
+            ->assertOk()->assertJsonPath('data.pagination.total', 1);
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions?grading_status=complete')
+            ->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $this->actingAs($teacher, 'sanctum')->postJson($base.'/initialize-objective-grades', [])->assertOk();
+        $this->actingAs($teacher, 'sanctum')->postJson($base.'/initialize-objective-grades', [])->assertOk();
+        $this->assertSame(1, DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $objective)->count());
+        $this->assertEquals(0.0, (float) DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $objective)->value('points_awarded'));
+        $this->assertSame(0, DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $short)->count());
+
+        $this->actingAs($teacher, 'sanctum')->patchJson($base.'/answers/'.$short, ['points' => '0.00', 'feedback' => 'Jawaban belum tersedia.'])->assertOk();
+        $this->assertSame(1, DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->where('question_id', $short)->count());
+        $this->assertSame(2, DB::table('evaluation_answers')->where('attempt_id', $attempt['id'])->count());
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions?grading_status=pending')
+            ->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $this->actingAs($teacher, 'sanctum')->getJson('/api/teacher/evaluations/'.$evaluationId.'/submissions?grading_status=complete')
+            ->assertOk()->assertJsonPath('data.pagination.total', 1);
+    }
+
+    public function test_bulk_publication_is_creator_only_and_all_or_nothing(): void
+    {
+        $creator = $this->makeUser('teacher', $this->schoolId);
+        $collaborator = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($creator, $this->classId, 'teacher');
+        $this->assign($collaborator, $this->classId, 'teacher');
+        $studentOne = $this->makeUser('student', $this->schoolId);
+        $studentTwo = $this->makeUser('student', $this->schoolId);
+        $this->assign($studentOne, $this->classId, 'student');
+        $this->assign($studentTwo, $this->classId, 'student');
+        $evaluationId = $this->createEvaluation($this->mappingId, 'published');
+        DB::table('evaluations')->where('id', $evaluationId)->update(['created_by' => $creator->id]);
+        $objective = $this->createEvaluationQuestion($evaluationId, 'multiple_choice');
+        $option = $this->createEvaluationOption($evaluationId, $objective, 'Benar', true);
+        $manual = $this->createEvaluationQuestion($evaluationId, 'short_answer', 2);
+        $attempts = [];
+        foreach ([$studentOne, $studentTwo] as $student) {
+            $attempt = $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempt')->assertOk()->json('data.attempt');
+            $attempts[] = $attempt['id'];
+            $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$objective, ['selected_option_id' => $option])->assertOk();
+            $this->actingAs($student, 'sanctum')->putJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/answers/'.$manual, ['answer_text' => 'Jawaban tersedia'])->assertOk();
+            $this->actingAs($student, 'sanctum')->postJson('/api/student/evaluations/'.$evaluationId.'/attempts/'.$attempt['id'].'/submit')->assertOk();
+        }
+        $teacherBase = '/api/teacher/evaluations/'.$evaluationId.'/submissions';
+        $this->actingAs($creator, 'sanctum')->patchJson($teacherBase.'/'.$attempts[0].'/answers/'.$manual, ['points' => '0.25'])->assertOk();
+        $this->actingAs($collaborator, 'sanctum')->postJson($teacherBase.'/'.$attempts[0].'/publish', ['confirmed' => true])->assertNotFound();
+        $this->actingAs($creator, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluationId.'/results/publish', [
+            'confirmed' => true,
+            'attempt_ids' => $attempts,
+        ])->assertStatus(409);
+        $this->assertSame(0, DB::table('evaluation_attempts')->whereIn('id', $attempts)->whereNotNull('results_published_at')->count());
+        $this->actingAs($creator, 'sanctum')->postJson('/api/teacher/evaluations/'.$evaluationId.'/results/publish', [
+            'confirmed' => true,
+            'attempt_ids' => [$attempts[0]],
+        ])->assertOk()->assertJsonPath('data.selected_count', 1)->assertJsonPath('data.published_count', 1);
     }
 
     public function test_student_attempt_includes_authorized_private_question_image_url(): void
@@ -1095,8 +1252,12 @@ class LearningMaterialsApiTest extends TestCase
 
     public function test_student_evaluation_web_pages_are_role_protected_and_include_navigation(): void
     {
+        $this->withoutVite();
+
         $student = $this->makeUser('student', $this->schoolId);
         $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $evaluation = $this->createEvaluation($this->mappingId, 'published');
 
         $this->get('/evaluasi')->assertRedirect('/login');
         $this->actingAs($student)->get(route('student.evaluations'))
@@ -1106,7 +1267,10 @@ class LearningMaterialsApiTest extends TestCase
             ->assertSee('student-evaluations');
         $this->actingAs($student)->get(route('student.evaluations.detail', 27))->assertOk();
         $this->actingAs($student)->get(route('student.evaluations.attempt', 27))->assertOk();
+        $this->actingAs($student)->get(route('student.evaluations.result', 27))->assertOk()->assertSee('data-mode="result"', false);
         $this->actingAs($teacher)->get(route('student.evaluations'))->assertForbidden();
+        $this->actingAs($teacher)->get(route('teacher.evaluations.grading', $evaluation))->assertOk()->assertSee('evaluation-grading');
+        $this->actingAs($student)->get(route('teacher.evaluations.grading', $evaluation))->assertForbidden();
     }
 
     private function createEvaluation(int $mappingId, string $status): int

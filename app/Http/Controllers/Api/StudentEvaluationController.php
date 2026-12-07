@@ -9,6 +9,7 @@ use App\Http\Requests\Student\StudentEvaluationListRequest;
 use App\Models\Evaluation;
 use App\Models\EvaluationQuestion;
 use App\Models\EvaluationQuestionAttachment;
+use App\Services\EvaluationGradingService;
 use App\Services\StudentEvaluationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +18,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StudentEvaluationController extends Controller
 {
+    public function result(Evaluation $evaluation, Request $request, EvaluationGradingService $grading): JsonResponse
+    {
+        return ApiResponse::success('Status hasil evaluasi berhasil diambil.', $grading->studentResult($request->user(), $evaluation));
+    }
+
     public function index(StudentEvaluationListRequest $request, StudentEvaluationService $evaluations): JsonResponse
     {
         try {

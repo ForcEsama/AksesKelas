@@ -177,6 +177,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/classes', [TeacherClassController::class, 'index']);
 
             Route::get('/evaluations', [TeacherEvaluationController::class, 'index']);
+            Route::get('/evaluations/{evaluation}/submissions', [TeacherEvaluationController::class, 'submissions'])->whereNumber('evaluation');
+            Route::get('/evaluations/{evaluation}/submissions/{attempt}', [TeacherEvaluationController::class, 'submission'])->whereNumber('evaluation')->whereNumber('attempt');
+            Route::patch('/evaluations/{evaluation}/submissions/{attempt}/answers/{question}', [TeacherEvaluationController::class, 'grade'])->whereNumber('evaluation')->whereNumber('attempt')->whereNumber('question');
+            Route::post('/evaluations/{evaluation}/submissions/{attempt}/initialize-objective-grades', [TeacherEvaluationController::class, 'initializeObjectiveGrades'])->whereNumber('evaluation')->whereNumber('attempt');
+            Route::post('/evaluations/{evaluation}/submissions/{attempt}/publish', [TeacherEvaluationController::class, 'publishSubmission'])->whereNumber('evaluation')->whereNumber('attempt');
+            Route::post('/evaluations/{evaluation}/results/publish', [TeacherEvaluationController::class, 'publishResults'])->whereNumber('evaluation');
             Route::post('/evaluations', [TeacherEvaluationController::class, 'store']);
             Route::get('/evaluations/{evaluation}', [TeacherEvaluationController::class, 'show'])->whereNumber('evaluation');
             Route::patch('/evaluations/{evaluation}', [TeacherEvaluationController::class, 'update'])->whereNumber('evaluation');
@@ -219,6 +225,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/dashboard', [StudentDashboardController::class, 'show']);
             Route::get('/evaluations', [StudentEvaluationController::class, 'index']);
             Route::get('/evaluations/{evaluation}', [StudentEvaluationController::class, 'show'])->whereNumber('evaluation');
+            Route::get('/evaluations/{evaluation}/result', [StudentEvaluationController::class, 'result'])->whereNumber('evaluation');
             Route::get('/evaluations/{evaluation}/attempt', [StudentEvaluationController::class, 'attempt'])->whereNumber('evaluation');
             Route::post('/evaluations/{evaluation}/attempt', [StudentEvaluationController::class, 'start'])->whereNumber('evaluation');
             Route::put('/evaluations/{evaluation}/attempts/{attempt}/answers/{question}', [StudentEvaluationController::class, 'saveAnswer'])
