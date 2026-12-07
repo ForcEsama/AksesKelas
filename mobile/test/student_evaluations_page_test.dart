@@ -163,4 +163,111 @@ void main() {
     expect(requests.any((request) => request.endsWith('/submit')), isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('student can refresh and read only the published result', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add('${request.method} ${request.url.path}');
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/evaluations')) {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'items': [
+                {
+                  'id': 12,
+                  'title': 'Evaluasi IPA',
+                  'subject': {'name': 'IPA'},
+                  'class': {'name': 'VII B'},
+                  'student_status': 'submitted',
+                  'attempt': {'submitted_at': '2026-12-06T09:00:00Z'},
+                },
+              ],
+              'pagination': {'current_page': 1, 'last_page': 1, 'total': 1},
+            },
+          }),
+          200,
+        );
+      }
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/evaluations/12')) {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'evaluation': {
+                'id': 12,
+                'title': 'Evaluasi IPA',
+                'student_status': 'submitted',
+                'attempt': {'submitted_at': '2026-12-06T09:00:00Z'},
+                'subject': {'name': 'IPA'},
+                'class': {'name': 'VII B'},
+                'question_count': 1,
+              },
+            },
+          }),
+          200,
+        );
+      }
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/evaluations/12/result')) {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'available': true,
+              'evaluation': {
+                'title': 'Evaluasi IPA',
+                'subject': 'IPA',
+                'class': 'VII B',
+              },
+              'submitted_at': '2026-12-06T09:00:00Z',
+              'published_at': '2026-12-07T09:00:00Z',
+              'earned_points': '1.50',
+              'maximum_points': '2.00',
+              'percentage': 75,
+              'questions': [
+                {
+                  'position': 1,
+                  'prompt': 'Apa nama planet?',
+                  'maximum_points': '2.00',
+                  'earned_points': '1.50',
+                  'feedback': 'Jawaban cukup jelas.',
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode({'message': 'Unexpected request'}), 500);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentEvaluationsPage(
+          token: 'test-token',
+          endpoint: Uri.parse(
+            'https://e2e.example.test/api/student/evaluations',
+          ),
+          onHome: () {},
+          onClass: () {},
+          onMaterials: () {},
+          client: client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Evaluasi IPA'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat status dan hasil'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.50 / 2.00'), findsOneWidget);
+    expect(
+      find.textContaining('Umpan balik guru: Jawaban cukup jelas.'),
+      findsOneWidget,
+    );
+    expect(requests, contains('GET /api/student/evaluations/12/result'));
+    expect(tester.takeException(), isNull);
+  });
 }

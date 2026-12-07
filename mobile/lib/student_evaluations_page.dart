@@ -45,6 +45,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   List<Map<String, dynamic>> _items = [];
   Map<String, dynamic>? _evaluation;
   Map<String, dynamic>? _attempt;
+  Map<String, dynamic>? _result;
   String? _error;
   String _filter = '';
   int _page = 1;
@@ -52,6 +53,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   bool _loading = true;
   bool _saving = false;
   bool _submitting = false;
+  bool _showResult = false;
   int _currentQuestionIndex = 0;
 
   @override
@@ -445,7 +447,9 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       backgroundColor: Colors.white,
       foregroundColor: _navy,
       title: Text(
-        _attempt != null
+        _showResult
+            ? 'Hasil evaluasi'
+            : _attempt != null
             ? 'Mengerjakan evaluasi'
             : _evaluation != null
             ? 'Detail evaluasi'
@@ -453,7 +457,13 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       ),
       leading: IconButton(
         tooltip: 'Kembali',
-        onPressed: _attempt != null
+        onPressed: _showResult
+            ? () => setState(() {
+                _showResult = false;
+                _result = null;
+                _error = null;
+              })
+            : _attempt != null
             ? () => setState(() => _attempt = null)
             : _evaluation != null
             ? () => setState(() => _evaluation = null)
@@ -467,6 +477,10 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         ? _errorView()
         : _attempt != null
         ? _attemptView()
+        : _showResult
+        ? _error != null
+              ? _errorView()
+              : _resultView()
         : _evaluation != null
         ? _detailView()
         : _listView(),
@@ -499,7 +513,11 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
-            onPressed: _evaluation != null ? _loadDetailAgain : _loadList,
+            onPressed: _showResult
+                ? _loadResult
+                : _evaluation != null
+                ? _loadDetailAgain
+                : _loadList,
             icon: const AppIcon(name: AppIconName.refresh),
             label: const Text('Coba lagi'),
           ),
@@ -511,6 +529,31 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   Future<void> _loadDetailAgain() async {
     final item = _evaluation;
     if (item != null) await _openDetail(item);
+  }
+
+  Future<void> _loadResult() async {
+    final evaluationId = int.tryParse('${_evaluation?['id']}');
+    if (evaluationId == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _showResult = true;
+    });
+    try {
+      final body = await _request(_evaluationUri(evaluationId, '/result'));
+      final data = body['data'];
+      if (!mounted) return;
+      setState(() {
+        _result = data is Map<String, dynamic> ? data : null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = _message(error);
+        _loading = false;
+      });
+    }
   }
 
   Widget _listView() {
@@ -631,6 +674,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   Widget _detailView() {
     final item = _evaluation!;
     final canEnter = item['can_start'] == true || item['can_resume'] == true;
+    final hasSubmittedAttempt = item['attempt']?['submitted_at'] != null;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -678,7 +722,116 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
               ),
             ),
           ),
+        if (hasSubmittedAttempt)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: OutlinedButton(
+              onPressed: _loadResult,
+              child: const Text('Lihat status dan hasil'),
+            ),
+          ),
       ],
+    );
+  }
+
+  Widget _resultView() {
+    final result = _result;
+    if (result == null) {
+      return const Center(child: Text('Status hasil belum tersedia.'));
+    }
+    if (result['available'] != true) {
+      final message = result['status'] == 'awaiting_publication'
+          ? 'Penilaian sudah lengkap. Guru masih perlu menerbitkan hasil.'
+          : 'Jawaban sudah dikirim dan menunggu penilaian.';
+      return RefreshIndicator(
+        onRefresh: _loadResult,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const Text(
+              'Hasil belum tersedia',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: _navy,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(message, style: const TextStyle(height: 1.5)),
+          ],
+        ),
+      );
+    }
+    final questions = (result['questions'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>();
+    return RefreshIndicator(
+      onRefresh: _loadResult,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            '${result['evaluation']?['subject'] ?? ''} · ${result['evaluation']?['class'] ?? ''}',
+            style: const TextStyle(color: _blue),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${result['evaluation']?['title'] ?? 'Evaluasi'}',
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              color: _navy,
+            ),
+          ),
+          const SizedBox(height: 20),
+          _metadata(
+            'Nilai',
+            '${result['earned_points']} / ${result['maximum_points']}',
+          ),
+          _metadata('Persentase', '${result['percentage']}%'),
+          _metadata('Dikirim', '${result['submitted_at'] ?? 'Belum tersedia'}'),
+          _metadata(
+            'Diterbitkan',
+            '${result['published_at'] ?? 'Belum tersedia'}',
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Rincian per soal',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: _navy,
+            ),
+          ),
+          for (final question in questions)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Soal ${question['position']}: ${question['prompt']}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Nilai: ${question['earned_points']} / ${question['maximum_points']}',
+                  ),
+                  if ((question['feedback'] as String?)?.isNotEmpty ==
+                      true) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Umpan balik guru: ${question['feedback']}',
+                      style: const TextStyle(height: 1.4),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
