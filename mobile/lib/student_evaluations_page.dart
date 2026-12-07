@@ -37,11 +37,21 @@ class StudentEvaluationsPage extends StatefulWidget {
 class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   static const _navy = Color(0xff25243f);
   static const _blue = Color(0xff287f83);
+  static const _statusLabels = {
+    'upcoming': 'Akan datang',
+    'available': 'Bisa dikerjakan',
+    'in_progress': 'Sedang dikerjakan',
+    'submitted': 'Sudah dikirim',
+    'closed': 'Waktu berakhir',
+    'expired': 'Kedaluwarsa',
+    'archived': 'Diarsipkan',
+  };
   late final http.Client _client = widget.client ?? http.Client();
   final Map<String, Timer> _timers = {};
   final Map<String, Map<String, dynamic>> _drafts = {};
   final Map<String, Future<void>> _saveChains = {};
   final Map<String, String> _saveErrors = {};
+  final Set<String> _serverConfirmedAnswerIds = {};
   List<Map<String, dynamic>> _items = [];
   Map<String, dynamic>? _evaluation;
   Map<String, dynamic>? _attempt;
@@ -53,8 +63,14 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   bool _loading = true;
   bool _saving = false;
   bool _submitting = false;
+  bool _submissionDialogOpen = false;
+  bool _navigating = false;
   bool _showResult = false;
   int _currentQuestionIndex = 0;
+  int _listRequestId = 0;
+  int _detailRequestId = 0;
+  int _resultRequestId = 0;
+  bool _sessionInvalidNotified = false;
 
   @override
   void initState() {
@@ -105,7 +121,12 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
               .timeout(const Duration(seconds: 15)),
       };
       if (response.statusCode == 401) {
-        if (widget.onSessionInvalid != null) await widget.onSessionInvalid!();
+        if (mounted &&
+            !_sessionInvalidNotified &&
+            widget.onSessionInvalid != null) {
+          _sessionInvalidNotified = true;
+          await widget.onSessionInvalid!();
+        }
         throw const _EvaluationRequestException(
           'Sesi Anda telah berakhir. Silakan masuk kembali.',
         );
@@ -133,6 +154,11 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       if (response.statusCode == 409) {
         throw _EvaluationRequestException(
           decoded['message']?.toString() ?? 'Evaluasi tidak dapat dilanjutkan.',
+        );
+      }
+      if (response.statusCode == 422) {
+        throw const _EvaluationRequestException(
+          'Jawaban belum sesuai. Periksa kembali isian lalu coba lagi.',
         );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -163,6 +189,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   );
 
   Future<void> _loadList({bool append = false}) async {
+    final requestId = ++_listRequestId;
     setState(() {
       _loading = !append;
       _error = null;
@@ -177,7 +204,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       if (rows is! List) {
         throw const FormatException('Daftar evaluasi tidak valid.');
       }
-      if (!mounted) return;
+      if (!mounted || requestId != _listRequestId) return;
       final pagination = data is Map<String, dynamic>
           ? data['pagination']
           : null;
@@ -192,7 +219,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _listRequestId) return;
       setState(() {
         _error = _message(error);
         _loading = false;
@@ -203,6 +230,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   Future<void> _openDetail(Map<String, dynamic> item) async {
     final id = int.tryParse('${item['id']}');
     if (id == null) return;
+    final requestId = ++_detailRequestId;
     setState(() {
       _loading = true;
       _error = null;
@@ -214,14 +242,17 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
           data['evaluation'] is! Map<String, dynamic>) {
         throw const FormatException('Detail evaluasi tidak valid.');
       }
-      if (!mounted) return;
+      if (!mounted || requestId != _detailRequestId) return;
+      final evaluation = data['evaluation'] as Map<String, dynamic>;
       setState(() {
-        _evaluation = data['evaluation'] as Map<String, dynamic>;
+        _evaluation = evaluation;
         _attempt = null;
+        _serverConfirmedAnswerIds.clear();
         _loading = false;
+        _syncListSummary(evaluation);
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _detailRequestId) return;
       setState(() {
         _error = _message(error);
         _loading = false;
@@ -249,6 +280,9 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       if (!mounted) return;
       setState(() {
         _attempt = data['attempt'] as Map<String, dynamic>;
+        _serverConfirmedAnswerIds
+          ..clear()
+          ..addAll(_confirmedAnswerIds(_attempt!));
         _evaluation = _attempt?['evaluation'] as Map<String, dynamic>?;
         _currentQuestionIndex = 0;
         _loading = false;
@@ -267,6 +301,16 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       : error is FormatException
       ? error.message
       : 'Evaluasi belum dapat dimuat. Coba lagi.';
+
+  String _statusLabel(Object? status) =>
+      _statusLabels[status] ?? 'Status belum tersedia';
+
+  Set<String> _confirmedAnswerIds(Map<String, dynamic> attempt) =>
+      (attempt['questions'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .where(_hasAnswer)
+          .map((question) => '${question['id']}')
+          .toSet();
 
   String _formatWib(Object? raw) {
     if (raw == null) return 'Belum dijadwalkan';
@@ -298,12 +342,14 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   ) {
     final key = '${question['id']}';
     _drafts[key] = {'question': question, 'answer': answer};
+    _serverConfirmedAnswerIds.remove(key);
     _timers[key]?.cancel();
+    _saveErrors.remove(key);
     if (mounted) setState(() => _saving = true);
-    _timers[key] = Timer(
-      const Duration(milliseconds: 350),
-      () => _saveQueued(key),
-    );
+    _timers[key] = Timer(const Duration(milliseconds: 350), () {
+      _timers.remove(key);
+      _saveQueued(key);
+    });
   }
 
   Future<void> _saveQueued(String key) async {
@@ -317,6 +363,8 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         questionId == null) {
       return;
     }
+    _saveErrors.remove(key);
+    if (mounted) setState(() => _saving = true);
     final previous = _saveChains[key] ?? Future<void>.value();
     final chain = previous.catchError((_) {}).then((_) async {
       await _request(
@@ -331,16 +379,23 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     _saveChains[key] = chain;
     try {
       await chain;
-      if (identical(_drafts[key], draft)) _drafts.remove(key);
-      _saveErrors.remove(key);
-      final question = draft['question'] as Map<String, dynamic>;
-      question['answer'] = draft['answer'];
+      if (identical(_drafts[key], draft)) {
+        _drafts.remove(key);
+        _saveErrors.remove(key);
+        _serverConfirmedAnswerIds.add(key);
+        final question = draft['question'] as Map<String, dynamic>;
+        question['answer'] = draft['answer'];
+      }
     } catch (error) {
-      _saveErrors[key] = _message(error);
+      if (identical(_drafts[key], draft)) {
+        _saveErrors[key] = _message(error);
+      }
     }
     if (mounted) {
       setState(() {
-        _saving = _drafts.isNotEmpty;
+        _saving = _drafts.keys.any(
+          (draftKey) => !_saveErrors.containsKey(draftKey),
+        );
       });
     }
   }
@@ -354,7 +409,12 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   }
 
   Future<void> _submit() async {
-    if (_attempt == null || _evaluation == null) return;
+    if (_attempt == null ||
+        _evaluation == null ||
+        _submissionDialogOpen ||
+        _submitting) {
+      return;
+    }
     final questions = (_attempt!['questions'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
@@ -365,6 +425,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
               question['is_required'] == true && !_hasAnswer(question),
         )
         .toList();
+    _submissionDialogOpen = true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -398,18 +459,20 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    _submissionDialogOpen = false;
+    if (!mounted || confirmed != true) return;
     setState(() {
       _submitting = true;
       _error = null;
     });
     for (final key in _timers.keys.toList()) {
-      _timers[key]?.cancel();
-      _saveQueued(key);
+      _timers.remove(key)?.cancel();
+      if (_drafts.containsKey(key)) _saveQueued(key);
     }
     await Future.wait(
       _saveChains.values.map((future) => future.catchError((_) {})),
     );
+    if (!mounted) return;
     if (_saveErrors.isNotEmpty || _drafts.isNotEmpty) {
       if (mounted) {
         setState(() {
@@ -427,8 +490,23 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         method: 'POST',
       );
       if (!mounted) return;
+      final submittedAttempt =
+          result['data']?['attempt'] as Map<String, dynamic>?;
+      final updatedEvaluation =
+          submittedAttempt?['evaluation'] as Map<String, dynamic>?;
       setState(() {
-        _attempt = result['data']?['attempt'] as Map<String, dynamic>?;
+        _attempt = submittedAttempt;
+        _serverConfirmedAnswerIds
+          ..clear()
+          ..addAll(
+            submittedAttempt == null
+                ? const <String>{}
+                : _confirmedAnswerIds(submittedAttempt),
+          );
+        if (updatedEvaluation != null) {
+          _evaluation = updatedEvaluation;
+          _syncListSummary(updatedEvaluation);
+        }
         _submitting = false;
       });
     } catch (error) {
@@ -458,11 +536,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       leading: IconButton(
         tooltip: 'Kembali',
         onPressed: _showResult
-            ? () => setState(() {
-                _showResult = false;
-                _result = null;
-                _error = null;
-              })
+            ? _returnFromResult
             : _attempt != null
             ? () => setState(() => _attempt = null)
             : _evaluation != null
@@ -475,22 +549,20 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         ? const Center(child: CircularProgressIndicator())
         : _error != null
         ? _errorView()
+        : _showResult
+        ? _resultView()
         : _attempt != null
         ? _attemptView()
-        : _showResult
-        ? _error != null
-              ? _errorView()
-              : _resultView()
         : _evaluation != null
         ? _detailView()
         : _listView(),
     bottomNavigationBar: StudentNavigationBar(
       selectedSection: StudentNavigationSection.evaluations,
-      onHome: widget.onHome,
-      onClass: widget.onClass,
-      onMaterials: widget.onMaterials,
-      onEvaluations: () {},
-      onLogout: widget.onLogout,
+      onHome: () => unawaited(_navigateAfterSaving(widget.onHome)),
+      onClass: () => unawaited(_navigateAfterSaving(widget.onClass)),
+      onMaterials: () => unawaited(_navigateAfterSaving(widget.onMaterials)),
+      onEvaluations: null,
+      onLogout: widget.onLogout == null ? null : _logoutAfterSaving,
     ),
   );
 
@@ -534,6 +606,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   Future<void> _loadResult() async {
     final evaluationId = int.tryParse('${_evaluation?['id']}');
     if (evaluationId == null) return;
+    final requestId = ++_resultRequestId;
     setState(() {
       _loading = true;
       _error = null;
@@ -542,13 +615,13 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     try {
       final body = await _request(_evaluationUri(evaluationId, '/result'));
       final data = body['data'];
-      if (!mounted) return;
+      if (!mounted || requestId != _resultRequestId) return;
       setState(() {
         _result = data is Map<String, dynamic> ? data : null;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _resultRequestId) return;
       setState(() {
         _error = _message(error);
         _loading = false;
@@ -556,19 +629,76 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     }
   }
 
+  void _syncListSummary(Map<String, dynamic> summary) {
+    final id = summary['id'];
+    if (id == null) return;
+    _items = _items
+        .map((item) => '${item['id']}' == '$id' ? {...item, ...summary} : item)
+        .toList();
+  }
+
+  Future<void> _returnFromResult() async {
+    final evaluation = _evaluation;
+    _resultRequestId++;
+    setState(() {
+      _showResult = false;
+      _result = null;
+      _error = null;
+    });
+    if (evaluation != null) await _openDetail(evaluation);
+  }
+
+  Future<bool> _flushBeforeLeaving() async {
+    if (_submitting) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Evaluasi sedang dikirim. Tunggu hingga selesai.'),
+        ),
+      );
+      return false;
+    }
+    if (_attempt?['status'] != 'in_progress') return true;
+
+    setState(() => _navigating = true);
+    for (final key in _timers.keys.toList()) {
+      _timers.remove(key)?.cancel();
+      if (_drafts.containsKey(key)) _saveQueued(key);
+    }
+    await Future.wait(
+      _saveChains.values.map((future) => future.catchError((_) {})),
+    );
+    if (!mounted) return false;
+
+    final saved = _drafts.isEmpty && _saveErrors.isEmpty;
+    setState(() => _navigating = false);
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Jawaban belum tersimpan. Coba simpan lagi sebelum berpindah.',
+          ),
+        ),
+      );
+    }
+    return saved;
+  }
+
+  Future<void> _navigateAfterSaving(VoidCallback action) async {
+    if (await _flushBeforeLeaving()) action();
+  }
+
+  Future<void> _logoutAfterSaving() async {
+    if (await _flushBeforeLeaving()) await widget.onLogout?.call();
+  }
+
   Widget _listView() {
-    const labels = {
-      'upcoming': 'Akan datang',
-      'available': 'Bisa dikerjakan',
-      'in_progress': 'Sedang dikerjakan',
-      'submitted': 'Sudah dikirim',
-      'closed': 'Waktu berakhir',
-      'expired': 'Kedaluwarsa',
-      'archived': 'Diarsipkan',
-    };
     return RefreshIndicator(
-      onRefresh: _loadList,
+      onRefresh: () {
+        _page = 1;
+        return _loadList();
+      },
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           DropdownButtonFormField<String>(
@@ -644,7 +774,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    '${item['subject']?['name'] ?? 'Mata pelajaran belum tersedia'} · ${item['class']?['name'] ?? 'Kelas belum tersedia'}\nGuru: ${item['teacher']?['name'] ?? 'Belum tersedia'} · ${item['question_count'] ?? '—'} soal · ${item['maximum_points'] ?? '—'} poin\n${labels[item['student_status']] ?? 'Status belum tersedia'}\nMulai ${_formatWib(item['opens_at'])} · Batas ${_formatWib(item['closes_at'])}',
+                    '${item['subject']?['name'] ?? 'Mata pelajaran belum tersedia'} · ${item['class']?['name'] ?? 'Kelas belum tersedia'}\nGuru: ${item['teacher']?['name'] ?? 'Belum tersedia'} · ${item['question_count'] ?? '—'} soal · ${item['maximum_points'] ?? '—'} poin\n${_statusLabel(item['student_status'])}\nMulai ${_formatWib(item['opens_at'])} · Batas ${_formatWib(item['closes_at'])}',
                     style: const TextStyle(height: 1.5),
                   ),
                 ),
@@ -709,7 +839,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         ),
         _metadata('Mulai', _formatWib(item['opens_at'])),
         _metadata('Batas pengiriman', _formatWib(item['closes_at'])),
-        _metadata('Status', '${item['student_status'] ?? 'Belum tersedia'}'),
+        _metadata('Status', _statusLabel(item['student_status'])),
         if (canEnter)
           Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -746,6 +876,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       return RefreshIndicator(
         onRefresh: _loadResult,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
             const Text(
@@ -767,6 +898,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     return RefreshIndicator(
       onRefresh: _loadResult,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
           Text(
@@ -859,7 +991,8 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     final questions = (attempt['questions'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    final canEdit = attempt['status'] == 'in_progress';
+    final canEdit =
+        attempt['status'] == 'in_progress' && !_submitting && !_navigating;
     final requiredUnanswered = questions
         .where(
           (question) =>
@@ -882,11 +1015,13 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          _saving
-              ? 'Menyimpan jawaban…'
-              : _saveErrors.isNotEmpty
+          _saveErrors.isNotEmpty
               ? 'Ada jawaban yang belum tersimpan.'
-              : 'Jawaban tersimpan di server.',
+              : _saving
+              ? 'Menyimpan jawaban…'
+              : _serverConfirmedAnswerIds.isNotEmpty
+              ? 'Jawaban tersimpan di server.'
+              : 'Belum ada jawaban tersimpan.',
           style: const TextStyle(color: Color(0xff526176)),
         ),
         const SizedBox(height: 14),
@@ -1033,13 +1168,18 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
             for (final attachment in attachments)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Image.network(
-                  '${attachment['url']}',
-                  headers: _headers,
-                  height: 190,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
-                      const Text('Gambar soal belum dapat dimuat.'),
+                child: Semantics(
+                  label:
+                      '${attachment['alt_text'] ?? 'Gambar pendukung soal $index'}',
+                  image: true,
+                  child: Image.network(
+                    '${attachment['url']}',
+                    headers: _headers,
+                    height: 190,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        const Text('Gambar soal belum dapat dimuat.'),
+                  ),
                 ),
               ),
             if (question['type'] == 'short_answer')
