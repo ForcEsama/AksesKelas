@@ -49,6 +49,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/evaluasi/buat', [TeacherEvaluationsPageController::class, 'create'])
         ->middleware('role:teacher')
         ->name('teacher.evaluations.create');
+    Route::get('/guru/evaluasi/{evaluation}/penilaian', [TeacherEvaluationsPageController::class, 'grading'])
+        ->whereNumber('evaluation')
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.grading');
+    Route::get('/guru/evaluasi/{evaluation}/penilaian/{attempt}', [TeacherEvaluationsPageController::class, 'submission'])
+        ->whereNumber('evaluation')->whereNumber('attempt')
+        ->middleware('role:teacher')
+        ->name('teacher.evaluations.grading.submission');
     Route::get('/guru/evaluasi/{evaluation}', [TeacherEvaluationsPageController::class, 'edit'])
         ->whereNumber('evaluation')
         ->middleware('role:teacher')
@@ -94,6 +102,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('evaluation')
         ->middleware('role:student')
         ->name('student.evaluations.attempt');
+    Route::get('/evaluasi/{evaluation}/hasil', [StudentEvaluationsPageController::class, 'result'])
+        ->whereNumber('evaluation')
+        ->middleware('role:student')
+        ->name('student.evaluations.result');
     Route::get('/siswa/pengaturan-aksesibilitas', [StudentAccessibilitySettingsController::class, 'show'])
         ->middleware('role:student')
         ->name('student.accessibility-settings');

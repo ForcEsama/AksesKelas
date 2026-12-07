@@ -27,4 +27,12 @@ class StudentEvaluationsPageController extends Controller
             'evaluationId' => $evaluation,
         ]);
     }
+
+    public function result(Request $request, int $evaluation): View
+    {
+        return view('student.evaluation-result', [
+            'studentName' => $request->user()->name,
+            'evaluationId' => $evaluation,
+        ]);
+    }
 }

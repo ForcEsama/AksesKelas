@@ -28,7 +28,7 @@
                 </select>
             </label>
         </section>
-        <div id="student-evaluations" data-mode="list" data-endpoint="{{ url('/api/student/evaluations') }}" data-detail-base="{{ url('/evaluasi') }}" data-login-url="{{ route('login') }}" aria-live="polite" aria-busy="true">
+        <div id="student-evaluations" data-mode="list" data-endpoint="{{ url('/api/student/evaluations') }}" data-detail-base="{{ url('/evaluasi') }}" data-result-base="{{ url('/evaluasi') }}" data-login-url="{{ route('login') }}" aria-live="polite" aria-busy="true">
             <div class="border-b border-ak-line py-8 text-sm text-ak-muted">Memuat daftar evaluasi…</div>
         </div>
     </div>

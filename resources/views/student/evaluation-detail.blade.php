@@ -14,7 +14,7 @@
     @include('student.partials.topbar', ['activePage' => 'evaluations', 'studentName' => $studentName])
     <div class="mx-auto w-full max-w-5xl px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="page-content" tabindex="-1">
         <a class="mb-5 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft" href="{{ route('student.evaluations') }}"><x-icon name="arrow-left" />Kembali ke evaluasi</a>
-        <div id="student-evaluations" data-mode="detail" data-evaluation-id="{{ $evaluationId }}" data-endpoint="{{ url('/api/student/evaluations/'.$evaluationId) }}" data-attempt-url="{{ url('/evaluasi/'.$evaluationId.'/pengerjaan') }}" data-login-url="{{ route('login') }}" aria-live="polite" aria-busy="true">
+        <div id="student-evaluations" data-mode="detail" data-evaluation-id="{{ $evaluationId }}" data-endpoint="{{ url('/api/student/evaluations/'.$evaluationId) }}" data-attempt-url="{{ url('/evaluasi/'.$evaluationId.'/pengerjaan') }}" data-result-url="{{ url('/evaluasi/'.$evaluationId.'/hasil') }}" data-login-url="{{ route('login') }}" aria-live="polite" aria-busy="true">
             <div class="border-y border-ak-line py-8 text-sm text-ak-muted">Memuat detail evaluasi…</div>
         </div>
     </div>
