@@ -118,8 +118,8 @@ class TeacherMaterialsPageTest extends TestCase
         $this->assertStringContainsString('data-sidebar-open', $html);
         $this->assertStringNotContainsString('href="#"', $html);
         $this->assertStringContainsString('href="'.route('teacher.classes').'"', $html);
-        $this->assertSame(5, substr_count($html, 'type="button" disabled'));
-        $this->assertSame(5, substr_count($html, 'Segera hadir</span>'));
+        $this->assertSame(2, substr_count($html, 'type="button" disabled'));
+        $this->assertSame(2, substr_count($html, 'Segera hadir</span>'));
         $logoutAction = 'action="'.route('logout').'"';
         $this->assertSame(1, substr_count($html, $logoutAction));
         $this->assertStringContainsString('method="POST" '.$logoutAction, $html);
@@ -128,6 +128,10 @@ class TeacherMaterialsPageTest extends TestCase
 
     public function test_shared_teacher_sidebar_is_used_by_every_existing_teacher_page(): void
     {
+        $layoutSource = file_get_contents(resource_path('views/components/teacher/layout.blade.php'));
+        $this->assertIsString($layoutSource);
+        $this->assertStringContainsString("@include('teacher.partials.sidebar'", $layoutSource);
+
         foreach ([
             'dashboard.blade.php',
             'classes.blade.php',
@@ -138,7 +142,10 @@ class TeacherMaterialsPageTest extends TestCase
             $source = file_get_contents(resource_path('views/teacher/'.$view));
 
             $this->assertIsString($source);
-            $this->assertStringContainsString("@include('teacher.partials.sidebar')", $source, $view);
+            $this->assertTrue(
+                str_contains($source, "@include('teacher.partials.sidebar'") || str_contains($source, '<x-teacher.layout'),
+                $view
+            );
         }
     }
 

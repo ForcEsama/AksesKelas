@@ -1,11 +1,18 @@
+import { onCleanup, registerPage } from './ak-lifecycle';
+
+registerPage('student-material-detail', () => {
 const detailRoot = document.querySelector('[data-material-detail]');
 
-if (detailRoot) {
+if (!detailRoot) return;
     const detailState = document.getElementById('material-detail');
     const detailEndpoint = detailRoot.dataset.detailEndpoint;
     const classEndpoint = detailRoot.dataset.classEndpoint;
-    const listUrl = detailRoot.dataset.listUrl;
+    const evaluationsUrl = detailRoot.dataset.evaluationsUrl || '/evaluasi';
     const loginUrl = detailRoot.dataset.loginUrl;
+    const materialId = detailRoot.dataset.materialId || '';
+    const defaultAudioSpeed = Number(detailRoot.dataset.audioSpeed) || 1.0;
+    const preferredFormat = detailRoot.dataset.preferredFormat || 'automatic';
+    const bookmarkStorageKey = 'akseskelas_student_bookmarks_v1';
     const typeLabels = {
         pdf: 'PDF',
         image: 'Gambar',
@@ -29,52 +36,211 @@ if (detailRoot) {
         "'": '&#039;',
     })[character]);
 
-    const renderPlainTextParagraphs = (value) => String(value ?? '')
-        .split(/(?:\r?\n[ \t]*){2,}/)
-        .filter((paragraph) => paragraph.trim() !== '')
-        .map((paragraph) => {
-            const lines = paragraph.split(/\r?\n/).map(escapeHtml).join('<br>');
+    const formatMathHtml = (escapedText) => String(escapedText ?? '')
+        .replace(/\bpi\b/g, 'π')
+        .replace(/!=/g, '≠')
+        .replace(/&gt;=/g, '≥')
+        .replace(/&lt;=/g, '≤')
+        .replace(/-&gt;/g, '→')
+        .replace(/\bderajat\s*C\b/g, '°C')
+        .replace(/([A-Za-z0-9)\]])\^([0-9]+)/g, '$1<sup>$2</sup>')
+        .replace(/([0-9)\]]|cm|m|F|W|π)\s+x\s+([0-9(\[]|s|r|t|π|luas|volume)/g, '$1 × $2')
+        .replace(/(\S)\s+\/\s+(\S)/g, '$1 ÷ $2');
 
-            return `<p class="materials-detail-text__paragraph">${lines}</p>`;
-        })
-        .join('');
+    const normalizeMathForSpeech = (text) => String(text ?? '')
+        .replace(/≠/g, ' tidak sama dengan ')
+        .replace(/≥/g, ' lebih besar atau sama dengan ')
+        .replace(/≤/g, ' lebih kecil atau sama dengan ')
+        .replace(/×/g, ' kali ')
+        .replace(/÷/g, ' bagi ')
+        .replace(/°C/g, ' derajat Celsius ')
+        .replace(/π/g, ' pi ')
+        .replace(/²/g, ' kuadrat ')
+        .replace(/³/g, ' kubik ')
+        .replace(/→/g, ' menghasilkan ');
 
-    const icon = (name) => `<svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#lucide-${name}"></use></svg>`;
+    const linkifyUrls = (html) => html.replace(
+        /(https?:\/\/[^\s<]+[^<.,:;"')\]\s])/g,
+        (url) => `<a class="font-medium text-ak-brand underline decoration-ak-brand/40 underline-offset-4 hover:text-ak-brand-dark" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`
+    );
 
-    const tailwindClasses = {
-        'lucide-icon': 'size-5 shrink-0',
-        'materials-detail-attachment': 'min-w-0 rounded-xl border border-ak-line bg-white p-4',
-        'materials-detail-attachments': 'grid gap-4 sm:grid-cols-2',
-        'materials-detail-card': 'overflow-hidden rounded-2xl border border-ak-line bg-white',
-        'materials-detail-description': 'mt-2 whitespace-pre-line text-sm leading-7 text-ak-ink',
-        'materials-detail-external-link': 'mt-3 inline-flex min-h-11 items-center gap-2 break-all rounded-lg px-3 text-sm font-medium text-ak-brand underline decoration-ak-brand/40 underline-offset-4 hover:bg-ak-brand-soft',
-        'materials-detail-file-link': 'mt-3 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark',
-        'materials-detail-file-meta': 'mt-2 text-xs text-ak-muted',
-        'materials-detail-header': 'border-b border-ak-line bg-ak-paper p-5 sm:p-7',
-        'materials-detail-image-link': 'block overflow-hidden rounded-lg bg-ak-paper',
-        'materials-detail-image': 'aspect-video w-full object-contain',
-        'materials-detail-meta': 'mt-4 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-5 text-ak-muted',
-        'materials-detail-pdf': 'mt-3 aspect-video w-full rounded-lg border border-ak-line bg-ak-paper',
-        'materials-detail-section': 'border-b border-ak-line p-5 last:border-0 sm:p-7',
-        'materials-detail-text': 'mt-3 whitespace-pre-line text-sm leading-7 text-ak-ink',
-        'materials-detail-video': 'mt-3 aspect-video w-full rounded-lg bg-black',
-        'materials-error': 'rounded-xl border border-red-200 bg-white p-6 sm:p-8',
-        'materials-kicker': 'text-sm font-medium text-ak-teal-dark',
-        'materials-message': 'rounded-xl border border-ak-line bg-white p-6 text-sm text-ak-muted',
-        'my-class-spinner': 'mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand motion-reduce:animate-none',
+    const formatInlineText = (rawLine) => linkifyUrls(formatMathHtml(escapeHtml(rawLine)));
+
+    const formatLabeledLine = (rawLine) => {
+        const match = rawLine.match(/^([^:\n]{2,56}):\s+(.+)$/);
+        if (!match || /^https?$/i.test(match[1].trim())) {
+            return formatInlineText(rawLine);
+        }
+        return `<strong class="font-semibold text-ak-navy">${formatInlineText(match[1].trim())}:</strong> ${formatInlineText(match[2])}`;
     };
 
-    function applyTailwindClasses() {
-        Object.entries(tailwindClasses).forEach(([hook, classes]) => {
-            detailState.querySelectorAll('.' + hook).forEach((element) => element.classList.add(...classes.split(' ')));
+    const isSubheadingLine = (line) => /^(?:\d+\.\s+[A-Z]|Langkah\s+\d+\s*:)/.test(line) && line.length <= 90;
+
+    const isExampleLine = (line) => /^(?:Contoh|Kasus|Studi Kasus|Rangkuman|Catatan Kurikulum)\b[^:\n]{0,40}:/i.test(line);
+
+    const renderEditorialBlocks = (value) => {
+        const blocks = String(value ?? '')
+            .split(/(?:\r?\n[ \t]*){2,}/)
+            .map((block) => block.trim())
+            .filter(Boolean);
+
+        return blocks.map((block) => {
+            const lines = block.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+            const parts = [];
+            let i = 0;
+
+            while (i < lines.length) {
+                const line = lines[i];
+
+                if (line.startsWith('- ')) {
+                    const items = [];
+                    while (i < lines.length && lines[i].startsWith('- ')) {
+                        items.push(lines[i].slice(2).trim());
+                        i += 1;
+                    }
+                    parts.push(
+                        `<ul class="my-4 space-y-2.5 border-l-2 border-ak-line pl-5">${items.map((item) => `<li class="text-base leading-7 text-ak-ink">${formatLabeledLine(item)}</li>`).join('')}</ul>`
+                    );
+                    continue;
+                }
+
+                const isNumberedList = /^\d+\.\s+/.test(line)
+                    && i + 1 < lines.length
+                    && /^\d+\.\s+/.test(lines[i + 1]);
+
+                if (isNumberedList) {
+                    const items = [];
+                    while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+                        const match = lines[i].match(/^(\d+)\.\s+(.+)$/);
+                        items.push({ num: match[1], text: match[2] });
+                        i += 1;
+                    }
+                    parts.push(
+                        `<ol class="my-4 space-y-3">${items.map((item) => `<li class="grid grid-cols-[2.25rem_minmax(0,1fr)] items-baseline gap-2 text-base leading-7 text-ak-ink"><span class="text-sm font-semibold tabular-nums text-ak-brand">${String(item.num).padStart(2, '0')}.</span><span class="min-w-0">${formatLabeledLine(item.text)}</span></li>`).join('')}</ol>`
+                    );
+                    continue;
+                }
+
+                if (isSubheadingLine(line) && lines.length > 1) {
+                    const numMatch = line.match(/^(\d+)\.\s+(.+)$/);
+                    const stepMatch = line.match(/^(Langkah\s+\d+)\s*:\s*(.+)$/);
+                    if (numMatch) {
+                        parts.push(`<h3 class="mt-7 mb-2.5 flex items-baseline gap-2.5 text-lg font-semibold tracking-tight text-ak-navy first:mt-0 sm:text-xl"><span class="text-sm font-semibold tabular-nums text-ak-brand">${String(numMatch[1]).padStart(2, '0')}</span><span>${formatInlineText(numMatch[2])}</span></h3>`);
+                    } else if (stepMatch) {
+                        parts.push(`<h3 class="mt-7 mb-2.5 flex flex-wrap items-baseline gap-2.5 text-lg font-semibold tracking-tight text-ak-navy first:mt-0 sm:text-xl"><span class="rounded-md bg-ak-brand-soft px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.06em] text-ak-brand">${escapeHtml(stepMatch[1])}</span><span>${formatInlineText(stepMatch[2])}</span></h3>`);
+                    } else {
+                        parts.push(`<h3 class="mt-7 mb-2.5 text-lg font-semibold tracking-tight text-ak-navy first:mt-0 sm:text-xl">${formatInlineText(line)}</h3>`);
+                    }
+                    i += 1;
+                    continue;
+                }
+
+                if (isExampleLine(line)) {
+                    const exampleLines = [line];
+                    i += 1;
+                    while (i < lines.length && !lines[i].startsWith('- ') && !isSubheadingLine(lines[i]) && !isExampleLine(lines[i])) {
+                        exampleLines.push(lines[i]);
+                        i += 1;
+                    }
+                    parts.push(
+                        `<div class="my-4 space-y-2 border-l-2 border-ak-brand bg-ak-paper/75 px-4 py-3.5 text-base leading-7 text-ak-ink sm:px-5">${exampleLines.map((exLine) => `<p class="materials-detail-text__paragraph">${formatLabeledLine(exLine)}</p>`).join('')}</div>`
+                    );
+                    continue;
+                }
+
+                parts.push(`<p class="materials-detail-text__paragraph text-base leading-8 text-ak-ink">${formatLabeledLine(line)}</p>`);
+                i += 1;
+            }
+
+            return `<div class="space-y-3">${parts.join('')}</div>`;
+        }).join('');
+    };
+
+    const icon = (name, classes = 'size-5 shrink-0') => `<svg class="${classes}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#lucide-${name}"></use></svg>`;
+
+    const readBookmarks = () => {
+        try {
+            const raw = window.localStorage.getItem(bookmarkStorageKey);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.map(String) : [];
+        } catch {
+            return [];
+        }
+    };
+
+    const toggleBookmark = (id) => {
+        const key = String(id);
+        const list = readBookmarks();
+        const exists = list.includes(key);
+        const updated = exists ? list.filter((item) => item !== key) : [...list, key];
+        try {
+            window.localStorage.setItem(bookmarkStorageKey, JSON.stringify(updated));
+        } catch {
+            return exists;
+        }
+        return !exists;
+    };
+
+    function parseStructuredBody(body) {
+        const text = String(body ?? '').trim();
+        if (!text) return null;
+
+        const pattern = /^\[([A-Z0-9 &\/\-]+)\]\s*$/gm;
+        const matches = [...text.matchAll(pattern)];
+        if (matches.length === 0) return null;
+
+        const sections = {};
+        matches.forEach((match, index) => {
+            const key = match[1].trim();
+            const start = match.index + match[0].length;
+            const end = index + 1 < matches.length ? matches[index + 1].index : text.length;
+            sections[key] = text.slice(start, end).trim();
         });
-        detailState.querySelectorAll('.materials-detail-header h2').forEach((element) => element.classList.add('mt-2', 'text-xl', 'font-semibold', 'tracking-tight', 'text-ak-navy', 'sm:text-2xl'));
-        detailState.querySelectorAll('.materials-detail-section h2, .materials-detail-attachment h3').forEach((element) => element.classList.add('text-base', 'font-semibold', 'text-ak-navy'));
-        detailState.querySelectorAll('.materials-detail-section p:not([class]), .materials-detail-attachment figcaption').forEach((element) => element.classList.add('mt-2', 'text-sm', 'leading-6', 'text-ak-muted'));
-        detailState.querySelectorAll('.materials-error a').forEach((element) => element.classList.add('mt-3', 'inline-flex', 'min-h-11', 'items-center', 'rounded-lg', 'px-3', 'text-sm', 'font-semibold', 'text-ak-brand'));
+
+        return sections;
     }
 
-    new MutationObserver(applyTailwindClasses).observe(detailState, { childList: true, subtree: true });
+    function parseVideoSection(raw) {
+        if (!raw) return null;
+        const fields = {};
+        raw.split(/\r?\n/).forEach((line) => {
+            const idx = line.indexOf(':');
+            if (idx === -1) return;
+            const key = line.slice(0, idx).trim().toLowerCase();
+            const value = line.slice(idx + 1).trim();
+            if (key && value) fields[key] = value;
+        });
+
+        const url = safeExternalUrl(fields.url || '');
+        if (!url || !fields.judul) return null;
+
+        return {
+            title: fields.judul,
+            provider: fields.penyedia || 'Sumber edukasi terverifikasi',
+            url,
+            youtubeId: extractYouTubeId(url),
+            language: fields.bahasa || 'Bahasa Indonesia',
+            captions: fields.caption || 'Gunakan fitur CC/Subtitle di pemutar YouTube bila tersedia.',
+            relevance: fields.relevansi || '',
+            summary: fields.ringkasan || '',
+        };
+    }
+
+    function extractYouTubeId(rawUrl) {
+        try {
+            const parsed = new URL(rawUrl);
+            const host = parsed.hostname.replace(/^www\./, '');
+            let id = null;
+            if (host === 'youtube.com' || host === 'm.youtube.com') {
+                id = parsed.searchParams.get('v');
+            } else if (host === 'youtu.be') {
+                id = parsed.pathname.slice(1).split('/')[0];
+            }
+            return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+        } catch {
+            return null;
+        }
+    }
 
     async function getData(url) {
         let response;
@@ -137,46 +303,202 @@ if (detailRoot) {
         const sizeLabel = Number.isFinite(size) && size > 0
             ? new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(size / 1024) + ' KB'
             : '';
-        const fileMeta = sizeLabel ? `<p class="materials-detail-file-meta">${sizeLabel}</p>` : '';
+        const fileMeta = sizeLabel ? `<p class="mt-2 text-xs text-ak-muted">${sizeLabel}</p>` : '';
 
         if (contentType === 'pdf' || attachment.mime_type === 'application/pdf') {
-            return `<section class="materials-detail-attachment"><h3>${name}</h3><object class="materials-detail-pdf" data="${escapeHtml(url)}" type="application/pdf" aria-label="Pratinjau ${name}"><p>Pratinjau PDF tidak tersedia di browser ini. <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka PDF</a></p></object>${fileMeta}<a class="materials-detail-file-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka PDF</a></section>`;
+            return `<section class="min-w-0 border border-ak-line bg-ak-surface p-5"><h3 class="text-base font-semibold text-ak-navy">${name}</h3><object class="mt-4 aspect-video w-full border border-ak-line bg-ak-paper" data="${escapeHtml(url)}" type="application/pdf" aria-label="Pratinjau ${name}"><p class="p-4 text-sm text-ak-muted">Pratinjau PDF tidak tersedia di browser ini. <a class="font-semibold text-ak-brand underline" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka PDF</a></p></object>${fileMeta}<a class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka PDF</a></section>`;
         }
 
         if (contentType === 'image' || attachment.mime_type?.startsWith('image/')) {
-            return `<figure class="materials-detail-attachment"><a class="materials-detail-image-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka gambar ${name}"><img class="materials-detail-image" src="${escapeHtml(url)}" alt="${escapeHtml(title)} · ${name}" loading="lazy" decoding="async"></a><figcaption>${name}${fileMeta}</figcaption></figure>`;
+            return `<figure class="min-w-0 border border-ak-line bg-ak-surface p-5"><a class="block overflow-hidden bg-ak-paper" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka gambar ${name}"><img class="aspect-video w-full object-contain" src="${escapeHtml(url)}" alt="${escapeHtml(title)} · ${name}" loading="lazy" decoding="async"></a><figcaption class="mt-3 text-sm font-medium text-ak-navy">${name}${fileMeta}</figcaption></figure>`;
         }
 
         if (contentType === 'video' || attachment.mime_type?.startsWith('video/')) {
-            return `<section class="materials-detail-attachment"><h3>${name}</h3><video class="materials-detail-video" controls preload="metadata" playsinline aria-label="Video materi: ${name}"><source src="${escapeHtml(url)}" type="${mimeType}"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka video</a></video>${fileMeta}</section>`;
+            return `<section class="min-w-0 border border-ak-line bg-ak-surface p-5"><h3 class="text-base font-semibold text-ak-navy">${name}</h3><video class="mt-4 aspect-video w-full bg-black" controls preload="metadata" playsinline aria-label="Video materi: ${name}"><source src="${escapeHtml(url)}" type="${mimeType}"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka video</a></video>${fileMeta}</section>`;
         }
 
-        return `<section class="materials-detail-attachment"><h3>${name}</h3>${fileMeta}<a class="materials-detail-file-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka lampiran</a></section>`;
+        return `<section class="min-w-0 border border-ak-line bg-ak-surface p-5"><h3 class="text-base font-semibold text-ak-navy">${name}</h3>${fileMeta}<a class="mt-4 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Buka lampiran</a></section>`;
     }
 
-    function renderContent(material) {
-        const body = typeof material.body === 'string' ? material.body : '';
-        const externalUrl = safeExternalUrl(material.external_url);
+    function renderVideoCard(video) {
+        if (!video) {
+            return `<div class="border border-ak-line bg-ak-paper p-5 text-sm leading-6 text-ak-muted">Video pembelajaran terverifikasi belum tersedia untuk materi ini. Gunakan Mode Teks Lengkap, Mode Sederhana, atau Audio (TTS) untuk mempelajari materi.</div>`;
+        }
+
+        const embed = video.youtubeId
+            ? `<div class="overflow-hidden border border-ak-line bg-black"><iframe class="aspect-video w-full" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeId)}?rel=0" title="Video pembelajaran: ${escapeHtml(video.title)}" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+            : '';
+
+        return `<div class="min-w-0 space-y-5">` +
+            embed +
+            `<div class="border border-ak-line bg-ak-paper p-5 sm:p-6">` +
+            `<p class="text-xs font-semibold uppercase tracking-[0.1em] text-ak-teal-dark">Sumber video terverifikasi · ${escapeHtml(video.provider)}</p>` +
+            `<h3 class="mt-2 text-lg font-semibold leading-snug text-ak-navy sm:text-xl">${escapeHtml(video.title)}</h3>` +
+            (video.relevance ? `<p class="mt-2 max-w-[65ch] text-sm leading-6 text-ak-ink">${escapeHtml(video.relevance)}</p>` : '') +
+            `<dl class="mt-4 grid gap-3 border-t border-ak-line pt-4 text-xs sm:grid-cols-2">` +
+            `<div><dt class="text-ak-muted">Bahasa</dt><dd class="mt-0.5 font-semibold text-ak-navy">${escapeHtml(video.language)}</dd></div>` +
+            `<div><dt class="text-ak-muted">Teks / Caption</dt><dd class="mt-0.5 font-semibold text-ak-navy">${escapeHtml(video.captions)}</dd></div>` +
+            `</dl>` +
+            (video.summary ? `<div class="mt-4 border-t border-ak-line pt-4"><p class="text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted">Ringkasan isi video</p><p class="mt-1.5 max-w-[65ch] text-sm leading-6 text-ak-ink">${escapeHtml(video.summary)}</p></div>` : '') +
+            `<div class="mt-5"><a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-brand transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(video.url)}" target="_blank" rel="noopener noreferrer">Buka video di sumber asli ${icon('external-link', 'size-4 shrink-0')}</a></div>` +
+            `</div></div>`;
+    }
+
+    function editorialRow(num, label, heading, innerHtml, extraAttrs = '') {
+        return `<section class="grid gap-5 border-b border-ak-line py-9 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12" ${extraAttrs}><div class="min-w-0"><p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">${num} / ${label}</p><h2 class="mt-2 text-xl font-semibold tracking-tight text-ak-navy">${heading}</h2></div><div class="min-w-0">${innerHtml}</div></section>`;
+    }
+
+    function renderStructuredSections(sections, video, startSection) {
+        const order = [
+            ['INFORMASI MATERI', 'Identitas', 'Informasi materi'],
+            ['TUJUAN PEMBELAJARAN', 'Capaian', 'Tujuan pembelajaran'],
+            ['PENJELASAN MATERI', 'Mode standar', 'Pembahasan mendalam & contoh'],
+            ['KONSEP KUNCI & GLOSARIUM', 'Istilah', 'Konsep kunci & glosarium'],
+            ['RANGKUMAN & PERTANYAAN ULASAN', 'Refleksi', 'Rangkuman & pertanyaan ulasan'],
+            ['REFERENSI KURIKULUM', 'Sumber resmi', 'Referensi buku & CP Fase D'],
+        ];
+        let idx = startSection;
+        let html = '';
+
+        order.forEach(([key, kicker, heading]) => {
+            if (!sections[key]) return;
+            const num = String(idx++).padStart(2, '0');
+            html += editorialRow(
+                num,
+                kicker,
+                heading,
+                `<div class="materials-detail-text max-w-[65ch] space-y-5 text-base leading-8 text-ak-ink sm:text-[1.0625rem]">${renderEditorialBlocks(sections[key])}</div>`
+            );
+
+            if (key === 'PENJELASAN MATERI' && video) {
+                const videoNum = String(idx++).padStart(2, '0');
+                html += editorialRow(videoNum, 'Video belajar', 'Video pembelajaran terkait', renderVideoCard(video));
+            }
+        });
+
+        return { html, nextSection: idx };
+    }
+
+    function renderModePanel(material, sections, video, activeMode, ttsSupported) {
         const attachments = Array.isArray(material.attachments) ? material.attachments : [];
-        let content = '';
+        const hasSimplified = Boolean(sections && sections['MODE SEDERHANA']);
+        const hasVisualNotes = Boolean(sections && sections['SARAN VISUAL & MEDIA']);
+
+        if (activeMode === 'simplified') {
+            if (!hasSimplified) {
+                return `<section class="border-b border-ak-line py-9"><p class="text-sm leading-6 text-ak-muted">Versi ringkas (Mode Sederhana) belum tersedia untuk materi ini.</p></section>`;
+            }
+            let idx = 1;
+            let html = editorialRow(
+                String(idx++).padStart(2, '0'),
+                'Mode sederhana',
+                'Penjelasan ringkas & bertahap',
+                `<div class="mb-6 border-l-2 border-ak-brand bg-ak-paper px-4 py-3 text-sm leading-6 text-ak-ink">Mode Sederhana memakai kalimat pendek dan satu ide per langkah. Konsep inti dan tujuan belajarnya tetap setara dengan Mode Standar.</div><div class="materials-detail-text max-w-[65ch] space-y-5 text-base leading-8 text-ak-ink sm:text-[1.0625rem]">${renderEditorialBlocks(sections['MODE SEDERHANA'])}</div>`
+            );
+            if (sections['TUJUAN PEMBELAJARAN']) {
+                html += editorialRow(String(idx++).padStart(2, '0'), 'Capaian', 'Tujuan pembelajaran', `<div class="materials-detail-text max-w-[65ch] space-y-4 text-base leading-8 text-ak-ink">${renderEditorialBlocks(sections['TUJUAN PEMBELAJARAN'])}</div>`);
+            }
+            if (sections['KONSEP KUNCI & GLOSARIUM']) {
+                html += editorialRow(String(idx++).padStart(2, '0'), 'Istilah', 'Konsep kunci & glosarium', `<div class="materials-detail-text max-w-[65ch] space-y-4 text-base leading-8 text-ak-ink">${renderEditorialBlocks(sections['KONSEP KUNCI & GLOSARIUM'])}</div>`);
+            }
+            if (video) {
+                html += editorialRow(String(idx++).padStart(2, '0'), 'Video belajar', 'Video pendukung', renderVideoCard(video));
+            }
+            return html;
+        }
+
+        if (activeMode === 'visual') {
+            let html = '';
+            let idx = 1;
+            html += editorialRow(String(idx++).padStart(2, '0'), 'Video belajar', 'Video pembelajaran', renderVideoCard(video));
+            if (hasVisualNotes) {
+                html += editorialRow(String(idx++).padStart(2, '0'), 'Panduan visual', 'Deskripsi visual & diagram', `<div class="materials-detail-text max-w-[65ch] space-y-4 text-base leading-8 text-ak-ink">${renderEditorialBlocks(sections['SARAN VISUAL & MEDIA'])}</div>`);
+            }
+            if (attachments.length) {
+                html += editorialRow(String(idx++).padStart(2, '0'), 'Lampiran visual', `Media materi (${attachments.length})`, `<div class="grid gap-5 sm:grid-cols-2">${attachments.map((attachment) => renderAttachment(attachment, material.content_type, material.title)).join('')}</div>`);
+            }
+            return html;
+        }
+
+        if (activeMode === 'audio') {
+            const speedOptions = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((speed) => `<option value="${speed}" ${Math.abs(speed - defaultAudioSpeed) < 0.01 ? 'selected' : ''}>${speed.toFixed(2)}×</option>`).join('');
+            return editorialRow(
+                '01',
+                'Smart Reading',
+                'Pembaca suara Bahasa Indonesia',
+                `<div class="border border-ak-line bg-ak-paper p-5 sm:p-6" data-tts-panel>` +
+                `<p class="text-sm leading-6 text-ak-ink">Dengarkan isi materi dengan suara Bahasa Indonesia yang sama di semua browser (Chrome, Edge, Brave, maupun HP). Audio tidak diputar otomatis.</p>` +
+                `<p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ak-teal-dark" data-tts-status aria-live="polite">Status: Siap diputar</p>` +
+                `<div class="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-end">` +
+                `<fieldset class="min-w-0"><legend class="text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy">Pilih suara</legend>` +
+                `<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">` +
+                `<label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-ink transition-colors hover:border-ak-brand has-checked:border-ak-brand has-checked:bg-ak-brand-soft has-checked:font-semibold has-checked:text-ak-navy"><input class="size-4 accent-ak-brand" type="radio" name="tts-voice-choice" value="female" checked><span>Gadis (Perempuan)</span></label>` +
+                `<label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-ink transition-colors hover:border-ak-brand has-checked:border-ak-brand has-checked:bg-ak-brand-soft has-checked:font-semibold has-checked:text-ak-navy"><input class="size-4 accent-ak-brand" type="radio" name="tts-voice-choice" value="male"><span>Ardi (Laki-laki)</span></label>` +
+                `</div></fieldset>` +
+                `<label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy" for="tts-speed">Kecepatan<select class="min-h-11 rounded-lg border border-ak-line bg-white px-3 text-sm font-normal normal-case tracking-normal text-ak-ink" id="tts-speed" data-tts-speed>${speedOptions}</select></label>` +
+                `</div>` +
+                `<div class="mt-5 flex flex-wrap items-center gap-2.5">` +
+                `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand disabled:opacity-60" type="button" data-tts-play>Putar bacaan</button>` +
+                `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-pause disabled>Jeda</button>` +
+                `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-restart disabled>Ulangi dari awal</button>` +
+                `</div>` +
+                `<audio class="mt-5 hidden w-full" controls preload="none" data-tts-audio aria-label="Pemutar audio materi Bahasa Indonesia"></audio>` +
+                `</div>`
+            );
+        }
+
+        const hasDescription = typeof material.description === 'string' && material.description.trim();
+        let html = hasDescription
+            ? editorialRow('01', 'Ringkasan', 'Deskripsi', `<p class="materials-detail-description max-w-[65ch] whitespace-pre-line text-base leading-8 text-ak-ink">${escapeHtml(material.description)}</p>`)
+            : '';
+        let sectionIndex = hasDescription ? 2 : 1;
 
         if (material.content_type === 'text') {
-            content = body.trim()
-                ? `<section class="materials-detail-section"><h2>Isi materi</h2><div class="materials-detail-text">${renderPlainTextParagraphs(body)}</div></section>`
-                : '<section class="materials-detail-section"><h2>Isi materi</h2><p>Konten materi belum tersedia.</p></section>';
+            if (sections) {
+                const parsed = renderStructuredSections(sections, video, sectionIndex);
+                html += parsed.html;
+                sectionIndex = parsed.nextSection;
+            } else {
+                const body = typeof material.body === 'string' ? material.body : '';
+                const num = String(sectionIndex++).padStart(2, '0');
+                const inner = body.trim()
+                    ? `<div class="materials-detail-text max-w-[65ch] space-y-5 text-base leading-8 text-ak-ink sm:text-[1.0625rem]">${renderEditorialBlocks(body)}</div>`
+                    : '<p class="text-sm leading-6 text-ak-muted">Konten materi belum tersedia.</p>';
+                html += editorialRow(num, 'Bacaan', 'Isi materi', inner);
+            }
         } else if (material.content_type === 'link') {
-            content = externalUrl
-                ? `<section class="materials-detail-section"><h2>Tautan materi</h2><a class="materials-detail-external-link" href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(externalUrl)}${icon('external-link')}</a></section>`
-                : '<section class="materials-detail-section"><h2>Tautan materi</h2><p>Tautan materi tidak tersedia atau tidak valid.</p></section>';
+            const externalUrl = safeExternalUrl(material.external_url);
+            const num = String(sectionIndex++).padStart(2, '0');
+            const inner = externalUrl
+                ? `<a class="inline-flex min-h-11 items-center gap-2 break-all rounded-lg border border-ak-line bg-ak-surface px-4 py-2 text-sm font-semibold text-ak-brand transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(externalUrl)}${icon('external-link', 'size-4 shrink-0')}</a>`
+                : '<p class="text-sm leading-6 text-ak-muted">Tautan materi tidak tersedia atau tidak valid.</p>';
+            html += editorialRow(num, 'Sumber eksternal', 'Tautan materi', inner);
         }
 
         if (attachments.length) {
-            content += `<section class="materials-detail-section"><h2>Lampiran${attachments.length > 1 ? ` (${attachments.length})` : ''}</h2><div class="materials-detail-attachments">${attachments.map((attachment) => renderAttachment(attachment, material.content_type, material.title)).join('')}</div></section>`;
+            const num = String(sectionIndex++).padStart(2, '0');
+            const inner = `<div class="grid gap-5 sm:grid-cols-2">${attachments.map((attachment) => renderAttachment(attachment, material.content_type, material.title)).join('')}</div>`;
+            html += editorialRow(num, 'Berkas pendukung', `Lampiran${attachments.length > 1 ? ` (${attachments.length})` : ''}`, inner);
         } else if (['pdf', 'image', 'video'].includes(material.content_type)) {
-            content += '<section class="materials-detail-section"><h2>Lampiran</h2><p>Lampiran materi belum tersedia.</p></section>';
+            const num = String(sectionIndex++).padStart(2, '0');
+            html += editorialRow(num, 'Berkas pendukung', 'Lampiran', '<p class="text-sm leading-6 text-ak-muted">Lampiran materi belum tersedia.</p>');
         }
 
-        return content;
+        return html;
+    }
+
+    function buildSpeechText(material, sections) {
+        const raw = sections
+            ? [
+                material.title,
+                material.description,
+                sections['TUJUAN PEMBELAJARAN'],
+                sections['PENJELASAN MATERI'] || sections['MODE SEDERHANA'],
+                sections['RANGKUMAN & PERTANYAAN ULASAN'],
+            ].filter(Boolean).join('. ')
+            : [material.title, material.description, material.body].filter(Boolean).join('. ');
+
+        return normalizeMathForSpeech(raw);
     }
 
     function classLabel(classroom) {
@@ -189,26 +511,271 @@ if (detailRoot) {
         ].filter(Boolean).join(' · ');
     }
 
-    function renderDetail(material, classroom) {
-        const subject = material.subject?.name || null;
-        const currentClass = classLabel(classroom);
-        const publishedDate = formatDate(material.published_at);
-        const meta = [subject, currentClass, publishedDate ? `Diterbitkan ${publishedDate}` : null]
-            .filter(Boolean)
-            .map((item) => `<span>${escapeHtml(item)}</span>`)
-            .join('');
-        const description = typeof material.description === 'string' && material.description.trim()
-            ? `<section class="materials-detail-section"><h2>Deskripsi</h2><p class="materials-detail-description">${escapeHtml(material.description)}</p></section>`
-            : '';
-        const typeLabel = typeLabels[material.content_type] || 'Materi';
+    function stopSpeech() {
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
+    }
 
-        detailState.innerHTML = `<article class="materials-detail-card"><header class="materials-detail-header"><p class="materials-kicker">${escapeHtml(typeLabel)}</p><h2>${escapeHtml(material.title || 'Materi Pembelajaran')}</h2>${meta ? `<div class="materials-detail-meta">${meta}</div>` : ''}</header>${description}${renderContent(material)}</article>`;
+    function renderDetail(material, classroom) {
+        const subject = material.subject?.name || 'Mata pelajaran belum tersedia';
+        const currentClass = classLabel(classroom) || 'Kelas aktif';
+        const publishedDate = formatDate(material.published_at) || 'Belum tersedia';
+        const typeLabel = typeLabels[material.content_type] || 'Materi';
+        const sections = material.content_type === 'text' ? parseStructuredBody(material.body) : null;
+        const video = sections ? parseVideoSection(sections['VIDEO PEMBELAJARAN']) : null;
+        const hasSimplified = Boolean(sections && sections['MODE SEDERHANA']);
+        const hasVisual = Boolean(video || (sections && sections['SARAN VISUAL & MEDIA']) || (Array.isArray(material.attachments) && material.attachments.length));
+        const audioBlobCache = new Map();
+        const audioSupported = Boolean(material.content_type === 'text' || material.description);
+        let activeAudioElement = null;
+        let activeMode = preferredFormat === 'simplified' && hasSimplified
+            ? 'simplified'
+            : preferredFormat === 'visual' && hasVisual
+                ? 'visual'
+                : 'text';
+        let bookmarked = typeof material.is_bookmarked === 'boolean'
+            ? material.is_bookmarked
+            : readBookmarks().includes(String(material.id || materialId));
+        let completed = Boolean(material.is_completed);
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+        const stopActiveAudio = () => {
+            if (activeAudioElement) {
+                activeAudioElement.pause();
+                activeAudioElement = null;
+            }
+            stopSpeech();
+        };
+
+        const modeButton = (modeKey, label, available) => {
+            const selected = activeMode === modeKey;
+            const classes = selected
+                ? 'border-ak-brand bg-ak-brand text-white'
+                : 'border-ak-line bg-ak-surface text-ak-navy hover:bg-ak-brand-soft hover:text-ak-brand';
+            return `<button class="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-semibold transition-colors disabled:opacity-45 ${classes}" type="button" data-format-mode="${modeKey}" aria-pressed="${selected ? 'true' : 'false'}" ${available ? '' : 'disabled title="Format belum tersedia untuk materi ini"'}>${label}</button>`;
+        };
+
+        const bindTtsControls = () => {
+            const panel = detailState.querySelector('[data-tts-panel]');
+            if (!panel) return;
+            const status = panel.querySelector('[data-tts-status]');
+            const playBtn = panel.querySelector('[data-tts-play]');
+            const pauseBtn = panel.querySelector('[data-tts-pause]');
+            const restartBtn = panel.querySelector('[data-tts-restart]');
+            const speedSelect = panel.querySelector('[data-tts-speed]');
+            const audioEl = panel.querySelector('[data-tts-audio]');
+            const voiceRadios = panel.querySelectorAll('input[name="tts-voice-choice"]');
+            const voiceLabels = { female: 'Gadis (Perempuan)', male: 'Ardi (Laki-laki)' };
+            let loadedVoice = null;
+
+            const currentVoice = () => panel.querySelector('input[name="tts-voice-choice"]:checked')?.value || 'female';
+
+            const applyPlaybackRate = () => {
+                audioEl.playbackRate = Number(speedSelect.value) || 1.0;
+            };
+
+            const loadAndPlay = async () => {
+                const voice = currentVoice();
+                playBtn.disabled = true;
+
+                try {
+                    let blobUrl = audioBlobCache.get(voice);
+                    if (!blobUrl) {
+                        status.textContent = `Status: Menyiapkan audio Bahasa Indonesia (${voiceLabels[voice]})…`;
+                        const audioEndpoint = `${detailEndpoint.replace(/\/$/, '')}/audio?voice=${encodeURIComponent(voice)}`;
+                        const response = await fetch(audioEndpoint, { credentials: 'same-origin' });
+                        if (!response.ok) {
+                            let message = 'Audio materi belum dapat dibuat. Coba lagi.';
+                            try {
+                                const err = await response.json();
+                                if (err?.message) message = err.message;
+                            } catch {}
+                            throw new Error(message);
+                        }
+                        const blob = await response.blob();
+                        blobUrl = URL.createObjectURL(blob);
+                        audioBlobCache.set(voice, blobUrl);
+                    }
+
+                    if (loadedVoice !== voice || audioEl.src !== blobUrl) {
+                        audioEl.src = blobUrl;
+                        loadedVoice = voice;
+                    }
+                    audioEl.classList.remove('hidden');
+                    applyPlaybackRate();
+                    activeAudioElement = audioEl;
+                    await audioEl.play();
+                } catch (error) {
+                    status.textContent = `Status: ${error.message || 'Gagal memutar audio.'}`;
+                } finally {
+                    playBtn.disabled = false;
+                }
+            };
+
+            playBtn.addEventListener('click', loadAndPlay);
+
+            pauseBtn.addEventListener('click', () => {
+                if (audioEl.paused) {
+                    audioEl.play();
+                } else {
+                    audioEl.pause();
+                }
+            });
+
+            restartBtn.addEventListener('click', () => {
+                audioEl.currentTime = 0;
+                applyPlaybackRate();
+                audioEl.play();
+            });
+
+            speedSelect.addEventListener('change', applyPlaybackRate);
+
+            voiceRadios.forEach((radio) => {
+                radio.addEventListener('change', () => {
+                    if (!audioEl.paused) {
+                        audioEl.pause();
+                    }
+                    status.textContent = `Status: Suara dipilih (${voiceLabels[currentVoice()]}). Tekan Putar bacaan untuk mendengarkan.`;
+                });
+            });
+
+            audioEl.addEventListener('play', () => {
+                applyPlaybackRate();
+                status.textContent = `Status: Memutar suara ${voiceLabels[loadedVoice || currentVoice()]} (${audioEl.playbackRate.toFixed(2)}×)`;
+                pauseBtn.textContent = 'Jeda';
+                pauseBtn.disabled = false;
+                restartBtn.disabled = false;
+            });
+
+            audioEl.addEventListener('pause', () => {
+                if (!audioEl.ended && audioEl.currentTime > 0) {
+                    status.textContent = 'Status: Dijeda.';
+                    pauseBtn.textContent = 'Lanjutkan';
+                }
+            });
+
+            audioEl.addEventListener('ended', () => {
+                status.textContent = 'Status: Pembacaan selesai.';
+                pauseBtn.textContent = 'Jeda';
+                pauseBtn.disabled = true;
+            });
+        };
+
+        const renderBody = () => {
+            stopActiveAudio();
+            const modeRoot = detailState.querySelector('[data-mode-body]');
+            if (modeRoot) {
+                modeRoot.innerHTML = renderModePanel(material, sections, video, activeMode, audioSupported);
+                bindTtsControls();
+            }
+            detailState.querySelectorAll('[data-format-mode]').forEach((button) => {
+                const isSelected = button.dataset.formatMode === activeMode;
+                button.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+                button.classList.toggle('border-ak-brand', isSelected);
+                button.classList.toggle('bg-ak-brand', isSelected);
+                button.classList.toggle('text-white', isSelected);
+                button.classList.toggle('border-ak-line', !isSelected);
+                button.classList.toggle('bg-ak-surface', !isSelected);
+                button.classList.toggle('text-ak-navy', !isSelected);
+            });
+        };
+
+        detailState.innerHTML = `<article class="min-w-0">` +
+            `<header class="ak-bg-header border-b border-ak-line"><div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-7 sm:py-12 lg:px-10 lg:py-14">` +
+            `<div class="flex flex-wrap items-center justify-between gap-3">` +
+            `<p class="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark"><span class="h-px w-8 bg-ak-teal-dark" aria-hidden="true"></span><span>${escapeHtml(typeLabel)}</span></p>` +
+            `<div class="flex flex-wrap items-center gap-2">` +
+            `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors ${completed ? 'border-green-300 bg-green-50 text-green-900' : 'border-ak-line bg-ak-surface text-ak-navy hover:bg-ak-brand-soft hover:text-ak-brand'}" type="button" data-progress-toggle aria-pressed="${completed ? 'true' : 'false'}">${completed ? 'Selesai dibaca' : 'Tandai selesai'}</button>` +
+            `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" type="button" data-bookmark-toggle aria-pressed="${bookmarked ? 'true' : 'false'}">${bookmarked ? 'Tersimpan' : 'Simpan penanda'}</button>` +
+            `</div></div>` +
+            `<h1 class="mt-4 max-w-4xl text-3xl font-semibold leading-[1.06] tracking-[-0.025em] text-ak-navy sm:text-5xl">${escapeHtml(material.title || 'Materi Pembelajaran')}</h1>` +
+            `<dl class="mt-8 grid gap-5 border-t border-ak-line pt-6 sm:grid-cols-3">` +
+            `<div><dt class="text-xs font-medium text-ak-muted">Mata pelajaran</dt><dd class="mt-1 text-sm font-semibold text-ak-navy">${escapeHtml(subject)}</dd></div>` +
+            `<div><dt class="text-xs font-medium text-ak-muted">Kelas</dt><dd class="mt-1 text-sm font-semibold text-ak-navy">${escapeHtml(currentClass)}</dd></div>` +
+            `<div><dt class="text-xs font-medium text-ak-muted">Diterbitkan</dt><dd class="mt-1 text-sm font-semibold text-ak-navy">${escapeHtml(publishedDate)}</dd></div>` +
+            `</dl>` +
+            `<div class="mt-6 flex flex-wrap items-center gap-2.5 border-t border-ak-line pt-6" role="group" aria-label="Mode tampilan materi">` +
+            modeButton('text', 'Mode Standar', true) +
+            modeButton('simplified', 'Mode Sederhana', hasSimplified) +
+            modeButton('audio', 'Audio (TTS)', audioSupported) +
+            modeButton('visual', 'Visual & Video', hasVisual) +
+            `<a class="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${escapeHtml(evaluationsUrl)}">Lihat tugas &amp; evaluasi ${icon('arrow-right', 'size-4 shrink-0')}</a>` +
+            `</div></div></header>` +
+            `<div class="mx-auto w-full max-w-6xl px-4 sm:px-7 lg:px-10" data-mode-body></div>` +
+            `</article>`;
+
+        detailState.querySelectorAll('[data-format-mode]').forEach((button) => {
+            button.addEventListener('click', () => {
+                if (button.disabled) return;
+                activeMode = button.dataset.formatMode;
+                renderBody();
+            });
+        });
+
+        const bookmarkButton = detailState.querySelector('[data-bookmark-toggle]');
+        bookmarkButton?.addEventListener('click', async () => {
+            bookmarkButton.disabled = true;
+            try {
+                const res = await fetch(`${detailEndpoint.replace(/\/$/, '')}/bookmark`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                });
+                if (res.ok) {
+                    const body = await res.json();
+                    bookmarked = Boolean(body.data?.bookmarked);
+                } else {
+                    bookmarked = toggleBookmark(material.id || materialId);
+                }
+            } catch {
+                bookmarked = toggleBookmark(material.id || materialId);
+            } finally {
+                bookmarkButton.disabled = false;
+                bookmarkButton.setAttribute('aria-pressed', bookmarked ? 'true' : 'false');
+                bookmarkButton.textContent = bookmarked ? 'Tersimpan' : 'Simpan penanda';
+            }
+        });
+
+        const progressButton = detailState.querySelector('[data-progress-toggle]');
+        progressButton?.addEventListener('click', async () => {
+            progressButton.disabled = true;
+            try {
+                const res = await fetch(`${detailEndpoint.replace(/\/$/, '')}/progress`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                    body: JSON.stringify({ is_completed: !completed }),
+                });
+                if (res.ok) {
+                    const body = await res.json();
+                    completed = Boolean(body.data?.is_completed);
+                }
+            } finally {
+                progressButton.disabled = false;
+                progressButton.setAttribute('aria-pressed', completed ? 'true' : 'false');
+                progressButton.textContent = completed ? 'Selesai dibaca' : 'Tandai selesai';
+                progressButton.className = `inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors ${completed ? 'border-green-300 bg-green-50 text-green-900' : 'border-ak-line bg-ak-surface text-ak-navy hover:bg-ak-brand-soft hover:text-ak-brand'}`;
+            }
+        });
+
+        renderBody();
+        const cleanupAudio = () => {
+            stopActiveAudio();
+            audioBlobCache.forEach((url) => URL.revokeObjectURL(url));
+            audioBlobCache.clear();
+        };
+        window.addEventListener('beforeunload', cleanupAudio, { once: true });
+        onCleanup(() => {
+            window.removeEventListener('beforeunload', cleanupAudio);
+            cleanupAudio();
+        });
     }
 
     function errorContent(error) {
         if (error instanceof RequestError) {
             if (error.status === 401) {
-                return ['Sesi Anda telah berakhir. Silakan masuk kembali.', `<a href="${escapeHtml(loginUrl)}">Masuk kembali</a>`];
+                return ['Sesi Anda telah berakhir. Silakan masuk kembali.', `<a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${escapeHtml(loginUrl)}">Masuk kembali</a>`];
             }
             if (error.status === 403) return ['Anda tidak memiliki akses ke materi ini.', ''];
             if (error.status === 404) return ['Materi tidak ditemukan atau tidak tersedia.', ''];
@@ -222,13 +789,13 @@ if (detailRoot) {
 
     function renderError(error) {
         const [message, action] = errorContent(error);
-        detailState.innerHTML = `<section class="materials-error" role="alert">${icon('circle-alert')}<h2>Detail materi belum dapat dimuat</h2><p>${escapeHtml(message)}</p><button type="button" data-retry>Coba lagi</button>${action}</section>`;
+        detailState.innerHTML = `<div class="mx-auto w-full max-w-6xl px-4 py-12 sm:px-7 lg:px-10"><section class="border-y border-red-200 py-10" role="alert"><span class="grid size-11 place-items-center rounded-lg bg-red-50 text-red-800">${icon('circle-alert')}</span><h2 class="mt-4 text-2xl font-semibold text-ak-navy">Detail materi belum dapat dimuat</h2><p class="mt-2 text-sm leading-6 text-ak-muted">${escapeHtml(message)}</p><div class="mt-5 flex flex-wrap items-center gap-3"><button class="inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" type="button" data-retry>Coba lagi</button>${action}</div></section></div>`;
         detailState.setAttribute('aria-busy', 'false');
     }
 
     async function loadDetail() {
         detailState.setAttribute('aria-busy', 'true');
-        detailState.innerHTML = `<div class="materials-message"><span class="my-class-spinner" aria-hidden="true"></span><p>Memuat detail materi…</p></div>`;
+        detailState.innerHTML = `<div class="mx-auto w-full max-w-6xl px-4 py-12 sm:px-7 lg:px-10"><div class="border-y border-ak-line py-10 text-sm text-ak-muted"><span class="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand motion-reduce:animate-none" aria-hidden="true"></span>Memuat detail materi…</div></div>`;
 
         try {
             const material = await getData(detailEndpoint);
@@ -253,4 +820,4 @@ if (detailRoot) {
     });
 
     loadDetail();
-}
+});

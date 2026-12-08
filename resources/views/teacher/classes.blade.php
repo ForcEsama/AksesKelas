@@ -1,39 +1,37 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Kelas yang Diampu | AksesKelas</title>
-    @vite(['resources/css/app.css'])
-</head>
-<body>
-@include('components.lucide-sprite')
-<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
-    @include('teacher.partials.sidebar')
-    <main class="min-w-0" id="konten-utama">
-        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
-        <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
-            <div class="flex min-w-0 items-center gap-2">
-                <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
-                <a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" href="{{ route('teacher.dashboard') }}">Ruang Guru</a>
+<x-teacher.layout
+    title="Kelas yang Diampu"
+    :teacher-name="$teacher->name"
+    :back-href="route('teacher.dashboard')"
+    back-label="Ruang Guru"
+    :material-intent="$materialIntent ?? null"
+>
+    <x-teacher.page-header
+        :eyebrow="$materialIntent ? '02 / Materi' : '02 / Kelas Saya'"
+        :title="match ($materialIntent) { 'create' => 'Pilih Kelas untuk Membuat Materi', 'draft' => 'Draf Materi', 'published' => 'Materi Terbit', 'materials' => 'Semua Materi', default => 'Kelas yang Diampu' }"
+        :subtitle="$materialIntent ? 'Pilih kelas yang ditugaskan kepada Anda untuk melanjutkan.' : 'Kelas aktif yang ditugaskan kepada Anda pada tahun ajaran berjalan.'"
+    >
+        <x-slot:actions>
+            <a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:border-ak-brand hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.dashboard') }}">
+                <x-icon name="arrow-left" class="size-4" />
+                <span>Kembali ke Ruang Guru</span>
+            </a>
+        </x-slot:actions>
+    </x-teacher.page-header>
+
+    <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-7 lg:px-10 lg:py-12" data-material-intent="{{ $materialIntent ?? '' }}">
+        <section class="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12" aria-labelledby="teacher-classes-title">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">01 / Penugasan</p>
+                <h2 class="mt-2 text-xl font-semibold tracking-tight text-ak-navy" id="teacher-classes-title">Daftar kelas</h2>
+                <p class="mt-2 text-sm leading-6 text-ak-muted">Informasi diambil dari penugasan aktif Anda.</p>
             </div>
-            <div class="ml-auto"><span class="block text-right text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-        </header>
-        <div class="mx-auto max-w-7xl space-y-7 px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1" data-material-intent="{{ $materialIntent ?? '' }}">
-            <div class="flex flex-wrap items-end justify-between gap-4">
-                <div><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / {{ $materialIntent ? 'Materi' : 'Kelas' }}</p><h1 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">{{ match ($materialIntent) { 'create' => 'Pilih Kelas untuk Membuat Materi', 'draft' => 'Draf Materi', 'published' => 'Materi Terbit', 'materials' => 'Semua Materi', default => 'Kelas yang Diampu' } }}</h1><p class="mt-2 text-sm text-ak-muted">{{ $materialIntent ? 'Pilih kelas yang ditugaskan kepada Anda untuk melanjutkan.' : 'Kelas aktif yang ditugaskan kepada Anda pada tahun ajaran berjalan.' }}</p></div>
-                <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.dashboard') }}"><x-icon name="arrow-left" class="size-5" />Kembali ke Ruang Guru</a>
+            <div id="teacher-classes-state" class="min-w-0 border-y border-ak-line py-2" role="status" aria-live="polite" aria-busy="true">
+                <p class="py-6 text-sm text-ak-muted"><span class="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand align-[-3px] motion-reduce:animate-none" aria-hidden="true"></span>Memuat kelas…</p>
             </div>
-            <section class="overflow-hidden rounded-xl border border-ak-line bg-ak-surface" aria-labelledby="teacher-classes-title">
-                <div class="border-b border-ak-line p-5 sm:p-6"><h2 class="text-lg font-semibold text-ak-navy" id="teacher-classes-title">Daftar kelas</h2><p class="mt-1 text-sm text-ak-muted">Informasi diambil dari penugasan aktif Anda.</p></div>
-                <div id="teacher-classes-state" class="p-5 sm:p-6" role="status" aria-live="polite" aria-busy="true">
-                    <p class="text-sm text-ak-muted"><span class="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand align-[-3px] motion-reduce:animate-none" aria-hidden="true"></span>Memuat kelas…</p>
-                </div>
-            </section>
-        </div>
-    </main>
-</div>
+        </section>
+    </div>
+
+    <x-slot:bodyEnd>
 <script>
 (() => {
     const state = document.getElementById('teacher-classes-state');
@@ -97,5 +95,5 @@
     loadClasses();
 })();
 </script>
-</body>
-</html>
+    </x-slot:bodyEnd>
+</x-teacher.layout>

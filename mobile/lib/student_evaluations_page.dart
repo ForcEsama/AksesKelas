@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
+import 'app_theme.dart';
 import 'student_navigation_bar.dart';
 
 class StudentEvaluationsPage extends StatefulWidget {
@@ -16,6 +17,7 @@ class StudentEvaluationsPage extends StatefulWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onAccessibility,
     this.onSessionInvalid,
     this.onLogout,
     this.client,
@@ -26,6 +28,7 @@ class StudentEvaluationsPage extends StatefulWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onAccessibility;
   final Future<void> Function()? onSessionInvalid;
   final Future<void> Function()? onLogout;
   final http.Client? client;
@@ -35,8 +38,8 @@ class StudentEvaluationsPage extends StatefulWidget {
 }
 
 class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
-  static const _navy = Color(0xff25243f);
-  static const _blue = Color(0xff287f83);
+  static const _navy = AksesKelasColors.navy;
+  static const _blue = AksesKelasColors.brand;
   static const _statusLabels = {
     'upcoming': 'Akan datang',
     'available': 'Bisa dikerjakan',
@@ -520,10 +523,10 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfff4f7fc),
+    backgroundColor: AksesKelasColors.paperOf(context),
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _navy,
+      backgroundColor: AksesKelasColors.surfaceOf(context),
+      foregroundColor: AksesKelasColors.navyOf(context),
       title: Text(
         _showResult
             ? 'Hasil evaluasi'
@@ -561,6 +564,9 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
       onHome: () => unawaited(_navigateAfterSaving(widget.onHome)),
       onClass: () => unawaited(_navigateAfterSaving(widget.onClass)),
       onMaterials: () => unawaited(_navigateAfterSaving(widget.onMaterials)),
+      onAccessibility: widget.onAccessibility == null
+          ? null
+          : () => unawaited(_navigateAfterSaving(widget.onAccessibility!)),
       onEvaluations: null,
       onLogout: widget.onLogout == null ? null : _logoutAfterSaving,
     ),
@@ -757,18 +763,18 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
           for (final item in _items)
             Card(
               elevation: 0,
-              color: Colors.white,
+              color: AksesKelasColors.surfaceOf(context),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: Color(0xffd6e4f2)),
+                side: BorderSide(color: AksesKelasColors.lineOf(context)),
               ),
               child: ListTile(
                 minVerticalPadding: 14,
                 title: Text(
                   '${item['title'] ?? 'Evaluasi'}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: _navy,
+                    color: AksesKelasColors.navyOf(context),
                   ),
                 ),
                 subtitle: Padding(
@@ -1037,8 +1043,8 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(44, 44),
                     backgroundColor: index == currentIndex
-                        ? const Color(0xffeaf1ff)
-                        : Colors.white,
+                        ? AksesKelasColors.brandSoftOf(context)
+                        : AksesKelasColors.surfaceOf(context),
                   ),
                   child: Text(
                     '${index + 1}${questions[index]['is_required'] == true && !_hasAnswer(questions[index])
@@ -1097,7 +1103,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               '$requiredUnanswered soal wajib belum dijawab.',
-              style: const TextStyle(color: _navy),
+              style: TextStyle(color: AksesKelasColors.navyOf(context)),
             ),
           ),
         if (canEdit)
@@ -1112,7 +1118,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
               attempt['status'] == 'submitted'
                   ? 'Jawaban berhasil dikirim. Hasil akan tersedia setelah proses penilaian.'
                   : 'Waktu pengerjaan telah berakhir. Jawaban tersimpan tetap dipertahankan.',
-              style: const TextStyle(color: _navy),
+              style: TextStyle(color: AksesKelasColors.navyOf(context)),
             ),
           ),
         if (_error != null)
@@ -1120,7 +1126,7 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               _error!,
-              style: const TextStyle(color: Color(0xff9b2636)),
+              style: TextStyle(color: AksesKelasColors.errorTextOf(context)),
             ),
           ),
       ],
@@ -1137,10 +1143,10 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       elevation: 0,
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xffd6e4f2)),
+        side: BorderSide(color: AksesKelasColors.lineOf(context)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1149,10 +1155,10 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
           children: [
             Text(
               'Soal $index${question['is_required'] == true ? ' · Wajib dijawab' : ''}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: _blue,
+                color: AksesKelasColors.brandOf(context),
               ),
             ),
             const SizedBox(height: 4),

@@ -1,41 +1,44 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $mode === 'list' ? 'Evaluasi & Penilaian' : 'Penyusun Evaluasi' }} | AksesKelas</title>
-    @vite(['resources/css/app.css'])
-</head>
-<body class="bg-ak-paper text-ak-navy">
-@include('components.lucide-sprite')
-<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
-    @include('teacher.partials.sidebar')
-    <main class="min-w-0" id="konten-utama">
-        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
-        <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
-            <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /></button>
-            <div class="ml-auto min-w-0 text-right"><span class="block text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-        </header>
-        <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
-            <div class="flex flex-wrap items-end justify-between gap-4 border-b border-ak-line pb-6">
-                <div><p class="text-sm font-medium text-ak-teal-dark"><a href="{{ route('teacher.dashboard') }}" class="rounded-sm hover:underline focus-visible:underline">Ruang Guru</a> / <span class="tabular-nums">01</span> Evaluasi</p><h1 class="mt-3 text-3xl font-semibold tracking-tight text-ak-navy sm:text-4xl">{{ $mode === 'list' ? 'Evaluasi & Penilaian' : ($evaluation ? 'Penyusun Evaluasi' : 'Buat Evaluasi') }}</h1><p class="mt-3 max-w-3xl text-sm leading-6 text-ak-muted">Kelola evaluasi untuk kelas pada penugasan aktif tahun ajaran berjalan.</p></div>
-                @if ($mode === 'list')<a href="{{ route('teacher.evaluations.create') }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy"><x-icon name="plus" class="size-5" />Buat evaluasi</a>@else<a href="{{ route('teacher.evaluations.index') }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line px-4 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft"><x-icon name="arrow-left" class="size-5" />Kembali ke daftar</a>@endif
-            </div>
-            <p id="evaluation-feedback" class="hidden rounded-lg border border-ak-line bg-ak-surface p-4 text-sm" role="status" aria-live="polite"></p>
+<x-teacher.layout
+    :title="$mode === 'list' ? 'Evaluasi & Penilaian' : 'Penyusun Evaluasi'"
+    :teacher-name="$teacher->name"
+    :back-href="$mode === 'list' ? route('teacher.dashboard') : route('teacher.evaluations.index')"
+    :back-label="$mode === 'list' ? 'Ruang Guru' : 'Daftar evaluasi'"
+>
+    <x-teacher.page-header
+        :eyebrow="$mode === 'list' ? '05 / Evaluasi & Penilaian' : '05 / Penyusun Evaluasi'"
+        :title="$mode === 'list' ? 'Evaluasi & Penilaian' : ($evaluation ? 'Penyusun Evaluasi' : 'Buat Evaluasi')"
+        subtitle="Kelola evaluasi untuk kelas pada penugasan aktif tahun ajaran berjalan."
+    >
+        <x-slot:actions>
             @if ($mode === 'list')
-                <section class="space-y-5" aria-labelledby="evaluation-list-title">
-                    <div class="flex flex-wrap items-baseline justify-between gap-3 border-b border-ak-line pb-4"><h2 class="text-xl font-semibold text-ak-navy" id="evaluation-list-title">Daftar evaluasi</h2><p class="text-sm text-ak-muted">Tahun ajaran berjalan · penugasan aktif</p></div>
-                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        <label class="text-sm font-medium" for="evaluation-search">Cari judul<input id="evaluation-search" class="mt-1 min-h-11 w-full rounded-lg border border-ak-line bg-white px-3" type="search" maxlength="120"></label>
-                        <label class="text-sm font-medium" for="evaluation-class-filter">Kelas<select id="evaluation-class-filter" class="mt-1 min-h-11 w-full rounded-lg border border-ak-line bg-white px-3"><option value="">Semua kelas</option></select></label>
-                        <label class="text-sm font-medium" for="evaluation-status-filter">Status<select id="evaluation-status-filter" class="mt-1 min-h-11 w-full rounded-lg border border-ak-line bg-white px-3"><option value="">Semua status</option><option value="draft">Draft</option><option value="published">Diterbitkan</option><option value="archived">Diarsipkan</option></select></label>
-                        <label class="text-sm font-medium" for="evaluation-mapping-filter">Mata pelajaran<select id="evaluation-mapping-filter" class="mt-1 min-h-11 w-full rounded-lg border border-ak-line bg-white px-3"><option value="">Semua penugasan</option></select></label>
-                    </div>
-                    <div id="evaluation-list" class="space-y-3" aria-live="polite" aria-busy="true"><p class="rounded-lg bg-ak-paper p-5 text-sm">Memuat evaluasi…</p></div>
-                    <nav id="evaluation-pagination" class="flex flex-wrap items-center justify-between gap-3" aria-label="Halaman daftar evaluasi"></nav>
-                </section>
+                <a href="{{ route('teacher.evaluations.create') }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy"><x-icon name="plus" class="size-4" />Buat evaluasi</a>
             @else
+                <a href="{{ route('teacher.evaluations.index') }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:border-ak-brand hover:bg-ak-brand-soft hover:text-ak-brand"><x-icon name="arrow-left" class="size-4" />Kembali ke daftar</a>
+            @endif
+        </x-slot:actions>
+    </x-teacher.page-header>
+
+    <div class="mx-auto w-full max-w-6xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
+        <p id="evaluation-feedback" class="hidden border-l-2 border-ak-brand bg-ak-paper p-4 text-sm text-ak-navy" role="status" aria-live="polite"></p>
+        @if ($mode === 'list')
+            <section class="space-y-6" aria-labelledby="evaluation-list-title">
+                <div class="flex flex-wrap items-baseline justify-between gap-3 border-b border-ak-line pb-4">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">01 / Daftar evaluasi</p>
+                        <h2 class="mt-1 text-2xl font-semibold tracking-tight text-ak-navy" id="evaluation-list-title">Daftar evaluasi</h2>
+                    </div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted">Tahun ajaran berjalan · penugasan aktif</p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted" for="evaluation-search"><span>Cari judul</span><input id="evaluation-search" class="min-h-11 w-full rounded-lg border border-ak-line bg-ak-surface px-3 text-sm font-normal normal-case tracking-normal text-ak-navy" type="search" maxlength="120" placeholder="Ketik judul evaluasi"></label>
+                    <label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted" for="evaluation-class-filter"><span>Kelas</span><select id="evaluation-class-filter" class="min-h-11 w-full rounded-lg border border-ak-line bg-ak-surface px-3 text-sm font-normal normal-case tracking-normal text-ak-navy"><option value="">Semua kelas</option></select></label>
+                    <label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted" for="evaluation-status-filter"><span>Status</span><select id="evaluation-status-filter" class="min-h-11 w-full rounded-lg border border-ak-line bg-ak-surface px-3 text-sm font-normal normal-case tracking-normal text-ak-navy"><option value="">Semua status</option><option value="draft">Draft</option><option value="published">Diterbitkan</option><option value="archived">Diarsipkan</option></select></label>
+                    <label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted" for="evaluation-mapping-filter"><span>Mata pelajaran</span><select id="evaluation-mapping-filter" class="min-h-11 w-full rounded-lg border border-ak-line bg-ak-surface px-3 text-sm font-normal normal-case tracking-normal text-ak-navy"><option value="">Semua penugasan</option></select></label>
+                </div>
+                <div id="evaluation-list" class="space-y-3" aria-live="polite" aria-busy="true"><p class="border-y border-ak-line py-6 text-sm text-ak-muted">Memuat evaluasi…</p></div>
+                <nav id="evaluation-pagination" class="flex flex-wrap items-center justify-between gap-3 border-t border-ak-line pt-5" aria-label="Halaman daftar evaluasi"></nav>
+            </section>
+        @else
                 <section class="rounded-xl border border-ak-line bg-ak-surface p-4 sm:p-6" aria-labelledby="evaluation-form-title">
                     <h2 class="text-lg font-semibold" id="evaluation-form-title">Informasi evaluasi</h2>
                     <form id="evaluation-form" class="mt-4 grid gap-4 md:grid-cols-2">
@@ -58,9 +61,9 @@
                     </dialog>
                 @endif
             @endif
-        </div>
-    </main>
-</div>
+    </div>
+
+    <x-slot:bodyEnd>
 <script>
 (() => {
     const mode = @json($mode);
@@ -207,5 +210,5 @@
     renderQuestions();
 })();
 </script>
-</body>
-</html>
+    </x-slot:bodyEnd>
+</x-teacher.layout>

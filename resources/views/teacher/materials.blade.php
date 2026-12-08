@@ -1,69 +1,69 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Materi Kelas | AksesKelas</title>
-    @vite(['resources/css/app.css'])
-</head>
-<body>
-@include('components.lucide-sprite')
-<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
-    @include('teacher.partials.sidebar')
-    <main class="min-w-0" id="konten-utama">
-        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
-        <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
-            <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
-            <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}"><x-icon name="arrow-left" class="size-5" /><span class="hidden sm:inline">Kelas yang diampu</span><span class="sm:hidden">Kembali</span></a>
-            <div class="ml-auto text-right"><span class="block text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-        </header>
-        <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
-            <div class="flex flex-wrap items-end justify-between gap-4">
-                <div class="min-w-0"><p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / <a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.classes') }}">Kelas</a> / Materi</p><h1 class="mt-2 break-words text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Daftar Materi</h1><p class="mt-2 text-sm text-ak-muted">Materi yang tersedia untuk kelas yang diampu.@if ($subject) Filter mata pelajaran: {{ $subject->code ? $subject->code.' — ' : '' }}{{ $subject->name }}.@endif</p></div>
-                <div class="flex flex-wrap gap-3">
-                    <a class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy" href="{{ route('teacher.materials.create', ['classId' => $classId]) }}">Buat Materi</a>
-                    <a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.classes') }}"><x-icon name="arrow-left" class="size-5" />Kembali ke kelas</a>
+<x-teacher.layout
+    title="Materi Kelas"
+    :teacher-name="$teacher->name"
+    :back-href="route('teacher.classes')"
+    back-label="Kelas yang diampu"
+>
+    <x-teacher.page-header
+        eyebrow="04 / Materi Pembelajaran"
+        title="Daftar Materi"
+        :subtitle="'Materi yang tersedia untuk kelas yang diampu.' . ($subject ? ' Filter mata pelajaran: ' . ($subject->code ? $subject->code . ' — ' : '') . $subject->name . '.' : '')"
+    >
+        <x-slot:actions>
+            <a class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy" href="{{ route('teacher.materials.create', ['classId' => $classId]) }}">
+                <x-icon name="file-text" class="size-4" />
+                <span>Buat Materi</span>
+            </a>
+            <a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:border-ak-brand hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.classes') }}">
+                <x-icon name="arrow-left" class="size-4" />
+                <span>Kembali ke kelas</span>
+            </a>
+        </x-slot:actions>
+    </x-teacher.page-header>
+
+    <div class="mx-auto w-full max-w-6xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
+        <section class="border-l-2 border-ak-brand pl-5" aria-labelledby="teacher-class-heading">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark" id="teacher-class-heading">01 / Kelas yang dipilih</h2>
+            <div id="teacher-class-state" class="mt-2 text-sm text-ak-muted" role="status" aria-live="polite" aria-busy="true">Memuat informasi kelas…</div>
+        </section>
+
+        <section class="space-y-5" aria-labelledby="materials-heading">
+            <div class="flex flex-wrap items-end justify-between gap-4 border-b border-ak-line pb-5">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">02 / Daftar materi</p>
+                    <h2 class="mt-1.5 text-2xl font-semibold tracking-tight text-ak-navy" id="materials-heading">Materi pembelajaran</h2>
+                    <p class="mt-1 text-sm text-ak-muted">Daftar mengikuti penugasan aktif dan tahun ajaran berjalan.</p>
+                </div>
+                <label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted" for="material-status">
+                    <span>Filter status</span>
+                    <select id="material-status" class="min-h-11 min-w-44 rounded-lg border border-ak-line bg-ak-surface px-3 text-sm font-normal normal-case tracking-normal text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" disabled>
+                        <option value="">Semua status</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
+                    </select>
+                </label>
+            </div>
+            <p id="teacher-material-created" class="hidden border-l-2 border-ak-brand bg-ak-paper px-5 py-3.5 text-sm font-medium text-ak-navy" role="status" aria-live="polite"></p>
+            <div id="teacher-materials-state" class="min-w-0" role="status" aria-live="polite" aria-busy="true">Memuat materi…</div>
+            <nav id="teacher-materials-pagination" class="hidden items-center justify-between gap-3 border-t border-ak-line pt-5" aria-label="Halaman daftar materi"></nav>
+        </section>
+
+        <dialog id="material-status-dialog" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-ak-line bg-ak-surface p-0 text-ak-navy shadow-xl backdrop:bg-ak-navy/40" aria-labelledby="material-status-title" aria-describedby="material-status-description">
+            <div class="space-y-4 p-6">
+                <div>
+                    <h2 class="text-lg font-semibold text-ak-navy" id="material-status-title"></h2>
+                    <p class="mt-2 text-sm leading-6 text-ak-muted" id="material-status-description"></p>
+                </div>
+                <div class="rounded-lg border border-ak-line bg-ak-paper p-4 text-sm leading-6" id="material-status-context" role="status" aria-live="polite"></div>
+                <p class="hidden rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" id="material-status-error" role="alert"></p>
+                <a class="hidden text-sm font-semibold text-ak-brand underline focus-visible:outline-2 focus-visible:outline-offset-2" id="material-edit-link">Lengkapi materi di halaman Edit</a>
+                <div class="flex flex-col-reverse gap-3 border-t border-ak-line pt-4 sm:flex-row sm:justify-end">
+                    <button class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="material-status-cancel" type="button">Batal</button>
+                    <button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy disabled:cursor-wait disabled:opacity-60" id="material-status-confirm" type="button"></button>
                 </div>
             </div>
+        </dialog>
+    </div>
 
-            <section class="rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-6" aria-labelledby="teacher-class-heading">
-                <h2 class="text-xs font-semibold uppercase tracking-wide text-ak-muted" id="teacher-class-heading">Kelas yang dipilih</h2>
-                <div id="teacher-class-state" class="mt-2 text-sm text-ak-muted" role="status" aria-live="polite" aria-busy="true">Memuat informasi kelas…</div>
-            </section>
-
-            <section class="overflow-hidden rounded-xl border border-ak-line bg-ak-surface" aria-labelledby="materials-heading">
-                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-ak-line p-5 sm:p-6">
-                    <div><h2 class="text-lg font-semibold text-ak-navy" id="materials-heading">Materi pembelajaran</h2><p class="mt-1 text-sm text-ak-muted">Daftar mengikuti penugasan aktif dan tahun ajaran berjalan.</p></div>
-                    <label class="flex min-h-11 items-center gap-2 text-sm font-medium text-ak-navy" for="material-status">Status
-                        <select id="material-status" class="min-h-11 max-w-44 rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" disabled>
-                            <option value="">Semua status</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
-                        </select>
-                    </label>
-                </div>
-                <p id="teacher-material-created" class="hidden border-b border-ak-line bg-ak-paper px-5 py-3 text-sm font-medium text-ak-navy sm:px-6" role="status" aria-live="polite"></p>
-                <div id="teacher-materials-state" class="p-5 sm:p-6" role="status" aria-live="polite" aria-busy="true">Memuat materi…</div>
-                <nav id="teacher-materials-pagination" class="hidden items-center justify-between gap-3 border-t border-ak-line px-5 py-4 sm:px-6" aria-label="Halaman daftar materi"></nav>
-            </section>
-
-            <dialog id="material-status-dialog" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-ak-line bg-ak-surface p-0 text-ak-navy shadow-xl backdrop:bg-slate-950/40" aria-labelledby="material-status-title" aria-describedby="material-status-description">
-                <div class="space-y-4 p-5 sm:p-6">
-                    <div>
-                        <h2 class="text-lg font-semibold" id="material-status-title"></h2>
-                        <p class="mt-2 text-sm leading-6 text-ak-muted" id="material-status-description"></p>
-                    </div>
-                    <div class="rounded-lg bg-ak-paper p-4 text-sm leading-6" id="material-status-context" role="status" aria-live="polite"></div>
-                    <p class="hidden rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" id="material-status-error" role="alert"></p>
-                    <a class="hidden text-sm font-semibold text-ak-brand underline focus-visible:outline-2 focus-visible:outline-offset-2" id="material-edit-link">Lengkapi materi di halaman Edit</a>
-                    <div class="flex flex-col-reverse gap-3 border-t border-ak-line pt-4 sm:flex-row sm:justify-end">
-                        <button class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="material-status-cancel" type="button">Batal</button>
-                        <button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy disabled:cursor-wait disabled:opacity-60" id="material-status-confirm" type="button"></button>
-                    </div>
-                </div>
-            </dialog>
-        </div>
-    </main>
-</div>
+    <x-slot:bodyEnd>
 <script>
 (() => {
     const classId = @json((string) $classId);
@@ -409,15 +409,17 @@
         if (!changingStatus) pendingStatusChange = null;
     });
     statusConfirm.addEventListener('click', submitStatusChange);
-    document.addEventListener('click', (event) => {
+    const handleRetryClick = (event) => {
         const button = event.target.closest('[data-retry]');
         if (!button) return;
         if (button.dataset.retry === 'class') loadClass();
         else if (selectedClass) loadMaterials();
-    });
+    };
+    document.addEventListener('click', handleRetryClick);
+    window.akOnCleanup?.(() => document.removeEventListener('click', handleRetryClick));
 
     loadClass();
 })();
 </script>
-</body>
-</html>
+    </x-slot:bodyEnd>
+</x-teacher.layout>

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
+import 'app_theme.dart';
 import 'student_navigation_bar.dart';
 
 class StudentMyClassPage extends StatefulWidget {
@@ -16,6 +17,7 @@ class StudentMyClassPage extends StatefulWidget {
     required this.illustration,
     this.onSessionInvalid,
     this.onLogout,
+    this.onHome,
     this.onMaterials,
     this.onAccessibility,
     this.onEvaluations,
@@ -27,6 +29,7 @@ class StudentMyClassPage extends StatefulWidget {
   final Uri illustration;
   final Future<void> Function()? onSessionInvalid;
   final Future<void> Function()? onLogout;
+  final VoidCallback? onHome;
   final VoidCallback? onMaterials;
   final VoidCallback? onAccessibility;
   final VoidCallback? onEvaluations;
@@ -144,21 +147,22 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfff7faf9),
+    backgroundColor: AksesKelasColors.paperOf(context),
     appBar: AppBar(
       leading: IconButton(
         tooltip: 'Kembali',
         onPressed: () => Navigator.maybePop(context),
-        icon: const AppIcon(
+        icon: AppIcon(
           name: AppIconName.arrowLeft,
-          color: Color(0xff101a59),
+          color: AksesKelasColors.navyOf(context),
         ),
       ),
-      title: const Text(
+      title: Text(
         'Kelas Saya',
         style: TextStyle(
-          color: Color(0xff101a59),
-          fontWeight: FontWeight.w800,
+          color: AksesKelasColors.navyOf(context),
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
           fontSize: 18,
         ),
       ),
@@ -166,15 +170,15 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
         IconButton(
           onPressed: null,
           tooltip: 'Notifikasi belum tersedia',
-          icon: const AppIcon(
+          icon: AppIcon(
             name: AppIconName.notifications,
-            color: Color(0xff287f83),
+            color: AksesKelasColors.brandOf(context),
           ),
         ),
-        SizedBox(width: 6),
+        const SizedBox(width: 6),
       ],
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
+      backgroundColor: AksesKelasColors.surfaceOf(context),
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
     body: RefreshIndicator(
@@ -206,7 +210,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
                     label: 'Mata Pelajaran',
                     value:
                         '${classInfo!['subjects_total'] ?? (classInfo!['subjects'] as List? ?? []).length}',
-                    color: const Color(0xff0875f5),
+                    color: AksesKelasColors.brandOf(context),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -215,7 +219,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
                     icon: AppIconName.assignments,
                     label: 'Tugas Aktif',
                     value: available(summary['active_tasks']),
-                    color: const Color(0xff9047ec),
+                    color: AksesKelasColors.navyOf(context),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -226,7 +230,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
                     value: summary['progress_percent'] == null
                         ? 'Belum tersedia'
                         : '${summary['progress_percent']}%',
-                    color: const Color(0xff16a9c9),
+                    color: AksesKelasColors.tealDarkOf(context),
                   ),
                 ),
               ],
@@ -253,7 +257,7 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
     ),
     bottomNavigationBar: StudentNavigationBar(
       selectedSection: StudentNavigationSection.classRoom,
-      onHome: () => Navigator.maybePop(context),
+      onHome: widget.onHome ?? () => Navigator.maybePop(context),
       onClass: () {},
       onMaterials: widget.onMaterials ?? () {},
       onAccessibility: widget.onAccessibility,
@@ -299,16 +303,18 @@ class _ClassIdentityCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xffe0e8f7)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x140b3472),
-          blurRadius: 10,
-          offset: Offset(0, 4),
-        ),
-      ],
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
+      boxShadow: AksesKelasColors.isDark(context)
+          ? null
+          : const [
+              BoxShadow(
+                color: Color(0x140b3472),
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
     ),
     child: Row(
       children: [
@@ -316,12 +322,12 @@ class _ClassIdentityCard extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xffeaf3ff),
+            color: AksesKelasColors.brandSoftOf(context),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const AppIcon(
+          child: AppIcon(
             name: AppIconName.classGroup,
-            color: Color(0xff0875f5),
+            color: AksesKelasColors.brandOf(context),
             size: 27,
           ),
         ),
@@ -332,16 +338,19 @@ class _ClassIdentityCard extends StatelessWidget {
             children: [
               Text(
                 '${classInfo['name'] ?? 'Kelas'}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xff101a59),
+                  color: AksesKelasColors.navyOf(context),
                 ),
               ),
               const SizedBox(height: 3),
               Text(
                 'Tahun Ajaran ${classInfo['academic_year'] ?? 'Belum tersedia'}',
-                style: const TextStyle(fontSize: 12, color: Color(0xff52617f)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AksesKelasColors.mutedOf(context),
+                ),
               ),
             ],
           ),
@@ -358,13 +367,13 @@ class _ClassActivePill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     decoration: BoxDecoration(
-      color: const Color(0xffd9f8e6),
+      color: AksesKelasColors.successSoftOf(context),
       borderRadius: BorderRadius.circular(20),
     ),
-    child: const Text(
+    child: Text(
       'Aktif',
       style: TextStyle(
-        color: Color(0xff146b3b),
+        color: AksesKelasColors.successOf(context),
         fontSize: 11,
         fontWeight: FontWeight.w800,
       ),
@@ -382,10 +391,10 @@ class _ClassSectionTitle extends StatelessWidget {
       Expanded(
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w800,
-            color: Color(0xff101a59),
+            color: AksesKelasColors.navyOf(context),
           ),
         ),
       ),
@@ -417,16 +426,18 @@ class _ClassMetricCard extends StatelessWidget {
     constraints: const BoxConstraints(minHeight: 102),
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffe3eaf7)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x0d153e78),
-          blurRadius: 7,
-          offset: Offset(0, 3),
-        ),
-      ],
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
+      boxShadow: AksesKelasColors.isDark(context)
+          ? null
+          : const [
+              BoxShadow(
+                color: Color(0x0d153e78),
+                blurRadius: 7,
+                offset: Offset(0, 3),
+              ),
+            ],
     ),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -438,8 +449,8 @@ class _ClassMetricCard extends StatelessWidget {
           textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Color(0xff101a59),
+          style: TextStyle(
+            color: AksesKelasColors.navyOf(context),
             fontSize: 12,
             fontWeight: FontWeight.w800,
           ),
@@ -449,7 +460,10 @@ class _ClassMetricCard extends StatelessWidget {
           label,
           textAlign: TextAlign.center,
           maxLines: 2,
-          style: const TextStyle(color: Color(0xff52617f), fontSize: 9),
+          style: TextStyle(
+            color: AksesKelasColors.mutedOf(context),
+            fontSize: 9,
+          ),
         ),
       ],
     ),
@@ -465,9 +479,9 @@ class _ClassInformationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AksesKelasColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xffe3eaf7)),
+        border: Border.all(color: AksesKelasColors.lineOf(context)),
       ),
       child: Column(
         children: [
@@ -520,24 +534,24 @@ class _ClassInfoLine extends StatelessWidget {
     decoration: BoxDecoration(
       border: last
           ? null
-          : const Border(bottom: BorderSide(color: Color(0xffedf1f8))),
+          : Border(bottom: BorderSide(color: AksesKelasColors.lineOf(context))),
     ),
     child: Row(
       children: [
-        AppIcon(name: icon, color: const Color(0xff0875f5), size: 18),
+        AppIcon(name: icon, color: AksesKelasColors.brandOf(context), size: 18),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(color: Color(0xff52617f), fontSize: 12),
+            style: TextStyle(color: AksesKelasColors.mutedOf(context), fontSize: 12),
           ),
         ),
         Flexible(
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: const TextStyle(
-              color: Color(0xff142156),
+            style: TextStyle(
+              color: AksesKelasColors.navyOf(context),
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -558,19 +572,23 @@ class _SubjectList extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(17),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AksesKelasColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xffe3eaf7)),
+          border: Border.all(color: AksesKelasColors.lineOf(context)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            AppIcon(name: AppIconName.book, color: Color(0xff0875f5), size: 26),
-            SizedBox(width: 11),
+            AppIcon(
+              name: AppIconName.book,
+              color: AksesKelasColors.brandOf(context),
+              size: 26,
+            ),
+            const SizedBox(width: 11),
             Expanded(
               child: Text(
                 'Mata pelajaran belum ditetapkan untuk kelas ini.',
                 style: TextStyle(
-                  color: Color(0xff69748c),
+                  color: AksesKelasColors.mutedOf(context),
                   fontSize: 12,
                   height: 1.45,
                 ),
@@ -615,9 +633,9 @@ class _SubjectCard extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 8),
     padding: const EdgeInsets.all(11),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(13),
-      border: Border.all(color: const Color(0xffe3eaf7)),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Row(
       children: [
@@ -625,23 +643,29 @@ class _SubjectCard extends StatelessWidget {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: const Color(0xffeaf3ff),
+            color: AksesKelasColors.brandSoftOf(context),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: AppIcon(name: subjectIcon(), color: const Color(0xff0875f5)),
+          child: AppIcon(
+            name: subjectIcon(),
+            color: AksesKelasColors.brandOf(context),
+          ),
         ),
         const SizedBox(width: 11),
         Expanded(
           child: Text(
             '${subject['name'] ?? 'Mata Pelajaran'}',
-            style: const TextStyle(
-              color: Color(0xff15235e),
+            style: TextStyle(
+              color: AksesKelasColors.navyOf(context),
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),
         ),
-        const AppIcon(name: AppIconName.arrowRight, color: Color(0xff287f83)),
+        AppIcon(
+          name: AppIconName.arrowRight,
+          color: AksesKelasColors.tealDarkOf(context),
+        ),
       ],
     ),
   );
@@ -653,9 +677,9 @@ class _ClassProgressCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffe3eaf7)),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Row(
       children: [
@@ -665,11 +689,11 @@ class _ClassProgressCard extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              const CircularProgressIndicator(
+              CircularProgressIndicator(
                 value: 1,
                 strokeWidth: 8,
-                color: Color(0xffe4e9f0),
-                backgroundColor: Color(0xffe4e9f0),
+                color: AksesKelasColors.lineOf(context),
+                backgroundColor: AksesKelasColors.lineOf(context),
               ),
               Text(
                 '—',
@@ -682,11 +706,11 @@ class _ClassProgressCard extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 15),
-        const Expanded(
+        Expanded(
           child: Text(
             'Data progres pembelajaran belum tersedia.',
             style: TextStyle(
-              color: Color(0xff69748c),
+              color: AksesKelasColors.mutedOf(context),
               fontSize: 12,
               height: 1.5,
             ),
@@ -708,30 +732,34 @@ class _NoClassState extends StatelessWidget {
           width: 210,
           height: 176,
           decoration: BoxDecoration(
-            color: const Color(0xffeaf3ff),
+            color: AksesKelasColors.brandSoftOf(context),
             borderRadius: BorderRadius.circular(28),
           ),
-          child: const AppIcon(
+          child: AppIcon(
             name: AppIconName.check,
-            color: Color(0xff4c91e8),
+            color: AksesKelasColors.brandOf(context),
             size: 100,
           ),
         ),
         const SizedBox(height: 22),
-        const Text(
+        Text(
           'Belum Ada Kelas',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: Color(0xff101a59),
+            color: AksesKelasColors.navyOf(context),
             fontSize: 21,
             fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 9),
-        const Text(
+        Text(
           'Anda belum terdaftar pada kelas. Silakan hubungi sekolah atau wali kelas Anda.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Color(0xff69748c), fontSize: 13, height: 1.5),
+          style: TextStyle(
+            color: AksesKelasColors.mutedOf(context),
+            fontSize: 13,
+            height: 1.5,
+          ),
         ),
       ],
     ),
@@ -746,24 +774,24 @@ class _ClassErrorCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(22),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.errorSurfaceOf(context),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xffffd8d8)),
+      border: Border.all(color: AksesKelasColors.errorBorderOf(context)),
     ),
     child: Column(
       children: [
-        const AppIcon(
+        AppIcon(
           name: AppIconName.cloudOff,
-          color: Color(0xffd54c52),
+          color: AksesKelasColors.errorTextOf(context),
           size: 42,
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'Informasi kelas belum dapat dimuat',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontWeight: FontWeight.w800,
-            color: Color(0xff101a59),
+            color: AksesKelasColors.navyOf(context),
           ),
         ),
         const SizedBox(height: 8),

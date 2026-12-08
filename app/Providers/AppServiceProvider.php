@@ -31,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
             'student.evaluation-detail',
             'student.evaluation-attempt',
             'student.evaluation-result',
+            'student.progress',
+            'student.bookmarks',
+            'student.notifications',
+            'student.profile',
         ], function ($view): void {
             $preferences = app(StudentAccessibilityPreferenceResolver::class)->forRequest(request());
 

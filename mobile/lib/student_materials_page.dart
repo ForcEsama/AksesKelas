@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
+import 'app_theme.dart';
 import 'student_navigation_bar.dart';
 
 class StudentMaterialsPage extends StatefulWidget {
@@ -45,8 +46,7 @@ class StudentMaterialsPage extends StatefulWidget {
 }
 
 class _StudentMaterialsPageState extends State<StudentMaterialsPage> {
-  static const _blue = Color(0xff287f83);
-  static const _darkBlue = Color(0xff25243f);
+  static const _blue = AksesKelasColors.brand;
   late final http.Client _client = widget.client ?? http.Client();
   final List<Map<String, dynamic>> _materials = [];
   List<Map<String, dynamic>> _subjects = [];
@@ -236,11 +236,11 @@ class _StudentMaterialsPageState extends State<StudentMaterialsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfff3f7fa),
+    backgroundColor: AksesKelasColors.paperOf(context),
     appBar: AppBar(
       title: const Text('Materi Pembelajaran'),
-      backgroundColor: Colors.white,
-      foregroundColor: _darkBlue,
+      backgroundColor: AksesKelasColors.surfaceOf(context),
+      foregroundColor: AksesKelasColors.navyOf(context),
       elevation: 0,
     ),
     body: RefreshIndicator(
@@ -254,11 +254,11 @@ class _StudentMaterialsPageState extends State<StudentMaterialsPage> {
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _selectedSubject,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Mata pelajaran',
                 filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(),
+                fillColor: AksesKelasColors.surfaceOf(context),
+                border: const OutlineInputBorder(),
               ),
               items: [
                 const DropdownMenuItem(
@@ -349,17 +349,17 @@ class _ClassHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xffdce9ef)),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'KELAS AKTIF',
           style: TextStyle(
-            color: Color(0xff287e9a),
+            color: AksesKelasColors.tealDarkOf(context),
             fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 1,
@@ -368,8 +368,8 @@ class _ClassHeader extends StatelessWidget {
         const SizedBox(height: 5),
         Text(
           title,
-          style: const TextStyle(
-            color: Color(0xff25243f),
+          style: TextStyle(
+            color: AksesKelasColors.navyOf(context),
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
@@ -377,7 +377,7 @@ class _ClassHeader extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           description,
-          style: const TextStyle(color: Color(0xff496978), fontSize: 13),
+          style: TextStyle(color: AksesKelasColors.mutedOf(context), fontSize: 13),
         ),
       ],
     ),
@@ -402,11 +402,11 @@ class _MaterialCard extends StatelessWidget {
         : 'Mata pelajaran belum tersedia';
     return Card(
       margin: const EdgeInsets.only(bottom: 11),
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xffdce9ef)),
+        side: BorderSide(color: AksesKelasColors.lineOf(context)),
       ),
       child: InkWell(
         onTap: onTap,
@@ -416,12 +416,12 @@ class _MaterialCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 21,
-                backgroundColor: Color(0xffe4f8fb),
+                backgroundColor: AksesKelasColors.tealSoftOf(context),
                 child: AppIcon(
                   name: AppIconName.library,
-                  color: Color(0xff25243f),
+                  color: AksesKelasColors.navyOf(context),
                 ),
               ),
               const SizedBox(width: 12),
@@ -431,8 +431,8 @@ class _MaterialCard extends StatelessWidget {
                   children: [
                     Text(
                       '$subjectName · $contentLabel',
-                      style: const TextStyle(
-                        color: Color(0xff28748c),
+                      style: TextStyle(
+                        color: AksesKelasColors.tealDarkOf(context),
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
@@ -440,8 +440,8 @@ class _MaterialCard extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       '${material['title'] ?? 'Materi'}',
-                      style: const TextStyle(
-                        color: Color(0xff25243f),
+                      style: TextStyle(
+                        color: AksesKelasColors.navyOf(context),
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
@@ -453,8 +453,8 @@ class _MaterialCard extends StatelessWidget {
                         '${material['description']}',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xff496978),
+                        style: TextStyle(
+                          color: AksesKelasColors.mutedOf(context),
                           height: 1.4,
                         ),
                       ),
@@ -464,9 +464,9 @@ class _MaterialCard extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: 8),
-                const AppIcon(
+                AppIcon(
                   name: AppIconName.arrowRight,
-                  color: Color(0xff25243f),
+                  color: AksesKelasColors.navyOf(context),
                 ),
               ],
             ],
@@ -485,22 +485,22 @@ class _EmptyPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(28),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffdce9ef)),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Column(
       children: [
-        const AppIcon(
+        AppIcon(
           name: AppIconName.library,
           size: 28,
-          color: Color(0xff287e9a),
+          color: AksesKelasColors.tealDarkOf(context),
         ),
         const SizedBox(height: 10),
         Text(
           hasClass ? 'Belum ada materi' : 'Materi belum tersedia',
-          style: const TextStyle(
-            color: Color(0xff25243f),
+          style: TextStyle(
+            color: AksesKelasColors.navyOf(context),
             fontSize: 17,
             fontWeight: FontWeight.w700,
           ),
@@ -511,7 +511,7 @@ class _EmptyPanel extends StatelessWidget {
               ? 'Belum ada materi yang diterbitkan untuk mata pelajaran kelas Anda.'
               : 'Materi akan tersedia setelah sekolah menetapkan kelas Anda.',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xff496978)),
+          style: TextStyle(color: AksesKelasColors.mutedOf(context)),
         ),
       ],
     ),
@@ -527,22 +527,22 @@ class _ErrorPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(24),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AksesKelasColors.errorSurfaceOf(context),
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffe7c6bd)),
+      border: Border.all(color: AksesKelasColors.errorBorderOf(context)),
     ),
     child: Column(
       children: [
-        const AppIcon(
+        AppIcon(
           name: AppIconName.alert,
           size: 26,
-          color: Color(0xffa74c2f),
+          color: AksesKelasColors.errorTextOf(context),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Materi belum dapat dimuat',
           style: TextStyle(
-            color: Color(0xff25243f),
+            color: AksesKelasColors.navyOf(context),
             fontSize: 17,
             fontWeight: FontWeight.w700,
           ),

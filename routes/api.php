@@ -14,11 +14,13 @@ use App\Http\Controllers\Api\Admin\UserRoleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AccessibilityPreferenceController;
 use App\Http\Controllers\Api\StudentDashboardController;
+use App\Http\Controllers\Api\StudentEngagementController;
 use App\Http\Controllers\Api\StudentEvaluationController;
 use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
 use App\Http\Controllers\Api\TeacherClassController;
 use App\Http\Controllers\Api\TeacherDashboardController;
+use App\Http\Controllers\Api\TeacherEngagementController;
 use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Api\TeacherLearningMaterialController;
 use App\Http\Middleware\ThrottleLoginAttempts;
@@ -175,6 +177,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             // Daftar kelas yang ditugaskan kepada Guru
             Route::get('/classes', [TeacherClassController::class, 'index']);
+            Route::get('/student-progress', [TeacherEngagementController::class, 'studentProgress']);
+            Route::get('/notifications', [TeacherEngagementController::class, 'notifications']);
+            Route::post('/notifications/read', [TeacherEngagementController::class, 'markNotificationsRead']);
+            Route::get('/profile', [TeacherEngagementController::class, 'profile']);
+            Route::patch('/profile/password', [TeacherEngagementController::class, 'updatePassword']);
 
             Route::get('/evaluations', [TeacherEvaluationController::class, 'index']);
             Route::get('/evaluations/{evaluation}/submissions', [TeacherEvaluationController::class, 'submissions'])->whereNumber('evaluation');
@@ -223,6 +230,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/accessibility-preferences/reset', [AccessibilityPreferenceController::class, 'reset']);
             Route::get('/my-class', [StudentMyClassController::class, 'show']);
             Route::get('/dashboard', [StudentDashboardController::class, 'show']);
+            Route::get('/progress', [StudentEngagementController::class, 'progress']);
+            Route::post('/materials/{material}/progress', [StudentEngagementController::class, 'toggleMaterialProgress'])
+                ->whereNumber('material');
+            Route::get('/bookmarks', [StudentEngagementController::class, 'bookmarks']);
+            Route::post('/materials/{material}/bookmark', [StudentEngagementController::class, 'toggleBookmark'])
+                ->whereNumber('material');
+            Route::get('/profile', [StudentEngagementController::class, 'profile']);
+            Route::patch('/profile', [StudentEngagementController::class, 'updateProfile']);
+            Route::get('/notifications', [StudentEngagementController::class, 'notifications']);
+            Route::post('/notifications/read', [StudentEngagementController::class, 'markNotificationsRead']);
             Route::get('/evaluations', [StudentEvaluationController::class, 'index']);
             Route::get('/evaluations/{evaluation}', [StudentEvaluationController::class, 'show'])->whereNumber('evaluation');
             Route::get('/evaluations/{evaluation}/result', [StudentEvaluationController::class, 'result'])->whereNumber('evaluation');
@@ -237,6 +254,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
                 ->name('api.student.evaluations.attachments.show');
             Route::get('/materials', [StudentLearningMaterialController::class, 'index']);
             Route::get('/materials/{material}', [StudentLearningMaterialController::class, 'show']);
+            Route::get('/materials/{material}/audio', [StudentLearningMaterialController::class, 'audio'])
+                ->whereNumber('material');
             Route::get(
                 '/materials/{material}/attachments/{attachment}',
                 [StudentLearningMaterialController::class, 'attachment'],

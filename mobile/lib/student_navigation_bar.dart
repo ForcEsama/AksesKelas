@@ -1,8 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_icon.dart';
+import 'app_theme.dart';
+import 'app_theme_controller.dart';
 
-enum StudentNavigationSection { home, classRoom, materials, evaluations, accessibility }
+enum StudentNavigationSection {
+  home,
+  classRoom,
+  materials,
+  progress,
+  evaluations,
+  bookmarks,
+  notifications,
+  profile,
+  accessibility,
+}
 
 /// Student navigation keeps unfinished destinations visible but unavailable.
 class StudentNavigationBar extends StatelessWidget {
@@ -11,7 +23,11 @@ class StudentNavigationBar extends StatelessWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onProgress,
     this.onEvaluations,
+    this.onBookmarks,
+    this.onNotifications,
+    this.onProfile,
     this.onAccessibility,
     this.onLogout,
     super.key,
@@ -21,7 +37,11 @@ class StudentNavigationBar extends StatelessWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onProgress;
   final VoidCallback? onEvaluations;
+  final VoidCallback? onBookmarks;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onProfile;
   final VoidCallback? onAccessibility;
   final Future<void> Function()? onLogout;
 
@@ -34,10 +54,12 @@ class StudentNavigationBar extends StatelessWidget {
   ];
 
   void _showMore(BuildContext context) {
+    final themeController = AppThemeScope.maybeOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.surface,
       builder: (sheetContext) => SafeArea(
         child: SizedBox(
           height: MediaQuery.sizeOf(context).height * 0.78,
@@ -55,12 +77,62 @@ class StudentNavigationBar extends StatelessWidget {
                 if (icon == AppIconName.assignments && onEvaluations != null)
                   ListTile(
                     selected: selectedSection == StudentNavigationSection.evaluations,
-                    selectedTileColor: const Color(0xffeaf4fd),
-                    leading: const AppIcon(name: AppIconName.assignments, color: Color(0xff287f83)),
+                    selectedTileColor: AksesKelasColors.brandSoft,
+                    leading: const AppIcon(name: AppIconName.assignments, color: AksesKelasColors.brand),
                     title: Text(label),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       onEvaluations!();
+                    },
+                    minLeadingWidth: 28,
+                  )
+                else if (icon == AppIconName.bookmark && onBookmarks != null)
+                  ListTile(
+                    selected:
+                        selectedSection == StudentNavigationSection.bookmarks,
+                    selectedTileColor: AksesKelasColors.brandSoft,
+                    leading: const AppIcon(
+                      name: AppIconName.bookmark,
+                      color: AksesKelasColors.brand,
+                    ),
+                    title: Text(label),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onBookmarks!();
+                    },
+                    minLeadingWidth: 28,
+                  )
+                else if (icon == AppIconName.notifications &&
+                    onNotifications != null)
+                  ListTile(
+                    selected:
+                        selectedSection ==
+                        StudentNavigationSection.notifications,
+                    selectedTileColor: AksesKelasColors.brandSoft,
+                    leading: const AppIcon(
+                      name: AppIconName.notifications,
+                      color: AksesKelasColors.brand,
+                    ),
+                    title: Text(label),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onNotifications!();
+                    },
+                    minLeadingWidth: 28,
+                  )
+                else if (icon == AppIconName.user && onProfile != null)
+                  ListTile(
+                    selected:
+                        selectedSection == StudentNavigationSection.profile,
+                    selectedTileColor: AksesKelasColors.brandSoft,
+                    leading: const AppIcon(
+                      name: AppIconName.user,
+                      color: AksesKelasColors.brand,
+                    ),
+                    title: Text(label),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onProfile!();
                     },
                     minLeadingWidth: 28,
                   )
@@ -70,10 +142,10 @@ class StudentNavigationBar extends StatelessWidget {
                     selected:
                         selectedSection ==
                         StudentNavigationSection.accessibility,
-                    selectedTileColor: const Color(0xffeaf4fd),
+                    selectedTileColor: AksesKelasColors.brandSoft,
                     leading: AppIcon(
                       name: icon,
-                      color: const Color(0xff287f83),
+                      color: AksesKelasColors.brand,
                     ),
                     title: Text(label),
                     onTap: () {
@@ -102,12 +174,29 @@ class StudentNavigationBar extends StatelessWidget {
                       minLeadingWidth: 28,
                     ),
                   ),
+              if (themeController != null)
+                ListTile(
+                  leading: AppIcon(
+                    name: themeController.isDark
+                        ? AppIconName.sun
+                        : AppIconName.moon,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(
+                    themeController.isDark ? 'Mode Terang' : 'Mode Gelap',
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    themeController.toggle();
+                  },
+                  minLeadingWidth: 28,
+                ),
               if (onLogout != null) ...[
                 const Divider(height: 16),
                 ListTile(
-                  leading: const AppIcon(
+                  leading: AppIcon(
                     name: AppIconName.logout,
-                    color: Color(0xff25243f),
+                    color: colorScheme.onSurface,
                   ),
                   title: const Text('Keluar'),
                   onTap: () async {
@@ -125,9 +214,14 @@ class StudentNavigationBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    child: SafeArea(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AksesKelasColors.surfaceOf(context),
+      border: Border(top: BorderSide(color: AksesKelasColors.lineOf(context))),
+    ),
+    child: Material(
+      color: Colors.transparent,
+      child: SafeArea(
       top: false,
       child: SizedBox(
         height: 64,
@@ -151,10 +245,12 @@ class StudentNavigationBar extends StatelessWidget {
               selected: selectedSection == StudentNavigationSection.materials,
               onTap: onMaterials,
             ),
-            const _NavigationItem(
+            _NavigationItem(
               icon: AppIconName.progress,
               label: 'Progres',
-              disabled: true,
+              selected: selectedSection == StudentNavigationSection.progress,
+              disabled: onProgress == null,
+              onTap: onProgress,
             ),
             _NavigationItem(
               icon: AppIconName.more,
@@ -164,6 +260,7 @@ class StudentNavigationBar extends StatelessWidget {
           ],
         ),
       ),
+    ),
     ),
   );
 }
@@ -185,14 +282,19 @@ class _NavigationItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brandColor = AksesKelasColors.brandOf(context);
+    final mutedColor = AksesKelasColors.mutedOf(context);
+    final inkColor = AksesKelasColors.inkOf(context);
     final foreground = disabled
-        ? const Color(0xff526b75)
+        ? mutedColor
         : selected
-        ? const Color(0xff287f83)
-        : const Color(0xff52617f);
-    final labelColor = selected || disabled
-        ? const Color(0xff25243f)
-        : foreground;
+        ? brandColor
+        : mutedColor;
+    final labelColor = selected
+        ? brandColor
+        : disabled
+        ? mutedColor
+        : inkColor;
     final content = SizedBox(
       height: 60,
       child: Column(

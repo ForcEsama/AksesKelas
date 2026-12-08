@@ -1,7 +1,10 @@
+import { registerPage } from './ak-lifecycle';
+
+registerPage('student-accessibility-settings', () => {
 const preview = document.querySelector('#accessibility-preview');
 const form = document.querySelector('#accessibility-settings-form');
 
-if (preview && form) {
+if (!preview || !form) return;
     const supportedValues = {
         font_family: ['poppins', 'system'],
         contrast_mode: ['standard', 'high'],
@@ -47,4 +50,4 @@ if (preview && form) {
             label.textContent = submitter.hasAttribute('data-reset-button') ? 'Mengatur ulang…' : 'Menyimpan…';
         }
     });
-}
+});

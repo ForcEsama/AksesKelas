@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>AksesKelas | Ruang belajar digital untuk sekolah</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo/akseskelas-icon.png') }}">
     <meta name="description" content="AksesKelas menyatukan kelas, materi, dan peran guru serta siswa dalam satu ruang belajar yang dibuka lewat browser.">
+    <x-theme-init />
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-white text-ak-ink">
+<body class="bg-ak-surface text-ak-ink">
 @include('components.lucide-sprite')
+<x-web-intro />
 <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#konten">Lewati ke konten utama</a>
 
-<header class="sticky top-0 z-40 border-b border-ak-line bg-white">
+<header class="sticky top-0 z-40 border-b border-ak-line bg-white/90 backdrop-blur-md">
     <div class="mx-auto flex min-h-16 w-full max-w-7xl min-w-0 items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
-        <a class="flex min-h-11 min-w-0 shrink items-center gap-2.5 rounded-lg text-ak-navy no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('home') }}" aria-label="AksesKelas, beranda">
-            <span class="grid size-10 place-items-center rounded-xl bg-ak-teal-dark text-white" aria-hidden="true">
-                <x-icon name="book-open" class="size-5" />
-            </span>
-            <span class="truncate font-semibold tracking-tight">AksesKelas</span>
+        <a class="flex min-h-11 min-w-0 shrink items-center rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('home') }}" aria-label="AksesKelas, beranda">
+            <x-brand-logo />
         </a>
 
         <nav class="ml-6 hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
@@ -29,6 +29,7 @@
         </nav>
 
         <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <x-theme-toggle />
             @auth
                 <a class="inline-flex min-h-11 items-center justify-center rounded-xl bg-ak-brand px-3 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand sm:px-4" href="{{ route('auth.success') }}">Buka dashboard</a>
             @else
@@ -54,7 +55,7 @@
 </header>
 
 <main class="min-w-0" id="konten">
-    <section class="w-full min-w-0 max-w-full scroll-mt-20 border-b border-ak-line bg-ak-paper" id="beranda" aria-labelledby="hero-title">
+    <section class="ak-bg-hero relative w-full min-w-0 max-w-full scroll-mt-20 overflow-hidden border-b border-ak-line" id="beranda" aria-labelledby="hero-title">
         <div class="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[0.92fr_1.08fr] lg:gap-14 lg:px-8 lg:py-20">
             <div class="min-w-0">
                 <p class="mb-5 flex items-center gap-3 text-sm font-semibold text-ak-teal-dark"><span class="h-px w-8 bg-ak-teal-dark" aria-hidden="true"></span>Ruang belajar digital sekolah</p>
@@ -142,31 +143,46 @@
     <section class="scroll-mt-20 bg-ak-teal-soft py-14 lg:py-20" id="materi" aria-labelledby="materi-title">
         <div class="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 px-4 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12 lg:px-8">
             <div>
-                <p class="text-sm font-semibold tabular-nums text-ak-teal-dark">03 / Materi</p>
-                <h2 class="mt-2 text-3xl font-semibold tracking-tight text-ak-navy sm:text-4xl" id="materi-title">Lima format materi</h2>
-                <p class="mt-3 max-w-md text-base leading-7 text-ak-ink">Guru memilih format yang paling cocok untuk isi materi, bukan memaksa semuanya menjadi satu bentuk.</p>
+                <p class="text-sm font-semibold tabular-nums text-ak-teal-dark">03 / Materi &amp; mode belajar</p>
+                <h2 class="mt-2 text-3xl font-semibold tracking-tight text-ak-navy sm:text-4xl" id="materi-title">Satu materi, empat cara belajar</h2>
+                <p class="mt-3 max-w-md text-base leading-7 text-ak-ink">Guru menyiapkan materi dalam format bacaan, tautan, dokumen PDF, gambar, atau video. Siswa membukanya lewat empat mode belajar inklusif sesuai kebutuhan.</p>
                 <img class="mt-6 h-auto w-full max-w-sm object-contain" src="{{ asset('images/illustrations/learning-books.png') }}" alt="Buku-buku pelajaran yang tersusun untuk kegiatan belajar." width="450" height="330" loading="lazy">
             </div>
             <ul class="divide-y divide-ak-line border-y border-ak-line">
-                <li class="flex min-h-16 items-center gap-4 py-3">
-                    <span class="w-10 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">01</span>
-                    <span class="text-base font-medium text-ak-navy">Bacaan</span>
+                <li class="flex min-h-16 items-start gap-4 py-4">
+                    <span class="w-10 shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">01</span>
+                    <div>
+                        <p class="text-base font-semibold text-ak-navy">Mode Standar</p>
+                        <p class="mt-1 text-sm leading-6 text-ak-muted">Penjelasan lengkap dalam bagian terstruktur, mulai dari tujuan, ringkasan, contoh, hingga latihan.</p>
+                    </div>
                 </li>
-                <li class="flex min-h-16 items-center gap-4 py-3">
-                    <span class="w-10 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">02</span>
-                    <span class="text-base font-medium text-ak-navy">Tautan</span>
+                <li class="flex min-h-16 items-start gap-4 py-4">
+                    <span class="w-10 shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">02</span>
+                    <div>
+                        <p class="text-base font-semibold text-ak-navy">Mode Sederhana</p>
+                        <p class="mt-1 text-sm leading-6 text-ak-muted">Bahasa yang lebih ringkas dan mudah diikuti sambil tetap menjaga tujuan pembelajaran.</p>
+                    </div>
                 </li>
-                <li class="flex min-h-16 items-center gap-4 py-3">
-                    <span class="w-10 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">03</span>
-                    <span class="text-base font-medium text-ak-navy">Dokumen PDF</span>
+                <li class="flex min-h-16 items-start gap-4 py-4">
+                    <span class="w-10 shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">03</span>
+                    <div>
+                        <p class="text-base font-semibold text-ak-navy">Mode Audio (TTS)</p>
+                        <p class="mt-1 text-sm leading-6 text-ak-muted">Dengarkan bacaan materi dengan kontrol putar, jeda, lanjutkan, ulangi, dan pengatur kecepatan.</p>
+                    </div>
                 </li>
-                <li class="flex min-h-16 items-center gap-4 py-3">
-                    <span class="w-10 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">04</span>
-                    <span class="text-base font-medium text-ak-navy">Gambar</span>
+                <li class="flex min-h-16 items-start gap-4 py-4">
+                    <span class="w-10 shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">04</span>
+                    <div>
+                        <p class="text-base font-semibold text-ak-navy">Mode Visual &amp; Video</p>
+                        <p class="mt-1 text-sm leading-6 text-ak-muted">Tampilkan gambar pendukung, dokumen PDF, tautan referensi, serta video pembelajaran.</p>
+                    </div>
                 </li>
-                <li class="flex min-h-16 items-center gap-4 py-3">
-                    <span class="w-10 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">05</span>
-                    <span class="text-base font-medium text-ak-navy">Video</span>
+                <li class="flex min-h-16 items-start gap-4 py-4">
+                    <span class="w-10 shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-ak-teal-dark" aria-hidden="true">05</span>
+                    <div>
+                        <p class="text-base font-semibold text-ak-navy">Bookmark, Progres &amp; Evaluasi</p>
+                        <p class="mt-1 text-sm leading-6 text-ak-muted">Simpan materi penting, pantau progres belajar kelas, dan kerjakan tugas atau evaluasi.</p>
+                    </div>
                 </li>
             </ul>
         </div>
@@ -253,12 +269,14 @@
 
     toggle.addEventListener('click', () => setOpen(panel.hidden));
     panel.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => setOpen(false)));
-    document.addEventListener('keydown', (event) => {
+    const handleEscape = (event) => {
         if (event.key === 'Escape' && !panel.hidden) {
             setOpen(false);
             toggle.focus();
         }
-    });
+    };
+    document.addEventListener('keydown', handleEscape);
+    window.akOnCleanup?.(() => document.removeEventListener('keydown', handleEscape));
 })();
 </script>
 </body>

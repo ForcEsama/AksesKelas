@@ -99,7 +99,9 @@ class StudentMyClassPageTest extends TestCase
             ->assertSee(route('student.dashboard'))
             ->assertSee('Menu siswa')
             ->assertSee('Beranda')
-            ->assertSee('Materi Pembelajaran')
+            ->assertSee('Materi')
+            ->assertSee('Evaluasi')
+            ->assertSee('Progres')
             ->assertSee(route('student.materials'))
             ->assertDontSee('Lainnya')
             ->assertDontSee('Segera Hadir')
@@ -136,7 +138,9 @@ class StudentMyClassPageTest extends TestCase
             ->assertSee('Menu siswa')
             ->assertSee('Beranda')
             ->assertSee('Kelas Saya')
-            ->assertSee('Materi Pembelajaran')
+            ->assertSee('Materi')
+            ->assertSee('Evaluasi')
+            ->assertSee('Progres')
             ->assertDontSee('Lainnya')
             ->assertDontSee('Segera Hadir')
             ->assertSee('aria-current="page"', false)
@@ -229,18 +233,25 @@ class StudentMyClassPageTest extends TestCase
         $this->assertSame(1, preg_match('~<nav[^>]*aria-label="Navigasi siswa"[^>]*>(.*?)</nav>~s', $html, $mobileMatches));
         $mobileMenu = $mobileMatches[1];
 
-        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
-        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
+        $this->assertSame(5, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
+        $this->assertSame(5, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
         foreach ([
             'Beranda',
             'Kelas Saya',
-            'Materi Pembelajaran',
-            'Tugas &amp; Evaluasi',
+            'Materi',
+            'Evaluasi',
+            'Progres',
         ] as $label) {
             $this->assertStringContainsString($label, $desktopMenu);
         }
-        $this->assertStringContainsString('Tugas', $mobileMenu);
+        foreach (['Beranda', 'Kelas', 'Materi', 'Evaluasi', 'Progres'] as $mobileLabel) {
+            $this->assertStringContainsString($mobileLabel, $mobileMenu);
+        }
 
+        $this->assertStringContainsString('id="ak-student-account-menu"', $html);
+        $this->assertStringContainsString('Bookmark Materi', $html);
+        $this->assertStringContainsString('Profil Saya', $html);
+        $this->assertStringContainsString('Pengaturan Aksesibilitas', $html);
         $this->assertStringNotContainsString('Lainnya', $desktopMenu);
         $this->assertStringNotContainsString('<details', $desktopMenu);
         $this->assertStringNotContainsString('dashboard-nav-submenu', $desktopMenu);

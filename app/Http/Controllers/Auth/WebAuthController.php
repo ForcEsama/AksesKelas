@@ -60,6 +60,8 @@ class WebAuthController extends Controller
             ])->onlyInput('email');
         }
 
+        $request->session()->flash('ak_play_intro', true);
+
         return redirect()->route('auth.success');
     }
 
@@ -76,6 +78,10 @@ class WebAuthController extends Controller
             return redirect()->route('login')->withErrors([
                 'credentials' => 'Role akun tidak valid. Hubungi administrator.',
             ]);
+        }
+
+        if ($request->session()->has('ak_play_intro')) {
+            $request->session()->keep(['ak_play_intro']);
         }
 
         if ($role === 'admin') {
@@ -109,6 +115,6 @@ class WebAuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('status', 'Anda telah keluar dari AksesKelas.');
+        return redirect()->route('home')->with('status', 'Anda telah keluar dari AksesKelas.');
     }
 }

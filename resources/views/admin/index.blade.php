@@ -5,21 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $page['title'] }} | AksesKelas Admin</title>
-    @vite(['resources/css/app.css', 'resources/js/admin.js'])
+    <x-theme-init />
+    @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/admin.js'])
 </head>
 <body data-admin-section="{{ $section }}">
     @include('components.lucide-sprite')
+    <x-web-intro />
     <div class="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside class="hidden min-h-screen flex-col border-r border-ak-line bg-ak-surface px-4 py-6 lg:flex" id="admin-navigation">
             <a class="mb-8 flex min-h-11 items-center gap-3 px-2 text-ak-navy" href="{{ route('admin.dashboard') }}" aria-label="AksesKelas, beranda admin">
-                <span class="grid size-10 place-items-center rounded-xl bg-ak-brand text-white" aria-hidden="true">
-                    <svg viewBox="0 0 40 40" focusable="false">
-                        <path d="M4 8c5-2 10-1 16 2v23c-6-3-11-4-16-2V8Z" fill="currentColor" />
-                        <path d="M36 8c-5-2-10-1-16 2v23c6-3 11-4 16-2V8Z" fill="currentColor" />
-                        <path d="M20 10v23" stroke="#F7AD19" stroke-width="2" />
-                    </svg>
-                </span>
-                <span><strong class="block text-base font-semibold">AksesKelas</strong><small class="mt-0.5 block text-xs text-ak-muted">Panel administrator</small></span>
+                <img class="size-9 shrink-0 rounded-lg object-contain" src="{{ asset('images/logo/akseskelas-icon.png') }}" alt="" width="36" height="36">
+                <span><strong class="block text-sm font-semibold tracking-tight text-ak-navy">AksesKelas</strong><small class="mt-0.5 block text-[11px] font-medium text-ak-muted">Panel administrator</small></span>
             </a>
 
             <p class="mb-2 px-3 text-xs font-semibold text-ak-muted">ADMINISTRASI</p>
@@ -48,8 +44,8 @@
             </div>
         </aside>
 
-        <div class="min-w-0">
-            <header class="flex min-h-16 items-center justify-between gap-3 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
+        <div class="ak-bg-canvas min-w-0">
+            <header class="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-ak-line bg-ak-surface/95 px-4 backdrop-blur-sm sm:px-7 lg:px-10">
                 <details class="relative lg:hidden">
                     <summary class="inline-flex min-h-11 items-center rounded-lg border border-ak-line px-3 text-sm font-medium text-ak-navy">Menu</summary>
                     <div class="absolute left-0 top-12 z-30 max-h-[70dvh] w-72 overflow-y-auto rounded-xl border border-ak-line bg-white p-3 shadow-lg">
@@ -66,27 +62,34 @@
                 <div class="min-w-0"><p class="text-xs text-ak-muted">Administrator</p>
                     <strong class="block truncate text-sm text-ak-navy">{{ $admin->name }}</strong>
                 </div>
-                <span class="hidden rounded-full bg-ak-teal-soft px-3 py-1 text-xs font-medium text-ak-teal-dark sm:inline-flex">Admin aktif</span>
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="min-h-11 rounded-lg px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" type="submit">Keluar</button>
-                </form>
+                <div class="flex shrink-0 items-center gap-2">
+                    <x-theme-toggle />
+                    <span class="hidden rounded-full bg-ak-teal-soft px-3 py-1 text-xs font-medium text-ak-teal-dark sm:inline-flex">Admin aktif</span>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="min-h-11 rounded-lg px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" type="submit">Keluar</button>
+                    </form>
+                </div>
             </header>
 
-            <main class="mx-auto max-w-7xl px-4 py-7 sm:px-7 lg:px-10 lg:py-10" id="admin-content" data-section="{{ $section }}" tabindex="-1">
+            <main class="min-w-0" id="admin-content" data-section="{{ $section }}" tabindex="-1">
                 <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#admin-view">Lewati ke konten utama</a>
-                <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <p class="text-sm text-ak-muted">AksesKelas / {{ $page['label'] }}</p>
-                        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">{{ $page['title'] }}</h1>
-                        <p class="mt-2 max-w-2xl text-sm leading-6 text-ak-muted">{{ $page['description'] }}</p>
+                <header class="ak-bg-header border-b border-ak-line">
+                    <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-end sm:justify-between sm:px-7 lg:px-10 lg:py-10">
+                        <div>
+                            <p class="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark"><span class="h-px w-7 bg-ak-teal-dark" aria-hidden="true"></span><span>AksesKelas / {{ $page['label'] }}</span></p>
+                            <h1 class="mt-3 text-3xl font-semibold tracking-[-0.025em] text-ak-navy sm:text-4xl">{{ $page['title'] }}</h1>
+                            <p class="mt-2 max-w-2xl text-sm leading-6 text-ak-muted">{{ $page['description'] }}</p>
+                        </div>
+                        <div class="flex shrink-0 flex-wrap gap-2" id="admin-heading-actions"></div>
                     </div>
-                    <div class="flex shrink-0 flex-wrap gap-2" id="admin-heading-actions"></div>
+                </header>
+                <div class="mx-auto max-w-7xl px-4 py-8 sm:px-7 lg:px-10 lg:py-10">
+                    <div id="admin-feedback" class="admin-feedback" role="status" aria-live="polite" hidden></div>
+                    <section id="admin-view" aria-live="polite" aria-busy="true" tabindex="-1">
+                        <div class="ak-surface-elevated rounded-xl border border-ak-line p-6 text-sm text-ak-muted">Memuat data…</div>
+                    </section>
                 </div>
-                <div id="admin-feedback" class="admin-feedback" role="status" aria-live="polite" hidden></div>
-                <section id="admin-view" aria-live="polite" aria-busy="true" tabindex="-1">
-                    <div class="rounded-xl border border-ak-line bg-ak-surface p-6 text-sm text-ak-muted">Memuat data…</div>
-                </section>
             </main>
         </div>
     </div>

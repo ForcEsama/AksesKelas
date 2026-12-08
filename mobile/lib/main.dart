@@ -8,10 +8,14 @@ import 'package:http/http.dart' as http;
 
 import 'auth_session.dart';
 import 'app_icon.dart';
+import 'app_theme.dart';
+import 'app_theme_controller.dart';
+import 'splash_intro_screen.dart';
 import 'student_my_class_page.dart';
 import 'student_materials_page.dart';
 import 'student_material_detail_page.dart';
 import 'student_navigation_bar.dart';
+import 'student_navigation_shell.dart';
 import 'student_accessibility_settings_page.dart';
 import 'accessibility_preferences.dart';
 import 'student_accessibility_state.dart';
@@ -19,63 +23,75 @@ import 'student_evaluations_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8000/api',
+  defaultValue: 'http://192.168.18.31:8000/api',
 );
 
 abstract final class _LoginColors {
-  static const lightBlue = Color(0xffeaf4fd);
-  static const mediumBlue = Color(0xff1e8588);
-  static const darkBlue = Color(0xff25243f);
-  static const fieldBorder = Color(0xffd9e5e4);
-  static const mutedText = Color(0xff52636b);
-  static const errorSurface = Color(0xfffff0f1);
-  static const errorBorder = Color(0xffefb9c0);
-  static const errorText = Color(0xff8f1d31);
+  static const mediumBlue = AksesKelasColors.brand;
+  static const darkBlue = AksesKelasColors.navy;
+  static const mutedText = AksesKelasColors.muted;
+  static const errorSurface = AksesKelasColors.errorSurface;
+  static const errorBorder = AksesKelasColors.errorBorder;
+  static const errorText = AksesKelasColors.errorText;
 }
 
 void main() => runApp(const AksesKelasApp());
 
-class AksesKelasApp extends StatelessWidget {
+class AksesKelasApp extends StatefulWidget {
   const AksesKelasApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'AksesKelas',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      fontFamily: 'Poppins',
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff48bdb9),
-        primary: const Color(0xff1e8588),
-      ),
-      scaffoldBackgroundColor: const Color(0xfff7faf9),
-      useMaterial3: true,
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xffd9e5e4)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xffd9e5e4)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xff287f83), width: 2),
+  State<AksesKelasApp> createState() => _AksesKelasAppState();
+}
+
+class _AksesKelasAppState extends State<AksesKelasApp> {
+  final AppThemeController _themeController = AppThemeController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_themeController.load());
+  }
+
+  @override
+  void dispose() {
+    _themeController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppThemeScope(
+    controller: _themeController,
+    child: AnimatedBuilder(
+      animation: _themeController,
+      builder: (context, _) => MaterialApp(
+        title: 'AksesKelas',
+        debugShowCheckedModeBanner: false,
+        theme: AksesKelasTheme.light(),
+        darkTheme: AksesKelasTheme.dark(),
+        themeMode: _themeController.mode,
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => LoginPage(
+            initialDeepLink: AppDeepLink.parse(settings.name),
+          ),
         ),
       ),
     ),
-    home: const LoginPage(),
   );
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.client, this.tokenStore});
+  const LoginPage({
+    super.key,
+    this.client,
+    this.tokenStore,
+    this.initialDeepLink,
+  });
 
   final http.Client? client;
   final AuthTokenStore? tokenStore;
+  final AppDeepLink? initialDeepLink;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -93,8 +109,10 @@ class _LoginPageState extends State<LoginPage> {
   Map<String, dynamic>? authenticatedUser;
   bool loading = false;
   bool restoring = true;
-  bool rememberMe = false;
+  bool _splashDone = false;
+  bool rememberMe = true;
   bool passwordVisible = false;
+  Timer? _restoreGuardTimer;
 
   @override
   void initState() {
@@ -110,11 +128,17 @@ class _LoginPageState extends State<LoginPage> {
       ),
       onUnauthenticated: endSessionAfterAuthorizationFailure,
     );
+    _restoreGuardTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && restoring) {
+        setState(() => restoring = false);
+      }
+    });
     restoreSession();
   }
 
   @override
   void dispose() {
+    _restoreGuardTimer?.cancel();
     emailController.dispose();
     passwordController.dispose();
     _sessionManager.dispose();
@@ -233,6 +257,9 @@ class _LoginPageState extends State<LoginPage> {
         tokenAwaitingStorage = issuedToken;
         if (rememberMe) {
           await _sessionManager.storeToken(issuedToken);
+          if (user != null) {
+            await _sessionManager.storeCachedUser(user);
+          }
         } else {
           await _sessionManager.clearToken();
         }
@@ -309,6 +336,7 @@ class _LoginPageState extends State<LoginPage> {
       serverRevoked = false;
     } finally {
       if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
         setState(() {
           token = null;
           role = null;
@@ -346,39 +374,51 @@ class _LoginPageState extends State<LoginPage> {
     _ => 'Pengguna',
   };
 
-  Widget _brandLockup() => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      const AppIcon(
-        name: AppIconName.book,
-        size: 40,
-        color: _LoginColors.darkBlue,
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'AksesKelas',
-              style: TextStyle(
-                color: _LoginColors.darkBlue,
-                fontSize: 24,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.7,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Pembelajaran Digital Inklusif',
-              style: TextStyle(color: _LoginColors.darkBlue, fontSize: 12),
-            ),
-          ],
+  Widget _brandLockup(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            'assets/images/logo/akseskelas-icon.png',
+            width: 40,
+            height: 40,
+            fit: BoxFit.contain,
+            semanticLabel: 'Logo AksesKelas',
+          ),
         ),
-      ),
-    ],
-  );
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'AksesKelas',
+                style: TextStyle(
+                  color: colorScheme.onSurface,
+                  fontSize: 22,
+                  height: 1.05,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Pembelajaran Digital Inklusif',
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const ThemeToggleButton(),
+      ],
+    );
+  }
 
   OutlineInputBorder _loginFieldBorder(Color color, {double width = 1}) =>
       OutlineInputBorder(
@@ -391,20 +431,25 @@ class _LoginPageState extends State<LoginPage> {
     required String hint,
     required AppIconName icon,
     Widget? suffixIcon,
-  }) => InputDecoration(
-    labelText: label,
-    hintText: hint,
-    prefixIcon: AppIcon(name: icon, color: _LoginColors.darkBlue),
-    suffixIcon: suffixIcon,
-    filled: true,
-    fillColor: Colors.white,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-    border: _loginFieldBorder(_LoginColors.fieldBorder),
-    enabledBorder: _loginFieldBorder(_LoginColors.fieldBorder),
-    focusedBorder: _loginFieldBorder(_LoginColors.mediumBlue, width: 2),
-    errorBorder: _loginFieldBorder(_LoginColors.errorText),
-    focusedErrorBorder: _loginFieldBorder(_LoginColors.errorText, width: 2),
-  );
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final fill = Theme.of(context).inputDecorationTheme.fillColor ??
+        colorScheme.surface;
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: AppIcon(name: icon, color: colorScheme.onSurface),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: fill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      border: _loginFieldBorder(colorScheme.outline),
+      enabledBorder: _loginFieldBorder(colorScheme.outline),
+      focusedBorder: _loginFieldBorder(colorScheme.primary, width: 2),
+      errorBorder: _loginFieldBorder(colorScheme.error),
+      focusedErrorBorder: _loginFieldBorder(colorScheme.error, width: 2),
+    );
+  }
 
   Widget _buildLoginPage(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -414,7 +459,7 @@ class _LoginPageState extends State<LoginPage> {
           ? (constraints.maxWidth * .5).clamp(160.0, 192.0).toDouble()
           : (constraints.maxWidth * .68).clamp(232.0, 280.0).toDouble();
       return Scaffold(
-        backgroundColor: _LoginColors.lightBlue,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: SingleChildScrollView(
@@ -428,7 +473,7 @@ class _LoginPageState extends State<LoginPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: _brandLockup(),
+                      child: _brandLockup(context),
                     ),
                     const SizedBox(height: 16),
                     _loginFormCard(heroHeight: heroHeight),
@@ -443,12 +488,14 @@ class _LoginPageState extends State<LoginPage> {
   );
 
   Widget _loginFormCard({required double heroHeight}) => Card(
-    elevation: 2,
-    shadowColor: const Color(0x22053f5c),
-    color: Colors.white,
+    elevation: 0,
+    color: Theme.of(context).colorScheme.surface,
     margin: EdgeInsets.zero,
     clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -632,73 +679,87 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (restoring) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (role != null) {
+    final Widget activeScreen;
+    if (restoring || !_splashDone) {
+      activeScreen = AksesKelasSplashScreen(
+        key: const ValueKey('splash'),
+        onCompleted: () {
+          if (mounted) {
+            setState(() => _splashDone = true);
+          }
+        },
+      );
+    } else if (role != null) {
       if (role == 'student' && token != null) {
-        return StudentAccessibilityPresentation(
+        activeScreen = StudentAccessibilityPresentation(
+          key: const ValueKey('student-shell'),
           state: _accessibilityState,
-          child: StudentDashboardPage(
+          child: StudentShellPage(
             token: token!,
             user: authenticatedUser ?? const {},
             onLogout: signOut,
             onSessionInvalid: endSessionAfterAuthorizationFailure,
+            client: widget.client,
             accessibilityState: _accessibilityState,
+            initialDeepLink: widget.initialDeepLink,
           ),
         );
-      }
-      return PopScope(
-        canPop: false,
-        child: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Card(
-                    elevation: 2,
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(30),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const AppIcon(
-                            name: AppIconName.check,
-                            color: Color(0xff19a75a),
-                            size: 72,
-                          ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'Autentikasi ${roleTitle(role!)} Berhasil',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 25,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xff101a59),
+      } else {
+        activeScreen = PopScope(
+          key: ValueKey('role-$role'),
+          canPop: false,
+          child: Scaffold(
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Card(
+                      elevation: 0,
+                      color: AksesKelasColors.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: const BorderSide(color: AksesKelasColors.line),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AppIcon(
+                              name: AppIconName.check,
+                              color: AksesKelasColors.success,
+                              size: 64,
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Halaman sementara untuk memeriksa autentikasi.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xff69748c)),
-                          ),
-                          const SizedBox(height: 28),
-                          FilledButton.icon(
-                            onPressed: loading ? null : signOut,
-                            icon: const AppIcon(name: AppIconName.logout),
-                            label: const Text('Keluar'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
+                            const SizedBox(height: 20),
+                            Text(
+                              'Autentikasi ${roleTitle(role!)} Berhasil',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.4,
+                                color: AksesKelasColors.navy,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Halaman sementara untuk memeriksa autentikasi.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: AksesKelasColors.muted),
+                            ),
+                            const SizedBox(height: 28),
+                            FilledButton.icon(
+                              onPressed: loading ? null : signOut,
+                              icon: const AppIcon(name: AppIconName.logout),
+                              label: const Text('Keluar'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(50),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -706,11 +767,21 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
-        ),
+        );
+      }
+    } else {
+      activeScreen = KeyedSubtree(
+        key: const ValueKey('login'),
+        child: _buildLoginPage(context),
       );
     }
 
-    return _buildLoginPage(context);
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      child: activeScreen,
+    );
   }
 }
 
@@ -723,6 +794,12 @@ class StudentDashboardPage extends StatefulWidget {
     this.onSessionInvalid,
     this.client,
     this.accessibilityState,
+    this.onClass,
+    this.onMaterials,
+    this.onEvaluations,
+    this.onAccessibility,
+    this.onNotifications,
+    this.customBottomBar,
   });
 
   final String token;
@@ -731,6 +808,12 @@ class StudentDashboardPage extends StatefulWidget {
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
   final StudentAccessibilityState? accessibilityState;
+  final VoidCallback? onClass;
+  final VoidCallback? onMaterials;
+  final VoidCallback? onEvaluations;
+  final VoidCallback? onAccessibility;
+  final VoidCallback? onNotifications;
+  final Widget? customBottomBar;
 
   @override
   State<StudentDashboardPage> createState() => _StudentDashboardPageState();
@@ -763,6 +846,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   void _openAccessibilitySettings() {
+    if (widget.onAccessibility != null) {
+      widget.onAccessibility!();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _withAccessibility(
@@ -800,6 +887,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   void _openClass() {
+    if (widget.onClass != null) {
+      widget.onClass!();
+      return;
+    }
     final serverRoot = _apiRoot.replaceFirst(RegExp(r'/api$'), '');
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -822,6 +913,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   void _openMaterials() {
+    if (widget.onMaterials != null) {
+      widget.onMaterials!();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _withAccessibility(
@@ -844,6 +939,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   void _openEvaluations() {
+    if (widget.onEvaluations != null) {
+      widget.onEvaluations!();
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _withAccessibility(
@@ -993,33 +1092,51 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Widget build(BuildContext context) {
     final classInfo = dashboard?['class'] as Map<String, dynamic>?;
     final metrics = dashboard?['metrics'] as Map<String, dynamic>? ?? {};
+    final upcomingTasks =
+        (dashboard?['upcoming_tasks']?['items'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+    final recommendations =
+        (dashboard?['recommendations']?['items'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+    final recentActivities =
+        (dashboard?['recent_activities']?['items'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
     final accessibilityState = StudentAccessibilityScope.maybeOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xfff7faf9),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: const Text(
+        backgroundColor: Theme.of(context).appBarTheme.backgroundColor ??
+            colorScheme.surface,
+        title: Text(
           'AksesKelas',
           style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: Color(0xff101a59),
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: colorScheme.onSurface,
           ),
         ),
         actions: [
+          const ThemeToggleButton(),
           IconButton(
-            onPressed: () {},
-            tooltip: 'Notifikasi belum tersedia',
-            icon: const AppIcon(
+            onPressed: widget.onNotifications ?? () {},
+            tooltip: widget.onNotifications != null
+                ? 'Notifikasi'
+                : 'Notifikasi belum tersedia',
+            icon: AppIcon(
               name: AppIconName.notifications,
-              color: Color(0xff287f83),
+              color: colorScheme.primary,
             ),
           ),
           IconButton(
             onPressed: widget.onLogout,
             tooltip: 'Keluar',
-            icon: const AppIcon(
+            icon: AppIcon(
               name: AppIconName.logout,
-              color: Color(0xff287f83),
+              color: AksesKelasColors.brandOf(context),
             ),
           ),
         ],
@@ -1027,21 +1144,22 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
       body: RefreshIndicator(
         onRefresh: loadDashboard,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
           children: [
             Text(
               'Halo, $studentName 👋',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: Color(0xff101a59),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                color: AksesKelasColors.navyOf(context),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               dashboard?['student']?['school_name'] as String? ??
                   'Sekolah belum tersedia',
-              style: const TextStyle(color: Color(0xff69748c)),
+              style: TextStyle(color: AksesKelasColors.mutedOf(context)),
             ),
             const SizedBox(height: 14),
             if (!online)
@@ -1070,9 +1188,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               _MobileClassCard(
                 classInfo: classInfo,
                 illustration: illustrationUri,
+                onTap: _openClass,
               ),
-              const SizedBox(height: 18),
-              _SectionTitle(title: 'Ringkasan Aktivitas'),
+              const SizedBox(height: 20),
+              const _SectionTitle(title: 'Ringkasan Aktivitas'),
               const SizedBox(height: 10),
               GridView.count(
                 crossAxisCount: 4,
@@ -1086,19 +1205,22 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                     icon: AppIconName.book,
                     label: 'Materi',
                     value: value(metrics['materials_total']),
-                    color: const Color(0xff0875f5),
+                    color: AksesKelasColors.brandOf(context),
+                    onTap: _openMaterials,
                   ),
                   _MetricTile(
                     icon: AppIconName.assignments,
                     label: 'Tugas',
                     value: value(metrics['active_tasks']),
-                    color: const Color(0xff8b45e8),
+                    color: AksesKelasColors.navyOf(context),
+                    onTap: _openEvaluations,
                   ),
                   _MetricTile(
                     icon: AppIconName.shield,
                     label: 'Evaluasi',
                     value: value(metrics['evaluations_total']),
-                    color: const Color(0xff18a454),
+                    color: AksesKelasColors.tealDarkOf(context),
+                    onTap: _openEvaluations,
                   ),
                   _MetricTile(
                     icon: AppIconName.progress,
@@ -1106,135 +1228,216 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                     value: metrics['progress_percent'] == null
                         ? '—'
                         : '${metrics['progress_percent']}%',
-                    color: const Color(0xff00a7cf),
+                    color: AksesKelasColors.brandOf(context),
+                    onTap: _openClass,
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
               _SectionTitle(
                 title: 'Tugas Mendatang',
-                trailing: 'Belum tersedia',
+                trailing: upcomingTasks.isEmpty
+                    ? 'Belum tersedia'
+                    : '${upcomingTasks.length} aktif',
               ),
               const SizedBox(height: 8),
-              const _EmptyCard(
-                icon: AppIconName.calendar,
-                text: 'Belum ada data tugas yang perlu dikerjakan.',
-              ),
-              const SizedBox(height: 20),
-              _SectionTitle(title: 'Progres Belajar'),
+              if (upcomingTasks.isEmpty)
+                const _EmptyCard(
+                  icon: AppIconName.calendar,
+                  text: 'Belum ada data tugas yang perlu dikerjakan.',
+                )
+              else
+                _DashboardListCard(
+                  items: [
+                    for (final item in upcomingTasks)
+                      _DashboardItemRow(
+                        eyebrow:
+                            (item['subject_name'] as String?) ??
+                            'Mata pelajaran',
+                        title: (item['title'] as String?) ?? 'Evaluasi',
+                        badge: switch (item['status']) {
+                          'in_progress' => 'Sedang dikerjakan',
+                          'upcoming' => 'Akan datang',
+                          _ => 'Bisa dikerjakan',
+                        },
+                        onTap: _openEvaluations,
+                      ),
+                  ],
+                ),
+              const SizedBox(height: 22),
+              const _SectionTitle(title: 'Progres Belajar'),
               const SizedBox(height: 8),
               _ProgressCard(metrics: metrics, value: value),
-              const SizedBox(height: 18),
-              _SectionTitle(title: 'Rekomendasi Belajar'),
-              const SizedBox(height: 8),
-              const _EmptyCard(
-                icon: AppIconName.sparkles,
-                text: 'Rekomendasi belajar belum tersedia.',
+              const SizedBox(height: 22),
+              _SectionTitle(
+                title: 'Rekomendasi Belajar',
+                trailing: recommendations.isEmpty
+                    ? null
+                    : '${recommendations.length} materi',
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 8),
+              if (recommendations.isEmpty)
+                const _EmptyCard(
+                  icon: AppIconName.sparkles,
+                  text: 'Rekomendasi belajar belum tersedia.',
+                )
+              else
+                _DashboardListCard(
+                  items: [
+                    for (final item in recommendations)
+                      _DashboardItemRow(
+                        eyebrow:
+                            (item['subject_name'] as String?) ??
+                            'Mata pelajaran',
+                        title: (item['title'] as String?) ?? 'Materi',
+                        badge: switch (item['content_type']) {
+                          'video' => 'Video',
+                          'pdf' => 'PDF',
+                          'image' => 'Gambar',
+                          'link' => 'Tautan',
+                          _ => 'Bacaan',
+                        },
+                        onTap: _openMaterials,
+                      ),
+                  ],
+                ),
+              const SizedBox(height: 22),
               _SectionTitle(
                 title: 'Aktivitas Terbaru',
-                trailing: 'Belum tersedia',
+                trailing: recentActivities.isEmpty ? 'Belum tersedia' : null,
               ),
               const SizedBox(height: 8),
-              const _EmptyCard(
-                icon: AppIconName.history,
-                text: 'Aktivitas pembelajaran belum tersedia.',
-              ),
+              if (recentActivities.isEmpty)
+                const _EmptyCard(
+                  icon: AppIconName.history,
+                  text: 'Aktivitas pembelajaran belum tersedia.',
+                )
+              else
+                _DashboardListCard(
+                  items: [
+                    for (final item in recentActivities)
+                      _DashboardItemRow(
+                        eyebrow:
+                            (item['subject_name'] as String?) ??
+                            'Mata pelajaran',
+                        title: (item['title'] as String?) ?? 'Aktivitas',
+                        badge:
+                            (item['status_label'] as String?) ??
+                            'Tercatat',
+                      ),
+                  ],
+                ),
             ],
           ],
         ),
       ),
-      bottomNavigationBar: StudentNavigationBar(
-        selectedSection: StudentNavigationSection.home,
-        onHome: () {},
-        onClass: _openClass,
-        onMaterials: _openMaterials,
-        onEvaluations: _openEvaluations,
-        onAccessibility: _openAccessibilitySettings,
-        onLogout: widget.onLogout,
-      ),
+      bottomNavigationBar:
+          widget.customBottomBar ??
+          StudentNavigationBar(
+            selectedSection: StudentNavigationSection.home,
+            onHome: () {},
+            onClass: _openClass,
+            onMaterials: _openMaterials,
+            onEvaluations: _openEvaluations,
+            onAccessibility: _openAccessibilitySettings,
+            onLogout: widget.onLogout,
+          ),
     );
   }
 }
 
 class _MobileClassCard extends StatelessWidget {
-  const _MobileClassCard({required this.classInfo, required this.illustration});
+  const _MobileClassCard({
+    required this.classInfo,
+    required this.illustration,
+    this.onTap,
+  });
   final Map<String, dynamic>? classInfo;
   final Uri illustration;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 154,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(18),
-      gradient: const LinearGradient(
-        colors: [Color(0xff53c7c2), Color(0xff71c6e5)],
-      ),
-    ),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.network(
-          illustration.toString(),
-          fit: BoxFit.cover,
-          alignment: Alignment.centerRight,
-          errorBuilder: (context, error, stackTrace) => const SizedBox(),
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 154,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AksesKelasColors.navy, AksesKelasColors.brandDark],
+          ),
         ),
-        Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                Color(0xee176f73),
-                Color(0xbb287e87),
-                Colors.transparent,
-              ],
-              stops: [0, .48, 1],
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              illustration.toString(),
+              fit: BoxFit.cover,
+              alignment: Alignment.centerRight,
+              errorBuilder: (context, error, stackTrace) => const SizedBox(),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'KELAS AKTIF',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xf0172554),
+                    Color(0xc8173da8),
+                    Colors.transparent,
+                  ],
+                  stops: [0, .54, 1],
                 ),
               ),
-              const Spacer(),
-              Text(
-                classInfo?['name'] as String? ?? 'Belum ada kelas aktif',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'KELAS AKTIF',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    classInfo?['name'] as String? ?? 'Belum ada kelas aktif',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    classInfo?['academic_year'] as String? ??
+                        'Tahun ajaran belum tersedia',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  Text(
+                    'Wali kelas: ${classInfo?['homeroom_teacher'] ?? 'Belum tersedia'}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                classInfo?['academic_year'] as String? ??
-                    'Tahun ajaran belum tersedia',
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
-              Text(
-                'Wali kelas: ${classInfo?['homeroom_teacher'] ?? 'Belum tersedia'}',
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ],
-          ),
+            ),
+            if (classInfo != null)
+              const Positioned(right: 12, top: 12, child: _ActivePill()),
+          ],
         ),
-        if (classInfo != null)
-          const Positioned(right: 12, top: 12, child: _ActivePill()),
-      ],
+      ),
     ),
   );
 }
@@ -1269,9 +1472,10 @@ class _SectionTitle extends StatelessWidget {
       Expanded(
         child: Text(
           title,
-          style: const TextStyle(
-            color: Color(0xff101a59),
-            fontWeight: FontWeight.w800,
+          style: TextStyle(
+            color: AksesKelasColors.navyOf(context),
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.25,
             fontSize: 16,
           ),
         ),
@@ -1280,7 +1484,8 @@ class _SectionTitle extends StatelessWidget {
         Text(
           trailing!,
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
+            color: AksesKelasColors.mutedOf(context),
+            fontWeight: FontWeight.w600,
             fontSize: 11,
           ),
         ),
@@ -1294,46 +1499,145 @@ class _MetricTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    this.onTap,
   });
   final AppIconName icon;
   final String label;
   final String value;
   final Color color;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AksesKelasColors.surfaceOf(context),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: AksesKelasColors.lineOf(context)),
+    ),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon(name: icon, color: color, size: 21),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AksesKelasColors.navyOf(context),
+              ),
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                color: AksesKelasColors.mutedOf(context),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DashboardListCard extends StatelessWidget {
+  const _DashboardListCard({required this.items});
+  final List<_DashboardItemRow> items;
+
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(8),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffe5ebf8)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x100d3170),
-          blurRadius: 8,
-          offset: Offset(0, 3),
-        ),
-      ],
+      color: AksesKelasColors.surfaceOf(context),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        AppIcon(name: icon, color: color, size: 23),
-        const SizedBox(height: 5),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: Color(0xff101a59),
-          ),
-        ),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10, color: Color(0xff34415f)),
-        ),
+        for (var i = 0; i < items.length; i++) ...[
+          items[i],
+          if (i < items.length - 1) const Divider(height: 1),
+        ],
       ],
+    ),
+  );
+}
+
+class _DashboardItemRow extends StatelessWidget {
+  const _DashboardItemRow({
+    required this.eyebrow,
+    required this.title,
+    required this.badge,
+    this.onTap,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String badge;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  eyebrow.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: AksesKelasColors.tealDarkOf(context),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AksesKelasColors.navyOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: AksesKelasColors.brandSoftOf(context),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(
+              badge,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AksesKelasColors.brandOf(context),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -1346,9 +1650,9 @@ class _ProgressCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xffe5ebf8)),
+      color: AksesKelasColors.surfaceOf(context),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Column(
       children: [
@@ -1364,17 +1668,17 @@ class _ProgressCard extends StatelessWidget {
                     value: metrics['progress_percent'] == null
                         ? 0
                         : (metrics['progress_percent'] as num) / 100,
-                    strokeWidth: 9,
-                    backgroundColor: const Color(0xffe8eef8),
-                    color: const Color(0xff16ae7c),
+                    strokeWidth: 8,
+                    backgroundColor: AksesKelasColors.brandSoftOf(context),
+                    color: AksesKelasColors.brandOf(context),
                   ),
                   Text(
                     metrics['progress_percent'] == null
                         ? '—'
                         : '${metrics['progress_percent']}%',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xff101a59),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AksesKelasColors.navyOf(context),
                     ),
                   ),
                 ],
@@ -1385,19 +1689,19 @@ class _ProgressCard extends StatelessWidget {
               child: Column(
                 children: [
                   _ProgressLine(
-                    label: 'Materi selesai',
-                    value: value(metrics['materials_completed']),
-                    color: const Color(0xff16ae7c),
+                    label: 'Materi tersedia',
+                    value: value(metrics['materials_total']),
+                    color: AksesKelasColors.brandOf(context),
                   ),
                   _ProgressLine(
                     label: 'Tugas selesai',
                     value: value(metrics['tasks_completed']),
-                    color: const Color(0xff0875f5),
+                    color: AksesKelasColors.tealDarkOf(context),
                   ),
                   _ProgressLine(
                     label: 'Evaluasi selesai',
                     value: value(metrics['evaluations_completed']),
-                    color: const Color(0xff8b45e8),
+                    color: AksesKelasColors.navyOf(context),
                   ),
                 ],
               ),
@@ -1432,12 +1736,19 @@ class _ProgressLine extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(fontSize: 11, color: Color(0xff34415f)),
+            style: TextStyle(
+              fontSize: 11,
+              color: AksesKelasColors.inkOf(context),
+            ),
           ),
         ),
         Text(
           value,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 11,
+            color: AksesKelasColors.navyOf(context),
+          ),
         ),
       ],
     ),
@@ -1453,18 +1764,21 @@ class _EmptyCard extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffe5ebf8)),
+      color: AksesKelasColors.surfaceOf(context),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Row(
       children: [
-        AppIcon(name: icon, color: const Color(0xff0875f5)),
+        AppIcon(name: icon, color: AksesKelasColors.brandOf(context)),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: Color(0xff69748c), fontSize: 12),
+            style: TextStyle(
+              color: AksesKelasColors.mutedOf(context),
+              fontSize: 12,
+            ),
           ),
         ),
       ],
@@ -1511,17 +1825,24 @@ class _StatusStrip extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: const Color(0xfffff4da),
+      color: AksesKelasColors.warningSoftOf(context),
       borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
       children: [
-        AppIcon(name: icon, size: 16, color: const Color(0xff885b00)),
+        AppIcon(
+          name: icon,
+          size: 16,
+          color: AksesKelasColors.warningOf(context),
+        ),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: 11, color: Color(0xff694900)),
+            style: TextStyle(
+              fontSize: 11,
+              color: AksesKelasColors.warningOf(context),
+            ),
           ),
         ),
         if (onRetry != null)

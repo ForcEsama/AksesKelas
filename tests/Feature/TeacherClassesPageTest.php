@@ -92,11 +92,12 @@ class TeacherClassesPageTest extends TestCase
 
         $html = $this->get(route('teacher.classes'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('<span class="teacher-nav-label min-w-0 flex-1"><span class="block break-words">Perkembangan Siswa</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>', $html);
         $this->assertStringContainsString('<span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Penyederhanaan Materi</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>', $html);
         $this->assertStringContainsString('<span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Accessibility Checker</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>', $html);
         $this->assertStringContainsString('href="'.route('teacher.evaluations.index').'"', $html);
-        $this->assertStringNotContainsString('href="/guru/notifikasi"', $html);
+        $this->assertStringContainsString('href="'.route('teacher.student-progress').'"', $html);
+        $this->assertStringContainsString('href="'.route('teacher.notifications').'"', $html);
+        $this->assertStringContainsString('href="'.route('teacher.profile').'"', $html);
     }
 
     public function test_edit_material_keeps_group_open_without_marking_a_picker_leaf_active(): void

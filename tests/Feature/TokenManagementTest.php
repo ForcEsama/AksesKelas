@@ -98,7 +98,7 @@ class TokenManagementTest extends TestCase
     {
         $this->actingAs($this->user, 'web')
             ->post('/logout')
-            ->assertRedirect('/login');
+            ->assertRedirect('/');
 
         $this->assertGuest('web');
     }

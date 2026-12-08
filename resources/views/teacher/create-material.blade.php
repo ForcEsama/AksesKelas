@@ -1,96 +1,82 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Buat Materi | AksesKelas</title>
-    @vite(['resources/css/app.css'])
-</head>
-<body>
-@include('components.lucide-sprite')
-<div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
-    @include('teacher.partials.sidebar')
-    <main class="min-w-0" id="konten-utama">
-        <a class="sr-only rounded-md bg-white px-4 py-3 text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50" href="#teacher-content">Lewati ke konten utama</a>
-        <header class="flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface px-4 sm:px-7 lg:px-10">
-            <button class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-open aria-controls="teacher-sidebar" aria-expanded="false" aria-label="Buka navigasi Guru"><x-icon name="menu" class="size-5" /><span class="hidden sm:inline">Menu</span></button>
-            <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ak-brand hover:bg-ak-brand-soft focus-visible:bg-ak-brand-soft" href="{{ route('teacher.materials', ['classId' => $classId]) }}"><x-icon name="arrow-left" class="size-5" /><span class="hidden sm:inline">Daftar materi</span><span class="sm:hidden">Kembali</span></a>
-            <div class="ml-auto text-right"><span class="block text-xs text-ak-muted">Guru</span><strong class="text-sm text-ak-navy">{{ $teacher->name }}</strong></div>
-        </header>
-        <div class="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10" id="teacher-content" tabindex="-1">
+<x-teacher.layout
+    title="Buat Materi"
+    :teacher-name="$teacher->name"
+    :back-href="route('teacher.materials', ['classId' => $classId])"
+    back-label="Daftar materi"
+>
+    <x-teacher.page-header
+        eyebrow="04 / Materi · Buat Baru"
+        title="Buat Materi"
+        subtitle="Materi akan tersimpan sebagai draft dan belum dapat dilihat oleh Siswa."
+    />
+
+    <div class="mx-auto w-full max-w-4xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
+        <section class="border-l-2 border-ak-brand pl-5" aria-labelledby="selected-class-title">
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">01 / Konteks kelas</p>
+            <h2 class="mt-1.5 text-xl font-semibold tracking-tight text-ak-navy" id="selected-class-title">{{ $classroom->name }}</h2>
+            <p class="mt-1 text-sm text-ak-muted">{{ $classroom->school?->name ?? 'Sekolah belum tersedia' }} · {{ $classroom->academic_year }}</p>
+        </section>
+
+        <form id="teacher-create-material-form" class="space-y-6 border-t border-ak-line pt-8" novalidate>
+            <div id="form-message" class="hidden border-l-2 border-ak-brand bg-ak-paper p-4 text-sm text-ak-navy" role="status" aria-live="polite"></div>
+
             <div>
-                <p class="text-sm text-ak-muted"><a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.dashboard') }}">Ruang Guru</a> / <a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.classes') }}">Kelas</a> / <a class="rounded-sm hover:text-ak-brand focus-visible:underline" href="{{ route('teacher.materials', ['classId' => $classId]) }}">Materi</a> / Buat</p>
-                <h1 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl">Buat Materi</h1>
-                <p class="mt-2 text-sm text-ak-muted">Materi akan tersimpan sebagai draft dan belum dapat dilihat oleh Siswa.</p>
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="class_subject_id">Mata pelajaran <span aria-hidden="true">*</span></label>
+                <select class="min-h-12 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="class_subject_id" name="class_subject_id" required aria-required="true" aria-describedby="error-class_subject_id">
+                    @foreach ($mappings as $mapping)
+                        <option value="{{ $mapping->id }}" @selected($selectedClassSubjectId === (int) $mapping->id)>{{ $mapping->subject?->code ? $mapping->subject->code.' — ' : '' }}{{ $mapping->subject?->name ?? 'Mata pelajaran belum tersedia' }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-class_subject_id" data-field-error="class_subject_id"></p>
             </div>
 
-            <section class="rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-6" aria-labelledby="selected-class-title">
-                <p class="text-xs font-semibold uppercase tracking-wide text-ak-muted">Kelas</p>
-                <h2 class="mt-1 text-lg font-semibold text-ak-navy" id="selected-class-title">{{ $classroom->name }}</h2>
-                <p class="mt-1 text-sm text-ak-muted">{{ $classroom->school?->name ?? 'Sekolah belum tersedia' }} · {{ $classroom->academic_year }}</p>
-            </section>
+            <div>
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="title">Judul materi <span aria-hidden="true">*</span></label>
+                <input class="min-h-12 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="title" name="title" type="text" maxlength="180" required aria-required="true" aria-describedby="error-title" autocomplete="off">
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-title" data-field-error="title"></p>
+            </div>
 
-            <form id="teacher-create-material-form" class="space-y-6 rounded-xl border border-ak-line bg-ak-surface p-5 sm:p-7" novalidate>
-                <div id="form-message" class="hidden rounded-lg border border-ak-line bg-ak-paper p-4 text-sm text-ak-navy" role="status" aria-live="polite"></div>
+            <div>
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="description">Deskripsi <span class="font-normal text-ak-muted">(opsional)</span></label>
+                <textarea class="min-h-24 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 py-2.5 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="description" name="description" maxlength="10000" aria-describedby="error-description"></textarea>
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-description" data-field-error="description"></p>
+            </div>
 
-                <div>
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="class_subject_id">Mata pelajaran <span aria-hidden="true">*</span></label>
-                    <select class="min-h-12 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="class_subject_id" name="class_subject_id" required aria-required="true" aria-describedby="error-class_subject_id">
-                        @foreach ($mappings as $mapping)
-                            <option value="{{ $mapping->id }}" @selected($selectedClassSubjectId === (int) $mapping->id)>{{ $mapping->subject?->code ? $mapping->subject->code.' — ' : '' }}{{ $mapping->subject?->name ?? 'Mata pelajaran belum tersedia' }}</option>
-                        @endforeach
-                    </select>
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-class_subject_id" data-field-error="class_subject_id"></p>
-                </div>
+            <div>
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="content_type">Format materi <span aria-hidden="true">*</span></label>
+                <select class="min-h-12 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="content_type" name="content_type" required aria-required="true" aria-describedby="error-content_type">
+                    @foreach ($contentTypes as $type)
+                        <option value="{{ $type }}">{{ ['text' => 'Teks', 'link' => 'Tautan', 'pdf' => 'PDF', 'image' => 'Gambar', 'video' => 'Video'][$type] ?? $type }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-content_type" data-field-error="content_type"></p>
+            </div>
 
-                <div>
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="title">Judul materi <span aria-hidden="true">*</span></label>
-                    <input class="min-h-12 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="title" name="title" type="text" maxlength="180" required aria-required="true" aria-describedby="error-title" autocomplete="off">
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-title" data-field-error="title"></p>
-                </div>
+            <div data-format-fields="text">
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="body">Isi materi <span aria-hidden="true">*</span></label>
+                <textarea class="min-h-48 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 py-2.5 text-sm leading-6 text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="body" name="body" maxlength="200000" aria-required="true" aria-describedby="error-body"></textarea>
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-body" data-field-error="body"></p>
+            </div>
 
-                <div>
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="description">Deskripsi <span class="font-normal text-ak-muted">(opsional)</span></label>
-                    <textarea class="min-h-24 w-full rounded-lg border border-ak-line bg-white px-3 py-2 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="description" name="description" maxlength="10000" aria-describedby="error-description"></textarea>
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-description" data-field-error="description"></p>
-                </div>
+            <div class="hidden" data-format-fields="link">
+                <label class="mb-2 block text-sm font-semibold text-ak-navy" for="external_url">URL materi <span aria-hidden="true">*</span></label>
+                <input class="min-h-12 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="external_url" name="external_url" type="url" inputmode="url" maxlength="2048" placeholder="https://contoh.id/materi" aria-required="true" aria-describedby="error-external_url">
+                <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-external_url" data-field-error="external_url"></p>
+                <p class="mt-1 text-sm text-ak-muted">Gunakan alamat HTTP atau HTTPS yang aman.</p>
+            </div>
 
-                <div>
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="content_type">Format materi <span aria-hidden="true">*</span></label>
-                    <select class="min-h-12 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="content_type" name="content_type" required aria-required="true" aria-describedby="error-content_type">
-                        @foreach ($contentTypes as $type)
-                            <option value="{{ $type }}">{{ ['text' => 'Teks', 'link' => 'Tautan', 'pdf' => 'PDF', 'image' => 'Gambar', 'video' => 'Video'][$type] ?? $type }}</option>
-                        @endforeach
-                    </select>
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-content_type" data-field-error="content_type"></p>
-                </div>
+            <div class="hidden border-l-2 border-ak-brand bg-ak-paper p-4 text-sm leading-6 text-ak-navy" data-format-fields="file">
+                Draft PDF, gambar, atau video dapat disimpan sekarang. Lampiran belum diunggah pada tahap ini dan akan tersedia pada tahap pengelolaan lampiran.
+            </div>
 
-                <div data-format-fields="text">
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="body">Isi materi <span aria-hidden="true">*</span></label>
-                    <textarea class="min-h-40 w-full rounded-lg border border-ak-line bg-white px-3 py-2 text-sm leading-6 text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="body" name="body" maxlength="200000" aria-required="true" aria-describedby="error-body"></textarea>
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-body" data-field-error="body"></p>
-                </div>
+            <div class="flex flex-col-reverse gap-3 border-t border-ak-line pt-6 sm:flex-row sm:justify-end">
+                <a class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('teacher.materials', ['classId' => $classId]) }}">Batal</a>
+                <button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-5 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy disabled:cursor-wait disabled:opacity-70" id="save-draft-button" type="submit"><span data-button-label>Simpan Draft</span></button>
+            </div>
+        </form>
+    </div>
 
-                <div class="hidden" data-format-fields="link">
-                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="external_url">URL materi <span aria-hidden="true">*</span></label>
-                    <input class="min-h-12 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="external_url" name="external_url" type="url" inputmode="url" maxlength="2048" placeholder="https://contoh.id/materi" aria-required="true" aria-describedby="error-external_url">
-                    <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-external_url" data-field-error="external_url"></p>
-                    <p class="mt-1 text-sm text-ak-muted">Gunakan alamat HTTP atau HTTPS yang aman.</p>
-                </div>
-
-                <div class="hidden rounded-lg border border-ak-line bg-ak-paper p-4 text-sm leading-6 text-ak-navy" data-format-fields="file">
-                    Draft PDF, gambar, atau video dapat disimpan sekarang. Lampiran belum diunggah pada tahap ini dan akan tersedia pada tahap pengelolaan lampiran.
-                </div>
-
-                <div class="flex flex-col-reverse gap-3 border-t border-ak-line pt-5 sm:flex-row sm:justify-end">
-                    <a class="inline-flex min-h-11 items-center justify-center rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('teacher.materials', ['classId' => $classId]) }}">Batal</a>
-                    <button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-ak-brand px-5 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-navy disabled:cursor-wait disabled:opacity-70" id="save-draft-button" type="submit"><span data-button-label>Simpan Draft</span></button>
-                </div>
-            </form>
-        </div>
-    </main>
-</div>
+    <x-slot:bodyEnd>
 <script>
 (() => {
     const form = document.getElementById('teacher-create-material-form');
@@ -254,5 +240,5 @@
     updateFormatFields();
 })();
 </script>
-</body>
-</html>
+    </x-slot:bodyEnd>
+</x-teacher.layout>

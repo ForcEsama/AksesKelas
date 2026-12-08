@@ -1,6 +1,9 @@
+import { registerPage } from './ak-lifecycle';
+
+registerPage('teacher-evaluation-grading', () => {
 const root = document.getElementById('evaluation-grading');
 
-if (root) {
+if (!root) return;
     const apiBase = root.dataset.apiBase;
     const feedback = document.getElementById('grading-feedback');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
@@ -66,4 +69,4 @@ if (root) {
         } catch (error) { root.innerHTML = `<p role="alert" class="border-y border-red-200 py-8">${esc(error.message)}</p>`; root.setAttribute('aria-busy', 'false'); }
     };
     root.dataset.attemptId ? renderSubmission(root.dataset.attemptId) : renderList();
-}
+});

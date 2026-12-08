@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\StudentAccessibilitySettingsController;
 use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentEngagementPageController;
 use App\Http\Controllers\StudentEvaluationsPageController;
 use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\TeacherClassesPageController;
 use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
 use App\Http\Controllers\TeacherEditMaterialPageController;
+use App\Http\Controllers\TeacherEngagementPageController;
 use App\Http\Controllers\TeacherEvaluationsPageController;
 use App\Http\Controllers\TeacherMaterialsPageController;
 use App\Http\Controllers\TeacherSubjectsPageController;
@@ -78,6 +80,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('material')
         ->middleware('role:teacher')
         ->name('teacher.materials.edit');
+    Route::get('/guru/perkembangan-siswa', [TeacherEngagementPageController::class, 'studentProgress'])
+        ->middleware('role:teacher')
+        ->name('teacher.student-progress');
+    Route::get('/guru/notifikasi', [TeacherEngagementPageController::class, 'notifications'])
+        ->middleware('role:teacher')
+        ->name('teacher.notifications');
+    Route::get('/guru/profil', [TeacherEngagementPageController::class, 'profile'])
+        ->middleware('role:teacher')
+        ->name('teacher.profile');
     Route::get('/dashboard', StudentDashboardController::class)
         ->middleware('role:student')
         ->name('student.dashboard');
@@ -115,6 +126,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/siswa/pengaturan-aksesibilitas/reset', [StudentAccessibilitySettingsController::class, 'reset'])
         ->middleware('role:student')
         ->name('student.accessibility-settings.reset');
+    Route::get('/progres', [StudentEngagementPageController::class, 'progress'])
+        ->middleware('role:student')
+        ->name('student.progress');
+    Route::get('/bookmark', [StudentEngagementPageController::class, 'bookmarks'])
+        ->middleware('role:student')
+        ->name('student.bookmarks');
+    Route::get('/notifikasi', [StudentEngagementPageController::class, 'notifications'])
+        ->middleware('role:student')
+        ->name('student.notifications');
+    Route::get('/profil', [StudentEngagementPageController::class, 'profile'])
+        ->middleware('role:student')
+        ->name('student.profile');
     Route::get('/auth/success', [WebAuthController::class, 'success'])->name('auth.success');
     Route::post('/logout', [WebAuthController::class, 'logout'])->name('logout');
 });

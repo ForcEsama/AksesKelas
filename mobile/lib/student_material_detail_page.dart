@@ -1,22 +1,25 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'accessibility_preferences.dart';
 import 'app_icon.dart';
+import 'app_theme.dart';
+import 'student_material_editorial.dart';
 import 'student_material_video.dart';
 import 'student_navigation_bar.dart';
 import 'student_accessibility_state.dart';
 
-const _mediumBlue = Color(0xff287f83);
-const _darkBlue = Color(0xff25243f);
-const _orange = Color(0xfff7ad19);
-const _surface = Color(0xfff3f7fa);
+const _mediumBlue = AksesKelasColors.brand;
+const _darkBlue = AksesKelasColors.navy;
+const _surface = AksesKelasColors.surface;
 
 enum _FailureKind {
   unauthorized,
@@ -80,11 +83,21 @@ class StudentMaterialDetailPage extends StatefulWidget {
       _StudentMaterialDetailPageState();
 }
 
+enum _MaterialLearningMode { standard, simplified, audio, visual }
+
 class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
+  static const _bookmarkStorageKey = 'akseskelas_student_bookmarks_v1';
+  static const _secureStorage = FlutterSecureStorage();
+  static final Set<String> _memoryBookmarks = <String>{};
+
   http.Client? _ownedClient;
   final Map<int, Future<Uint8List>> _attachmentBytes = {};
   final Map<int, Future<void>> _videoRangeChecks = {};
   Map<String, dynamic>? _material;
+  ParsedMaterialBody? _parsedBody;
+  _MaterialLearningMode _activeMode = _MaterialLearningMode.standard;
+  bool _bookmarked = false;
+  bool _completed = false;
   _DetailFailure? _failure;
   bool _loading = true;
   int _detailRequestVersion = 0;
@@ -192,8 +205,46 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         throw const _DetailFailure(_FailureKind.invalid);
       }
       if (!mounted || requestVersion != _detailRequestVersion) return;
+      final contentType = material['content_type']?.toString() ?? '';
+      final parsedBody = contentType == 'text'
+          ? ParsedMaterialBody.parse(material['body']?.toString())
+          : null;
+      final attachments = (material['attachments'] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      final preferences =
+          StudentAccessibilityScope.maybeOf(context)?.preferences ??
+          AccessibilityPreferences.defaults();
+      final hasSimplified = parsedBody?.hasSimplified ?? false;
+      final hasVisual =
+          parsedBody?.video != null ||
+          (parsedBody?.hasVisualNotes ?? false) ||
+          attachments.isNotEmpty;
+      final audioSupported =
+          contentType == 'text' ||
+          (material['description']?.toString().trim().isNotEmpty ?? false);
+      final initialMode =
+          preferences.preferredMaterialFormat == 'simplified' && hasSimplified
+          ? _MaterialLearningMode.simplified
+          : preferences.preferredMaterialFormat == 'visual' && hasVisual
+          ? _MaterialLearningMode.visual
+          : preferences.preferredMaterialFormat == 'audio' && audioSupported
+          ? _MaterialLearningMode.audio
+          : _MaterialLearningMode.standard;
+
+      final bookmarkId = material['id']?.toString() ?? widget.detailEndpoint.path;
+      final isBookmarked = material['is_bookmarked'] is bool
+          ? material['is_bookmarked'] as bool
+          : await _readBookmarkState(bookmarkId);
+      final isCompleted = material['is_completed'] == true;
+      if (!mounted || requestVersion != _detailRequestVersion) return;
+
       setState(() {
         _material = material;
+        _parsedBody = parsedBody;
+        _activeMode = initialMode;
+        _bookmarked = isBookmarked;
+        _completed = isCompleted;
         _loading = false;
       });
     } on _SessionHandled {
@@ -273,62 +324,157 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
   }
 
-  Widget _metadataChip(String label, AppIconName icon) => Container(
-    constraints: const BoxConstraints(maxWidth: 330),
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-    decoration: BoxDecoration(
-      color: const Color(0xffeaf7fa),
-      borderRadius: BorderRadius.circular(9),
-      border: Border.all(color: const Color(0xffcce7ed)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppIcon(name: icon, size: 16, color: _darkBlue),
-        const SizedBox(width: 7),
-        Flexible(
-          child: Text(
-            label,
-            style: const TextStyle(color: _darkBlue, fontSize: 12),
-          ),
+  Future<bool> _readBookmarkState(String materialKey) async {
+    try {
+      final raw = await _secureStorage.read(key: _bookmarkStorageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final keys = decoded.map((e) => '$e').toSet();
+          _memoryBookmarks
+            ..clear()
+            ..addAll(keys);
+          return keys.contains(materialKey);
+        }
+      }
+    } on PlatformException {
+      // Fallback to in-memory bookmark state in test or restricted environments
+    } catch (_) {
+      // Ignore malformed storage values and keep in-memory fallback
+    }
+    return _memoryBookmarks.contains(materialKey);
+  }
+
+  Uri _materialSubUri(String suffix) {
+    final normalizedPath = widget.detailEndpoint.path.replaceFirst(
+      RegExp(r'/+$'),
+      '',
+    );
+    return widget.detailEndpoint.replace(path: '$normalizedPath/$suffix');
+  }
+
+  Future<void> _toggleBookmark(String materialKey) async {
+    final nextValue = !_bookmarked;
+    setState(() => _bookmarked = nextValue);
+    try {
+      final res = await _client
+          .post(_materialSubUri('bookmark'), headers: _headers)
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final serverValue = body['data']?['bookmarked'] == true;
+        if (mounted) setState(() => _bookmarked = serverValue);
+      }
+    } catch (_) {
+      // Keep optimistic value + local cache when offline
+    }
+    if (_bookmarked) {
+      _memoryBookmarks.add(materialKey);
+    } else {
+      _memoryBookmarks.remove(materialKey);
+    }
+    try {
+      await _secureStorage.write(
+        key: _bookmarkStorageKey,
+        value: jsonEncode(_memoryBookmarks.toList()),
+      );
+    } on PlatformException {
+      // Keep in-memory state when platform storage is unavailable
+    } catch (_) {
+      // Keep in-memory state
+    }
+  }
+
+  Future<void> _toggleCompleted() async {
+    final nextValue = !_completed;
+    setState(() => _completed = nextValue);
+    try {
+      final res = await _client
+          .post(
+            _materialSubUri('progress'),
+            headers: {..._headers, 'Content-Type': 'application/json'},
+            body: jsonEncode({'is_completed': nextValue}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final serverValue = body['data']?['is_completed'] == true;
+        if (mounted) setState(() => _completed = serverValue);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _completed = !nextValue);
+    }
+  }
+
+  Widget _metadataBlock(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          color: AksesKelasColors.mutedOf(context),
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
         ),
-      ],
-    ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        value,
+        style: TextStyle(
+          color: AksesKelasColors.navyOf(context),
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ],
   );
 
-  Widget _section({required String title, required Widget child}) => Padding(
-    padding: const EdgeInsets.only(top: 20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 3,
-              height: 20,
-              decoration: BoxDecoration(
-                color: _orange,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
+  Widget _modeButton({
+    required _MaterialLearningMode mode,
+    required String label,
+    required bool available,
+  }) {
+    final selected = _activeMode == mode;
+    final brandSolid = AksesKelasColors.brandSolidOf(context);
+    return Material(
+      color: selected
+          ? brandSolid
+          : available
+          ? AksesKelasColors.surfaceOf(context)
+          : AksesKelasColors.paperOf(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+        side: BorderSide(
+          color: selected ? brandSolid : AksesKelasColors.lineOf(context),
+        ),
+      ),
+      child: InkWell(
+        onTap: available ? () => setState(() => _activeMode = mode) : null,
+        borderRadius: BorderRadius.circular(9),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            child: Center(
+              widthFactor: 1,
               child: Text(
-                title,
-                style: const TextStyle(
-                  color: _darkBlue,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? Colors.white
+                      : available
+                      ? AksesKelasColors.navyOf(context)
+                      : AksesKelasColors.mutedOf(context).withValues(alpha: 0.6),
                 ),
               ),
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
-        child,
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _failurePanel(_DetailFailure failure) => _DetailMessage(
     icon: AppIconName.alert,
@@ -527,89 +673,456 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
 
   Widget _renderMaterial(Map<String, dynamic> material) {
     final subject = material['subject'];
-    final subjectName = subject is Map<String, dynamic>
-        ? subject['name']?.toString()
-        : null;
-    final published = _formatDate(material['published_at']);
-    final metadata = <Widget>[
-      if (subjectName != null && subjectName.isNotEmpty)
-        _metadataChip(subjectName, AppIconName.book),
-      if (_classLabel() case final label? when label.isNotEmpty)
-        _metadataChip(label, AppIconName.school),
-      if (published != null)
-        _metadataChip('Diterbitkan $published', AppIconName.calendar),
-    ];
-    final description = material['description']?.toString();
+    final subjectName =
+        (subject is Map<String, dynamic> ? subject['name']?.toString() : null) ??
+        'Mata pelajaran belum tersedia';
+    final currentClass = _classLabel() ?? 'Kelas aktif';
+    final published = _formatDate(material['published_at']) ?? 'Belum tersedia';
+    final description = material['description']?.toString() ?? '';
     final body = material['body']?.toString() ?? '';
     final contentType = material['content_type']?.toString() ?? '';
     final attachments = (material['attachments'] as List)
         .whereType<Map<String, dynamic>>()
         .toList();
+    final parsed = _parsedBody;
+    final video = parsed?.video;
+    final hasSimplified = parsed?.hasSimplified ?? false;
+    final hasVisual =
+        video != null || (parsed?.hasVisualNotes ?? false) || attachments.isNotEmpty;
+    final audioSupported = contentType == 'text' || description.trim().isNotEmpty;
+    final bookmarkId = material['id']?.toString() ?? widget.detailEndpoint.path;
+    final preferences =
+        StudentAccessibilityScope.maybeOf(context)?.preferences ??
+        AccessibilityPreferences.defaults();
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xffdce9ef)),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _contentLabel(contentType),
-            style: const TextStyle(
-              color: _mediumBlue,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          decoration: BoxDecoration(
+            color: AksesKelasColors.paperOf(context),
+            border: Border(bottom: BorderSide(color: AksesKelasColors.lineOf(context))),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 2,
+                    color: AksesKelasColors.tealDarkOf(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _contentLabel(contentType).toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AksesKelasColors.tealDarkOf(context),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _toggleCompleted,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _completed
+                          ? AksesKelasColors.successSoftOf(context)
+                          : AksesKelasColors.surfaceOf(context),
+                      foregroundColor: _completed
+                          ? AksesKelasColors.successOf(context)
+                          : AksesKelasColors.navyOf(context),
+                      side: BorderSide(
+                        color: _completed
+                            ? AksesKelasColors.successOf(context)
+                            : AksesKelasColors.lineOf(context),
+                      ),
+                      minimumSize: const Size(44, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: AppIcon(
+                      name: AppIconName.check,
+                      size: 15,
+                      color: _completed
+                          ? AksesKelasColors.successOf(context)
+                          : AksesKelasColors.navyOf(context),
+                    ),
+                    label: Text(
+                      _completed ? 'Selesai' : 'Tandai selesai',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    onPressed: () => _toggleBookmark(bookmarkId),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _bookmarked
+                          ? AksesKelasColors.brandSoftOf(context)
+                          : AksesKelasColors.surfaceOf(context),
+                      foregroundColor: _bookmarked
+                          ? AksesKelasColors.brandOf(context)
+                          : AksesKelasColors.navyOf(context),
+                      side: BorderSide(
+                        color: _bookmarked
+                            ? AksesKelasColors.brandOf(context)
+                            : AksesKelasColors.lineOf(context),
+                      ),
+                      minimumSize: const Size(44, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    icon: AppIcon(
+                      name: AppIconName.bookmark,
+                      size: 16,
+                      color: _bookmarked
+                          ? AksesKelasColors.brandOf(context)
+                          : AksesKelasColors.navyOf(context),
+                    ),
+                    label: Text(
+                      _bookmarked ? 'Tersimpan' : 'Simpan penanda',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                material['title']?.toString() ?? 'Materi Pembelajaran',
+                style: TextStyle(
+                  color: AksesKelasColors.navyOf(context),
+                  fontSize: 25,
+                  height: 1.14,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 20,
+                runSpacing: 12,
+                children: [
+                  _metadataBlock('Mata pelajaran', subjectName),
+                  _metadataBlock('Kelas', currentClass),
+                  _metadataBlock('Diterbitkan', published),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _modeButton(
+                    mode: _MaterialLearningMode.standard,
+                    label: 'Mode Standar',
+                    available: true,
+                  ),
+                  _modeButton(
+                    mode: _MaterialLearningMode.simplified,
+                    label: 'Mode Sederhana',
+                    available: hasSimplified,
+                  ),
+                  _modeButton(
+                    mode: _MaterialLearningMode.audio,
+                    label: 'Audio (TTS)',
+                    available: audioSupported,
+                  ),
+                  _modeButton(
+                    mode: _MaterialLearningMode.visual,
+                    label: 'Visual & Video',
+                    available: hasVisual,
+                  ),
+                ],
+              ),
+              if (widget.onEvaluations != null) ...[
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: widget.onEvaluations,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(44, 42),
+                  ),
+                  icon: const AppIcon(
+                    name: AppIconName.arrowRight,
+                    size: 16,
+                    color: AksesKelasColors.brand,
+                  ),
+                  label: const Text('Lihat tugas & evaluasi'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        ..._buildModeSections(
+          material: material,
+          parsed: parsed,
+          video: video,
+          description: description,
+          body: body,
+          contentType: contentType,
+          attachments: attachments,
+          audioSpeed: preferences.audioPlaybackSpeed,
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  List<Widget> _buildModeSections({
+    required Map<String, dynamic> material,
+    required ParsedMaterialBody? parsed,
+    required ParsedMaterialVideo? video,
+    required String description,
+    required String body,
+    required String contentType,
+    required List<Map<String, dynamic>> attachments,
+    required double audioSpeed,
+  }) {
+    final sections = parsed?.sections;
+
+    if (_activeMode == _MaterialLearningMode.simplified) {
+      if (sections == null || !(parsed?.hasSimplified ?? false)) {
+        return const [
+          Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'Versi ringkas (Mode Sederhana) belum tersedia untuk materi ini.',
+              style: TextStyle(color: AksesKelasColors.muted),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            material['title']?.toString() ?? 'Materi Pembelajaran',
-            style: const TextStyle(
-              color: _darkBlue,
-              fontSize: 24,
-              height: 1.2,
-              fontWeight: FontWeight.w800,
+        ];
+      }
+      var idx = 1;
+      String next() => (idx++).toString().padLeft(2, '0');
+      return [
+        EditorialSectionBlock(
+          index: next(),
+          kicker: 'Mode sederhana',
+          title: 'Penjelasan ringkas & bertahap',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: const BoxDecoration(
+                  color: AksesKelasColors.paper,
+                  border: Border(
+                    left: BorderSide(color: AksesKelasColors.brand, width: 3),
+                  ),
+                ),
+                child: const Text(
+                  'Mode Sederhana memakai kalimat pendek dan satu ide per langkah. Konsep inti dan tujuan belajarnya tetap setara dengan Mode Standar.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.55,
+                    color: AksesKelasColors.ink,
+                  ),
+                ),
+              ),
+              EditorialProseBlocks(text: sections['MODE SEDERHANA']!),
+            ],
+          ),
+        ),
+        if (sections.containsKey('TUJUAN PEMBELAJARAN'))
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Capaian',
+            title: 'Tujuan pembelajaran',
+            child: EditorialProseBlocks(text: sections['TUJUAN PEMBELAJARAN']!),
+          ),
+        if (sections.containsKey('KONSEP KUNCI & GLOSARIUM'))
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Istilah',
+            title: 'Konsep kunci & glosarium',
+            child: EditorialProseBlocks(
+              text: sections['KONSEP KUNCI & GLOSARIUM']!,
             ),
           ),
-          if (metadata.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: metadata),
-          ],
-          if (description != null && description.trim().isNotEmpty)
-            _section(
-              title: 'Deskripsi',
-              child: StudentAccessibleParagraphs(text: description),
+        if (video != null)
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Video belajar',
+            title: 'Video pendukung',
+            child: EditorialVideoCard(video: video, onOpenUrl: _openExternal),
+          ),
+      ];
+    }
+
+    if (_activeMode == _MaterialLearningMode.audio) {
+      return [
+        EditorialSectionBlock(
+          index: '01',
+          kicker: 'Smart Reading',
+          title: 'Pembaca suara Bahasa Indonesia',
+          child: EditorialAudioTtsPanel(
+            detailEndpoint: widget.detailEndpoint,
+            token: widget.token,
+            initialSpeed: audioSpeed,
+          ),
+        ),
+      ];
+    }
+
+    if (_activeMode == _MaterialLearningMode.visual) {
+      var idx = 1;
+      String next() => (idx++).toString().padLeft(2, '0');
+      return [
+        EditorialSectionBlock(
+          index: next(),
+          kicker: 'Video belajar',
+          title: 'Video pembelajaran',
+          child: EditorialVideoCard(video: video, onOpenUrl: _openExternal),
+        ),
+        if (sections != null && (parsed?.hasVisualNotes ?? false))
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Panduan visual',
+            title: 'Deskripsi visual & diagram',
+            child: EditorialProseBlocks(
+              text: sections['SARAN VISUAL & MEDIA']!,
             ),
-          if (contentType == 'text')
-            _section(
-              title: 'Isi materi',
-              child: StudentAccessibleParagraphs(
-                text: body.isEmpty ? 'Konten materi belum tersedia.' : body,
+          ),
+        if (attachments.isNotEmpty)
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Lampiran visual',
+            title: 'Media materi (${attachments.length})',
+            child: Column(
+              children: [
+                for (final attachment in attachments)
+                  _attachmentCard(attachment, contentType),
+              ],
+            ),
+          ),
+      ];
+    }
+
+    // Mode Standar: exact 8-section website order + attachments
+    var idx = 1;
+    String next() => (idx++).toString().padLeft(2, '0');
+    final blocks = <Widget>[];
+
+    if (description.trim().isNotEmpty) {
+      blocks.add(
+        EditorialSectionBlock(
+          index: next(),
+          kicker: 'Ringkasan',
+          title: 'Deskripsi',
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(left: 12),
+            decoration: const BoxDecoration(
+              border: Border(
+                left: BorderSide(color: AksesKelasColors.brand, width: 3),
               ),
             ),
-          if (contentType == 'link') _linkContent(material['external_url']),
-          _section(
-            title: attachments.isEmpty
-                ? 'Lampiran'
-                : 'Lampiran (${attachments.length})',
-            child: attachments.isEmpty
-                ? const Text(
-                    'Materi ini tidak memiliki lampiran.',
-                    style: TextStyle(color: Color(0xff496978)),
-                  )
-                : Column(
-                    children: [
-                      for (final attachment in attachments)
-                        _attachmentCard(attachment, contentType),
-                    ],
-                  ),
+            child: StudentAccessibleParagraphs(text: description),
           ),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+
+    if (contentType == 'text') {
+      if (sections != null) {
+        const structuredOrder = <(String, String, String)>[
+          ('INFORMASI MATERI', 'Identitas', 'Informasi materi'),
+          ('TUJUAN PEMBELAJARAN', 'Capaian', 'Tujuan pembelajaran'),
+          ('PENJELASAN MATERI', 'Mode standar', 'Pembahasan mendalam & contoh'),
+          ('KONSEP KUNCI & GLOSARIUM', 'Istilah', 'Konsep kunci & glosarium'),
+          (
+            'RANGKUMAN & PERTANYAAN ULASAN',
+            'Refleksi',
+            'Rangkuman & pertanyaan ulasan',
+          ),
+          ('REFERENSI KURIKULUM', 'Sumber resmi', 'Referensi buku & CP Fase D'),
+        ];
+
+        for (final (key, kicker, heading) in structuredOrder) {
+          final content = sections[key];
+          if (content == null || content.isEmpty) continue;
+          blocks.add(
+            EditorialSectionBlock(
+              index: next(),
+              kicker: kicker,
+              title: heading,
+              child: EditorialProseBlocks(text: content),
+            ),
+          );
+          if (key == 'PENJELASAN MATERI' && video != null) {
+            blocks.add(
+              EditorialSectionBlock(
+                index: next(),
+                kicker: 'Video belajar',
+                title: 'Video pembelajaran terkait',
+                child: EditorialVideoCard(
+                  video: video,
+                  onOpenUrl: _openExternal,
+                ),
+              ),
+            );
+          }
+        }
+      } else {
+        blocks.add(
+          EditorialSectionBlock(
+            index: next(),
+            kicker: 'Bacaan',
+            title: 'Isi materi',
+            child: body.trim().isEmpty
+                ? const Text(
+                    'Konten materi belum tersedia.',
+                    style: TextStyle(color: AksesKelasColors.muted),
+                  )
+                : EditorialProseBlocks(text: body),
+          ),
+        );
+      }
+    } else if (contentType == 'link') {
+      blocks.add(_linkContent(material['external_url'], index: next()));
+    }
+
+    if (attachments.isNotEmpty) {
+      blocks.add(
+        EditorialSectionBlock(
+          index: next(),
+          kicker: 'Berkas pendukung',
+          title: attachments.length > 1
+              ? 'Lampiran (${attachments.length})'
+              : 'Lampiran',
+          child: Column(
+            children: [
+              for (final attachment in attachments)
+                _attachmentCard(attachment, contentType),
+            ],
+          ),
+        ),
+      );
+    } else if (const {'pdf', 'image', 'video'}.contains(contentType) ||
+        sections == null) {
+      blocks.add(
+        EditorialSectionBlock(
+          index: next(),
+          kicker: 'Berkas pendukung',
+          title: 'Lampiran',
+          child: const Text(
+            'Materi ini tidak memiliki lampiran.',
+            style: TextStyle(color: AksesKelasColors.muted, fontSize: 13),
+          ),
+        ),
+      );
+    }
+
+    return blocks;
   }
 
   String _contentLabel(String type) => switch (type) {
@@ -621,19 +1134,24 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     _ => 'Materi',
   };
 
-  Widget _linkContent(Object? value) {
+  Widget _linkContent(Object? value, {required String index}) {
     final uri = _safeHttpUri(value);
-    return _section(
+    return EditorialSectionBlock(
+      index: index,
+      kicker: 'Sumber eksternal',
       title: 'Tautan materi',
       child: uri != null
-          ? Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SelectableText(
                   uri.toString(),
-                  style: const TextStyle(color: _darkBlue, height: 1.5),
+                  style: const TextStyle(
+                    color: AksesKelasColors.ink,
+                    height: 1.5,
+                  ),
                 ),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => _openExternal(uri),
                   icon: const AppIcon(name: AppIconName.externalLink),
@@ -643,7 +1161,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             )
           : const Text(
               'Tautan tidak tersedia atau tidak menggunakan HTTP/HTTPS.',
-              style: TextStyle(color: _darkBlue),
+              style: TextStyle(color: AksesKelasColors.muted),
             ),
     );
   }
@@ -713,7 +1231,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             onRefresh: _loadDetail,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              padding: EdgeInsets.zero,
               children: [_renderMaterial(_material!)],
             ),
           ),

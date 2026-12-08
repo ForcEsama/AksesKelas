@@ -1,6 +1,9 @@
+import { registerPage } from './ak-lifecycle';
+
+registerPage('admin', () => {
 const root = document.querySelector('#admin-content');
 
-if (root) {
+if (!root) return;
     const section = root.dataset.section;
     const view = document.querySelector('#admin-view');
     const headingActions = document.querySelector('#admin-heading-actions');
@@ -591,4 +594,8 @@ if (root) {
     });
 
     loadPage();
-}
+
+    return () => {
+        adminStylingObserver.disconnect();
+    };
+});

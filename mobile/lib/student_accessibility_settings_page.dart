@@ -6,14 +6,13 @@ import 'package:http/http.dart' as http;
 
 import 'accessibility_preferences.dart';
 import 'app_icon.dart';
+import 'app_theme.dart';
 import 'student_navigation_bar.dart';
 import 'student_accessibility_state.dart';
 
-const _settingsPaper = Color(0xfff7faf9);
-const _settingsSurface = Color(0xffffffff);
-const _settingsBlue = Color(0xff287f83);
-const _settingsNavy = Color(0xff25243f);
-const _settingsMuted = Color(0xff52636b);
+const _settingsBlue = AksesKelasColors.brand;
+const _settingsNavy = AksesKelasColors.navy;
+const _settingsMuted = AksesKelasColors.muted;
 
 class StudentAccessibilitySettingsPage extends StatefulWidget {
   const StudentAccessibilitySettingsPage({
@@ -359,11 +358,11 @@ class _StudentAccessibilitySettingsPageState
     decoration: InputDecoration(
       labelText: label,
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AksesKelasColors.surfaceOf(context),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xffd9e5e4)),
+        borderSide: BorderSide(color: AksesKelasColors.lineOf(context)),
       ),
     ),
     items: [
@@ -378,17 +377,17 @@ class _StudentAccessibilitySettingsPageState
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: _settingsSurface,
+          color: AksesKelasColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xffdce9ef)),
+          border: Border.all(color: AksesKelasColors.lineOf(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               title,
-              style: const TextStyle(
-                color: _settingsNavy,
+              style: TextStyle(
+                color: AksesKelasColors.navyOf(context),
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),
@@ -416,14 +415,16 @@ class _StudentAccessibilitySettingsPageState
       _ => 12.0,
     };
     final highContrast = preferences.contrastMode == 'high';
-    final ink = highContrast ? Colors.black : _settingsNavy;
-    final background = highContrast ? Colors.white : const Color(0xfff7faf9);
+    final ink = highContrast ? Colors.black : AksesKelasColors.navyOf(context);
+    final background =
+        highContrast ? Colors.white : AksesKelasColors.paperOf(context);
     final fontFamily = preferences.fontFamily == 'system'
         ? 'Roboto'
-        : 'Poppins';
+        : AksesKelasTheme.fontFamily;
     final bodyStyle = TextStyle(
       color: ink,
       fontFamily: fontFamily,
+      fontFamilyFallback: AksesKelasTheme.fontFallback,
       fontSize: 15 * scale,
       height: lineHeight,
     );
@@ -433,35 +434,38 @@ class _StudentAccessibilitySettingsPageState
       decoration: BoxDecoration(
         color: background,
         border: Border.all(
-          color: highContrast ? Colors.black : const Color(0xffdce9ef),
+          color: highContrast ? Colors.black : AksesKelasColors.lineOf(context),
           width: highContrast ? 2 : 1,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Pratinjau tampilan',
             style: TextStyle(
-              color: _settingsNavy,
+              color: highContrast ? Colors.black : AksesKelasColors.navyOf(context),
               fontSize: 17,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Contoh materi · perubahan belum disimpan',
-            style: TextStyle(color: _settingsMuted, fontSize: 12),
+            style: TextStyle(
+              color: highContrast ? Colors.black87 : AksesKelasColors.mutedOf(context),
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 14),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: highContrast ? Colors.white : AksesKelasColors.surfaceOf(context),
               border: Border.all(
-                color: highContrast ? Colors.black : const Color(0xffdce9ef),
+                color: highContrast ? Colors.black : AksesKelasColors.lineOf(context),
                 width: highContrast ? 2 : 1,
               ),
               borderRadius: BorderRadius.circular(12),
@@ -567,7 +571,10 @@ class _StudentAccessibilitySettingsPageState
               _selectField(
                 label: 'Jenis huruf',
                 value: preferences.fontFamily,
-                options: const {'poppins': 'Poppins', 'system': 'Font sistem'},
+                options: const {
+                  'poppins': 'Plus Jakarta Sans',
+                  'system': 'Font sistem',
+                },
                 onChanged: (value) => value == null
                     ? null
                     : _change(preferences.copyWith(fontFamily: value)),
@@ -685,10 +692,10 @@ class _StudentAccessibilitySettingsPageState
   Widget build(BuildContext context) {
     final preferences = _draft;
     return Scaffold(
-      backgroundColor: _settingsPaper,
+      backgroundColor: AksesKelasColors.paperOf(context),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: _settingsNavy,
+        backgroundColor: AksesKelasColors.surfaceOf(context),
+        foregroundColor: AksesKelasColors.navyOf(context),
         title: const Text(
           'Pengaturan Aksesibilitas',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
@@ -702,9 +709,9 @@ class _StudentAccessibilitySettingsPageState
           IconButton(
             tooltip: 'Muat preferensi terbaru',
             onPressed: _loading || _busy ? null : _refreshPreferences,
-            icon: const AppIcon(
+            icon: AppIcon(
               name: AppIconName.refresh,
-              color: _settingsBlue,
+              color: AksesKelasColors.brandOf(context),
             ),
           ),
         ],

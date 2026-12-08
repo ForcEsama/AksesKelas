@@ -5,12 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Autentikasi {{ $roleLabel }} | AksesKelas</title>
+    <x-theme-init />
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
 @include('components.lucide-sprite')
 <main class="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-4 py-10 sm:px-8">
-    <a class="mb-8 flex min-h-11 w-fit items-center gap-3 rounded-lg text-ak-navy" href="{{ route('auth.success') }}" aria-label="AksesKelas"><span class="grid size-10 place-items-center rounded-xl bg-ak-brand text-white"><x-icon name="book-open" class="size-6" /></span><span><strong class="block">AksesKelas</strong><small class="text-ak-muted">Pembelajaran Digital Inklusif</small></span></a>
+    <div class="mb-8 flex max-w-2xl items-center justify-between gap-4">
+        <a class="flex min-h-11 w-fit items-center gap-3 rounded-lg no-underline" href="{{ route('auth.success') }}" aria-label="AksesKelas"><x-brand-logo size="lg" /></a>
+        <x-theme-toggle />
+    </div>
     <section class="max-w-2xl rounded-2xl border border-ak-line bg-ak-surface p-6 shadow-sm sm:p-10" aria-labelledby="success-title">
         <span class="grid size-12 place-items-center rounded-full bg-ak-teal-soft text-ak-teal-dark"><x-icon name="circle-check" class="size-6" /></span>
         <p class="mt-6 text-sm font-medium text-ak-teal-dark">Sesi aman dan aktif</p>

@@ -104,7 +104,7 @@ class RbacFeatureTest extends TestCase
             'password' => $this->password,
         ])->assertRedirect('/auth/success');
         $this->get('/auth/success')->assertRedirect('/dashboard');
-        $this->post('/logout')->assertRedirect('/login');
+        $this->post('/logout')->assertRedirect('/');
 
         Auth::forgetGuards();
         $multiRole = $this->makeUser('student');

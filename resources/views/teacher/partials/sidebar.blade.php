@@ -22,8 +22,8 @@
     .teacher-sidebar { z-index: 40; min-width: 0; }
     .teacher-sidebar .teacher-nav-link { min-width: 0; max-width: 100%; }
     .teacher-sidebar button, .teacher-sidebar a { -webkit-tap-highlight-color: transparent; }
-    .teacher-sidebar :focus-visible, [data-sidebar-open]:focus-visible { outline: 2px solid #429EBD; outline-offset: 2px; }
-    .teacher-sidebar .teacher-nav-link[aria-current="page"] { background: #e8f3f8; color: #053F5C; }
+    .teacher-sidebar :focus-visible, [data-sidebar-open]:focus-visible { outline: 2px solid var(--color-ak-brand); outline-offset: 2px; }
+    .teacher-sidebar .teacher-nav-link[aria-current="page"] { background: var(--color-ak-brand-soft); color: var(--color-ak-brand); font-weight: 600; }
     .teacher-sidebar .teacher-nav-link[aria-disabled="true"] { cursor: not-allowed; opacity: .72; }
     .teacher-sidebar .teacher-nav-label, .teacher-sidebar .teacher-brand-copy,
     .teacher-sidebar .teacher-section-label, .teacher-sidebar .teacher-submenu-label,
@@ -40,7 +40,7 @@
     .teacher-app-shell[data-sidebar-collapsed="true"] .teacher-nav-toggle,
     .teacher-app-shell[data-sidebar-collapsed="true"] .teacher-logout { justify-content: center; padding-inline: .5rem; }
     .teacher-app-shell[data-sidebar-collapsed="true"] .teacher-submenu-label { display: inline; }
-    .teacher-app-shell[data-sidebar-collapsed="true"] .teacher-submenu { position: absolute; z-index: 50; top: 0; left: calc(100% + .5rem); width: 14rem; padding: .5rem; border: 1px solid #dbe5ee; border-radius: .75rem; background: white; box-shadow: 0 12px 30px rgb(5 63 92 / 14%); }
+    .teacher-app-shell[data-sidebar-collapsed="true"] .teacher-submenu { position: absolute; z-index: 50; top: 0; left: calc(100% + .5rem); width: 14rem; padding: .5rem; border: 1px solid var(--color-ak-line); border-radius: .75rem; background: var(--color-ak-surface); box-shadow: 0 12px 30px rgb(23 37 84 / 12%); }
     @media (max-width: 1023px) {
         .teacher-sidebar-backdrop[data-open="true"] { display: block; position: fixed; inset: 0; z-index: 39; background: rgb(5 30 45 / 42%); }
         .teacher-sidebar { position: fixed; inset: 0 auto 0 0; width: min(19rem, calc(100vw - 3rem)); height: 100dvh; max-height: none; transform: translateX(-105%); transition: transform .2s ease; box-shadow: 12px 0 32px rgb(5 63 92 / 15%); }
@@ -65,8 +65,8 @@
 <aside class="teacher-sidebar flex h-screen min-h-0 flex-col border-r border-ak-line bg-ak-surface px-4 py-5 lg:sticky lg:top-0 lg:h-screen lg:px-4 lg:py-6" aria-label="Navigasi Guru" id="teacher-sidebar" data-sidebar-drawer data-open="false">
     <div class="mb-5 flex min-h-11 shrink-0 items-center justify-between gap-2 px-1 lg:mb-7">
         <a class="flex min-h-11 min-w-0 items-center gap-3 font-semibold text-ak-navy" href="{{ route('teacher.dashboard') }}" aria-label="AksesKelas, Ringkasan Guru" title="AksesKelas, Ringkasan Guru">
-            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-ak-brand text-white"><x-icon name="book-open" class="size-6" /></span>
-            <span class="teacher-brand-copy min-w-0"><strong class="block">AksesKelas</strong><small class="font-normal text-ak-muted">Ruang kerja guru</small></span>
+            <img class="size-9 shrink-0 rounded-lg object-contain" src="{{ asset('images/logo/akseskelas-icon.png') }}" alt="" width="36" height="36">
+            <span class="teacher-brand-copy min-w-0"><strong class="block text-sm font-semibold tracking-tight text-ak-navy">AksesKelas</strong><small class="block text-[11px] font-medium text-ak-muted">Ruang kerja guru</small></span>
         </a>
         <button class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-ak-navy hover:bg-ak-brand-soft lg:hidden" type="button" data-sidebar-close aria-label="Tutup navigasi" title="Tutup navigasi">
             <x-icon name="x" class="size-5" />
@@ -117,11 +117,15 @@
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand {{ $onEvaluations ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('teacher.evaluations.index') }}" @if ($onEvaluations) aria-current="page" @endif aria-label="Evaluasi dan Penilaian" title="Evaluasi dan Penilaian">
                     <x-icon name="clipboard-list" class="size-5 shrink-0" /><span class="teacher-nav-label">Evaluasi &amp; Penilaian</span>
                 </a></li>
-                @foreach ([['Perkembangan Siswa', 'chart-no-axes-combined'], ['Notifikasi', 'bell'], ['Profil', 'user-round']] as [$label, $icon])
-                    <li><button class="teacher-nav-link flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-ak-muted" type="button" disabled aria-disabled="true" aria-label="{{ $label }}, segera hadir" title="{{ $label }} — Segera hadir">
-                        <x-icon :name="$icon" class="size-5 shrink-0" /><span class="teacher-nav-label min-w-0 flex-1"><span class="block break-words">{{ $label }}</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>
-                    </button></li>
-                @endforeach
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.student-progress') }}" @if (request()->routeIs('teacher.student-progress')) aria-current="page" @endif aria-label="Perkembangan Siswa" title="Perkembangan Siswa">
+                    <x-icon name="chart-no-axes-combined" class="size-5 shrink-0" /><span class="teacher-nav-label">Perkembangan Siswa</span>
+                </a></li>
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.notifications') }}" @if (request()->routeIs('teacher.notifications')) aria-current="page" @endif aria-label="Notifikasi" title="Notifikasi">
+                    <x-icon name="bell" class="size-5 shrink-0" /><span class="teacher-nav-label">Notifikasi</span>
+                </a></li>
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.profile') }}" @if (request()->routeIs('teacher.profile')) aria-current="page" @endif aria-label="Profil" title="Profil">
+                    <x-icon name="user-round" class="size-5 shrink-0" /><span class="teacher-nav-label">Profil</span>
+                </a></li>
             </ul>
         </section>
     </nav>
@@ -163,12 +167,13 @@
         if (restoreFocus && previousFocus instanceof HTMLElement) previousFocus.focus();
     };
 
-    document.addEventListener('click', (event) => {
+    const handleOpenClick = (event) => {
         const trigger = event.target.closest('[data-sidebar-open]');
         if (!trigger) return;
         trigger.setAttribute('aria-expanded', 'true');
         openDrawer();
-    });
+    };
+    document.addEventListener('click', handleOpenClick);
     closeButton?.addEventListener('click', () => closeDrawer());
     backdrop.addEventListener('click', () => closeDrawer());
     sidebar.addEventListener('click', (event) => {
@@ -195,7 +200,7 @@
         });
     });
 
-    document.addEventListener('keydown', (event) => {
+    const handleKeydown = (event) => {
         if (!mobile() || sidebar.dataset.open !== 'true') return;
         if (event.key === 'Escape') {
             closeDrawer();
@@ -208,15 +213,24 @@
         const last = focusable[focusable.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    });
+    };
+    document.addEventListener('keydown', handleKeydown);
 
-    window.addEventListener('resize', () => {
+    const handleResize = () => {
         if (!mobile()) {
             closeDrawer(false);
             sidebar.inert = false;
         } else if (sidebar.dataset.open !== 'true') {
             sidebar.inert = true;
         }
+    };
+    window.addEventListener('resize', handleResize);
+
+    window.akOnCleanup?.(() => {
+        document.removeEventListener('click', handleOpenClick);
+        document.removeEventListener('keydown', handleKeydown);
+        window.removeEventListener('resize', handleResize);
+        document.body.classList.remove('overflow-hidden');
     });
 })();
 </script>

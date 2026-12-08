@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'accessibility_preferences.dart';
+import 'app_theme.dart';
 
 /// Holds server-confirmed preferences only for the currently authenticated student.
 class StudentAccessibilityState extends ChangeNotifier {
@@ -254,7 +255,7 @@ class StudentAccessibilityPresentation extends StatelessWidget {
         : baseTheme.colorScheme;
     final fontFamily = preferences.fontFamily == 'system'
         ? 'Roboto'
-        : 'Poppins';
+        : AksesKelasTheme.fontFamily;
     final baseTextTheme = baseTheme.textTheme.apply(
       fontFamily: fontFamily,
       bodyColor: highContrast ? Colors.black : null,
@@ -306,7 +307,7 @@ class StudentAccessibilityPresentation extends StatelessWidget {
               )
             : null,
         focusedBorder: const OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xff053f5c), width: 2.5),
+          borderSide: BorderSide(color: AksesKelasColors.brand, width: 2.5),
         ),
       ),
       dividerColor: highContrast ? Colors.black : null,
