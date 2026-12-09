@@ -5,6 +5,7 @@ import 'package:akseskelas_mobile/student_material_detail_page.dart';
 import 'package:akseskelas_mobile/student_materials_page.dart';
 import 'package:akseskelas_mobile/student_material_video.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -154,7 +155,18 @@ String _pdf() {
 }
 
 void main() {
-  setUp(() => _fakeVideos.clear());
+  const secureStorageChannel = MethodChannel(
+    'plugins.it_nomads.com/flutter_secure_storage',
+  );
+  setUp(() {
+    _fakeVideos.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secureStorageChannel, (call) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secureStorageChannel, null);
+  });
 
   testWidgets('loads detail with API data and preserves text line breaks', (
     tester,
@@ -174,7 +186,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Materi IPA untuk kelas VII.'), findsOneWidget);
-    expect(find.text('Baris pertama\nBaris kedua'), findsOneWidget);
+    expect(find.text('Baris pertama'), findsOneWidget);
+    expect(find.text('Baris kedua'), findsOneWidget);
     expect(find.text('Nama Guru'), findsNothing);
   });
 
@@ -251,7 +264,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Detail Materi'), findsOneWidget);
-    expect(find.text('Baris pertama\nBaris kedua'), findsOneWidget);
+    expect(find.text('Baris pertama'), findsOneWidget);
+    expect(find.text('Baris kedua'), findsOneWidget);
   });
 
   testWidgets('shows an explicit empty state when there are no attachments', (

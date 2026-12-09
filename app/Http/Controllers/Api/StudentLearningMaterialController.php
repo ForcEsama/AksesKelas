@@ -9,15 +9,12 @@ use App\Models\LearningMaterial;
 use App\Models\LearningMaterialAttachment;
 use App\Models\StudentMaterialBookmark;
 use App\Models\StudentMaterialProgress;
-use App\Services\LearningMaterialAudioService;
 use App\Services\LearningMaterialService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Validation\Rule;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 class StudentLearningMaterialController extends Controller
@@ -81,9 +78,7 @@ class StudentLearningMaterialController extends Controller
     }
 
     public function audio(
-        Request $request,
         LearningMaterial $material,
-        LearningMaterialAudioService $audioService,
     ): Response {
         try {
             Gate::authorize('view', $material);
@@ -91,22 +86,9 @@ class StudentLearningMaterialController extends Controller
             return ApiResponse::error($exception->getMessage(), 409);
         }
 
-        $validated = $request->validate([
-            'voice' => ['nullable', 'string', Rule::in(array_keys(LearningMaterialAudioService::VOICES))],
-        ]);
-
-        $voiceKey = $validated['voice'] ?? 'female';
-        set_time_limit(120);
-
-        try {
-            $audioPath = $audioService->resolveAudioFile($material, $voiceKey);
-        } catch (RuntimeException $exception) {
-            return ApiResponse::error($exception->getMessage(), 503);
-        }
-
-        return response()->file($audioPath, [
-            'Content-Type' => 'audio/mpeg',
-            'Cache-Control' => 'private, max-age=3600',
-        ]);
+        return ApiResponse::error(
+            'Audio server tidak tersedia. Gunakan pembaca suara lokal pada perangkat Anda.',
+            503,
+        );
     }
 }

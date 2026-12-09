@@ -23,7 +23,7 @@ import 'student_evaluations_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://192.168.18.31:8000/api',
+  defaultValue: 'http://10.0.2.2:8000/api',
 );
 
 abstract final class _LoginColors {
@@ -72,9 +72,8 @@ class _AksesKelasAppState extends State<AksesKelasApp> {
         themeMode: _themeController.mode,
         onGenerateRoute: (settings) => MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => LoginPage(
-            initialDeepLink: AppDeepLink.parse(settings.name),
-          ),
+          builder: (_) =>
+              LoginPage(initialDeepLink: AppDeepLink.parse(settings.name)),
         ),
       ),
     ),
@@ -433,8 +432,8 @@ class _LoginPageState extends State<LoginPage> {
     Widget? suffixIcon,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    final fill = Theme.of(context).inputDecorationTheme.fillColor ??
-        colorScheme.surface;
+    final fill =
+        Theme.of(context).inputDecorationTheme.fillColor ?? colorScheme.surface;
     return InputDecoration(
       labelText: label,
       hintText: hint,
@@ -951,7 +950,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             endpoint: Uri.parse('$_apiRoot/student/evaluations'),
             onSessionInvalid: widget.onSessionInvalid,
             onLogout: widget.onLogout,
-            onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
+            onHome: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
             onClass: _openClass,
             onMaterials: _openMaterials,
             client: widget.client,
@@ -1109,7 +1109,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).appBarTheme.backgroundColor ??
+        backgroundColor:
+            Theme.of(context).appBarTheme.backgroundColor ??
             colorScheme.surface,
         title: Text(
           'AksesKelas',
@@ -1321,9 +1322,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                             (item['subject_name'] as String?) ??
                             'Mata pelajaran',
                         title: (item['title'] as String?) ?? 'Aktivitas',
-                        badge:
-                            (item['status_label'] as String?) ??
-                            'Tercatat',
+                        badge: (item['status_label'] as String?) ?? 'Tercatat',
                       ),
                   ],
                 ),

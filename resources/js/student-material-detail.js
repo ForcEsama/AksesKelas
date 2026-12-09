@@ -427,14 +427,9 @@ if (!detailRoot) return;
                 'Smart Reading',
                 'Pembaca suara Bahasa Indonesia',
                 `<div class="border border-ak-line bg-ak-paper p-5 sm:p-6" data-tts-panel>` +
-                `<p class="text-sm leading-6 text-ak-ink">Dengarkan isi materi dengan suara Bahasa Indonesia yang sama di semua browser (Chrome, Edge, Brave, maupun HP). Audio tidak diputar otomatis.</p>` +
+                `<p class="text-sm leading-6 text-ak-ink">Pembacaan memakai suara Bahasa Indonesia yang tersedia secara lokal di perangkat. Teks tidak dikirim oleh AksesKelas ke server. Jika suara lokal tidak tersedia, pembacaan dinonaktifkan.</p>` +
                 `<p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ak-teal-dark" data-tts-status aria-live="polite">Status: Siap diputar</p>` +
-                `<div class="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-end">` +
-                `<fieldset class="min-w-0"><legend class="text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy">Pilih suara</legend>` +
-                `<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">` +
-                `<label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-ink transition-colors hover:border-ak-brand has-checked:border-ak-brand has-checked:bg-ak-brand-soft has-checked:font-semibold has-checked:text-ak-navy"><input class="size-4 accent-ak-brand" type="radio" name="tts-voice-choice" value="female" checked><span>Gadis (Perempuan)</span></label>` +
-                `<label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-ak-line bg-ak-surface px-3.5 text-sm text-ak-ink transition-colors hover:border-ak-brand has-checked:border-ak-brand has-checked:bg-ak-brand-soft has-checked:font-semibold has-checked:text-ak-navy"><input class="size-4 accent-ak-brand" type="radio" name="tts-voice-choice" value="male"><span>Ardi (Laki-laki)</span></label>` +
-                `</div></fieldset>` +
+                `<div class="mt-5 grid max-w-xs gap-4">` +
                 `<label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy" for="tts-speed">Kecepatan<select class="min-h-11 rounded-lg border border-ak-line bg-white px-3 text-sm font-normal normal-case tracking-normal text-ak-ink" id="tts-speed" data-tts-speed>${speedOptions}</select></label>` +
                 `</div>` +
                 `<div class="mt-5 flex flex-wrap items-center gap-2.5">` +
@@ -442,7 +437,6 @@ if (!detailRoot) return;
                 `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-pause disabled>Jeda</button>` +
                 `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-restart disabled>Ulangi dari awal</button>` +
                 `</div>` +
-                `<audio class="mt-5 hidden w-full" controls preload="none" data-tts-audio aria-label="Pemutar audio materi Bahasa Indonesia"></audio>` +
                 `</div>`
             );
         }
@@ -488,17 +482,15 @@ if (!detailRoot) return;
     }
 
     function buildSpeechText(material, sections) {
-        const raw = sections
-            ? [
-                material.title,
-                material.description,
-                sections['TUJUAN PEMBELAJARAN'],
-                sections['PENJELASAN MATERI'] || sections['MODE SEDERHANA'],
-                sections['RANGKUMAN & PERTANYAAN ULASAN'],
-            ].filter(Boolean).join('. ')
-            : [material.title, material.description, material.body].filter(Boolean).join('. ');
-
-        return normalizeMathForSpeech(raw);
+        const body = sections
+            ? Object.entries(sections)
+                .filter(([key]) => key !== 'VIDEO PEMBELAJARAN')
+                .map(([key, value]) => `${key.replaceAll('&', 'dan')}. ${value}`)
+                .join('. ')
+            : material.body;
+        return normalizeMathForSpeech(
+            [material.title, material.description, body].filter(Boolean).join('. ')
+        );
     }
 
     function classLabel(classroom) {
@@ -526,27 +518,39 @@ if (!detailRoot) return;
         const video = sections ? parseVideoSection(sections['VIDEO PEMBELAJARAN']) : null;
         const hasSimplified = Boolean(sections && sections['MODE SEDERHANA']);
         const hasVisual = Boolean(video || (sections && sections['SARAN VISUAL & MEDIA']) || (Array.isArray(material.attachments) && material.attachments.length));
-        const audioBlobCache = new Map();
-        const audioSupported = Boolean(material.content_type === 'text' || material.description);
-        let activeAudioElement = null;
+        const readableBodyAvailable = sections
+            ? Object.entries(sections).some(([key, value]) => key !== 'VIDEO PEMBELAJARAN' && value.trim())
+            : typeof material.body === 'string' && material.body.trim().length > 0;
+        const audioSupported = Boolean(
+            readableBodyAvailable ||
+            (typeof material.description === 'string' && material.description.trim()),
+        );
         let activeMode = preferredFormat === 'simplified' && hasSimplified
             ? 'simplified'
             : preferredFormat === 'visual' && hasVisual
                 ? 'visual'
-                : 'text';
+                : preferredFormat === 'audio' && audioSupported
+                    ? 'audio'
+                    : 'text';
         let bookmarked = typeof material.is_bookmarked === 'boolean'
             ? material.is_bookmarked
             : readBookmarks().includes(String(material.id || materialId));
         let completed = Boolean(material.is_completed);
+        let selectedText = '';
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
         const stopActiveAudio = () => {
-            if (activeAudioElement) {
-                activeAudioElement.pause();
-                activeAudioElement = null;
-            }
             stopSpeech();
         };
+
+        const selectionListener = () => {
+            const selection = window.getSelection();
+            const selectedNode = selection?.anchorNode?.parentElement;
+            selectedText = selectedNode?.closest('.materials-detail-text, .materials-detail-description')
+                ? selection.toString().trim()
+                : '';
+        };
+        document.addEventListener('selectionchange', selectionListener);
 
         const modeButton = (modeKey, label, available) => {
             const selected = activeMode === modeKey;
@@ -562,106 +566,74 @@ if (!detailRoot) return;
             const status = panel.querySelector('[data-tts-status]');
             const playBtn = panel.querySelector('[data-tts-play]');
             const pauseBtn = panel.querySelector('[data-tts-pause]');
-            const restartBtn = panel.querySelector('[data-tts-restart]');
+            const repeatBtn = panel.querySelector('[data-tts-restart]');
             const speedSelect = panel.querySelector('[data-tts-speed]');
-            const audioEl = panel.querySelector('[data-tts-audio]');
-            const voiceRadios = panel.querySelectorAll('input[name="tts-voice-choice"]');
-            const voiceLabels = { female: 'Gadis (Perempuan)', male: 'Ardi (Laki-laki)' };
-            let loadedVoice = null;
-
-            const currentVoice = () => panel.querySelector('input[name="tts-voice-choice"]:checked')?.value || 'female';
-
-            const applyPlaybackRate = () => {
-                audioEl.playbackRate = Number(speedSelect.value) || 1.0;
-            };
-
-            const loadAndPlay = async () => {
-                const voice = currentVoice();
+            const buttonRow = panel.querySelector('.mt-5.flex.flex-wrap');
+            if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+                status.textContent = 'Status: Pembaca suara lokal tidak tersedia pada browser ini.';
                 playBtn.disabled = true;
+                return;
+            }
 
-                try {
-                    let blobUrl = audioBlobCache.get(voice);
-                    if (!blobUrl) {
-                        status.textContent = `Status: Menyiapkan audio Bahasa Indonesia (${voiceLabels[voice]})…`;
-                        const audioEndpoint = `${detailEndpoint.replace(/\/$/, '')}/audio?voice=${encodeURIComponent(voice)}`;
-                        const response = await fetch(audioEndpoint, { credentials: 'same-origin' });
-                        if (!response.ok) {
-                            let message = 'Audio materi belum dapat dibuat. Coba lagi.';
-                            try {
-                                const err = await response.json();
-                                if (err?.message) message = err.message;
-                            } catch {}
-                            throw new Error(message);
-                        }
-                        const blob = await response.blob();
-                        blobUrl = URL.createObjectURL(blob);
-                        audioBlobCache.set(voice, blobUrl);
-                    }
+            const readableSections = Object.entries(sections || {}).filter(([key, value]) => key !== 'VIDEO PEMBELAJARAN' && value.trim());
+            const sectionSelect = document.createElement('select');
+            sectionSelect.className = 'min-h-11 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-ink';
+            sectionSelect.setAttribute('aria-label', 'Pilih bagian bacaan');
+            sectionSelect.innerHTML = '<option value="all">Seluruh materi</option>' + readableSections.map(([key]) => `<option value="${escapeHtml(key)}">${escapeHtml(key.replaceAll('&', 'dan').toLowerCase())}</option>`).join('');
+            const sectionLabel = document.createElement('label');
+            sectionLabel.className = 'grid min-w-0 flex-1 gap-1.5 text-sm font-semibold text-ak-navy';
+            sectionLabel.append('Bagian bacaan', sectionSelect);
+            const sectionControls = document.createElement('div');
+            sectionControls.className = 'mt-4 flex flex-wrap items-end gap-3';
+            if (readableSections.length) sectionControls.append(sectionLabel);
+            const speedLabel = speedSelect?.closest('label');
+            if (speedLabel) { speedLabel.classList.add('min-w-40'); sectionControls.append(speedLabel); }
+            buttonRow?.parentElement?.insertBefore(sectionControls, buttonRow);
 
-                    if (loadedVoice !== voice || audioEl.src !== blobUrl) {
-                        audioEl.src = blobUrl;
-                        loadedVoice = voice;
-                    }
-                    audioEl.classList.remove('hidden');
-                    applyPlaybackRate();
-                    activeAudioElement = audioEl;
-                    await audioEl.play();
-                } catch (error) {
-                    status.textContent = `Status: ${error.message || 'Gagal memutar audio.'}`;
-                } finally {
-                    playBtn.disabled = false;
-                }
+            const makeButton = (label, action) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand';
+                button.textContent = label;
+                button.addEventListener('click', action);
+                return button;
+            };
+            const currentText = () => sectionSelect.value === 'all'
+                ? buildSpeechText(material, sections)
+                : (sections?.[sectionSelect.value] || '');
+            const read = (text) => {
+                if (!text.trim()) { status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.'; return; }
+                window.speechSynthesis.cancel();
+                const voice = window.speechSynthesis.getVoices().find((item) => item.localService && /^id([-_]|$)/i.test(item.lang));
+                if (!voice) { status.textContent = 'Status: Suara Bahasa Indonesia lokal tidak tersedia. Pembacaan tidak dikirim ke layanan eksternal.'; return; }
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'id-ID';
+                utterance.rate = Number(speedSelect.value) || 1;
+                utterance.voice = voice;
+                utterance.onstart = () => { status.textContent = 'Status: Membaca dengan suara perangkat.'; pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; };
+                utterance.onend = () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; };
+                utterance.onerror = () => { status.textContent = 'Status: Pembacaan gagal pada mesin suara perangkat.'; };
+                window.speechSynthesis.speak(utterance);
+                status.textContent = 'Status: Menyiapkan suara perangkat.';
             };
 
-            playBtn.addEventListener('click', loadAndPlay);
-
+            playBtn.addEventListener('click', () => read(currentText()));
             pauseBtn.addEventListener('click', () => {
-                if (audioEl.paused) {
-                    audioEl.play();
-                } else {
-                    audioEl.pause();
-                }
+                if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); status.textContent = 'Status: Melanjutkan bacaan.'; pauseBtn.textContent = 'Jeda'; }
+                else if (window.speechSynthesis.speaking) { window.speechSynthesis.pause(); status.textContent = 'Status: Dijeda.'; pauseBtn.textContent = 'Lanjutkan'; }
             });
-
-            restartBtn.addEventListener('click', () => {
-                audioEl.currentTime = 0;
-                applyPlaybackRate();
-                audioEl.play();
-            });
-
-            speedSelect.addEventListener('change', applyPlaybackRate);
-
-            voiceRadios.forEach((radio) => {
-                radio.addEventListener('change', () => {
-                    if (!audioEl.paused) {
-                        audioEl.pause();
-                    }
-                    status.textContent = `Status: Suara dipilih (${voiceLabels[currentVoice()]}). Tekan Putar bacaan untuk mendengarkan.`;
-                });
-            });
-
-            audioEl.addEventListener('play', () => {
-                applyPlaybackRate();
-                status.textContent = `Status: Memutar suara ${voiceLabels[loadedVoice || currentVoice()]} (${audioEl.playbackRate.toFixed(2)}×)`;
-                pauseBtn.textContent = 'Jeda';
-                pauseBtn.disabled = false;
-                restartBtn.disabled = false;
-            });
-
-            audioEl.addEventListener('pause', () => {
-                if (!audioEl.ended && audioEl.currentTime > 0) {
-                    status.textContent = 'Status: Dijeda.';
-                    pauseBtn.textContent = 'Lanjutkan';
-                }
-            });
-
-            audioEl.addEventListener('ended', () => {
-                status.textContent = 'Status: Pembacaan selesai.';
-                pauseBtn.textContent = 'Jeda';
-                pauseBtn.disabled = true;
-            });
+            repeatBtn.addEventListener('click', () => read(currentText()));
+            speedSelect.addEventListener('change', () => { if (window.speechSynthesis.speaking) read(currentText()); });
+            sectionSelect.addEventListener('change', () => { window.speechSynthesis.cancel(); status.textContent = `Status: Bagian dipilih: ${sectionSelect.selectedOptions[0]?.textContent}.`; });
+            if (readableSections.length) {
+                buttonRow?.append(
+                    makeButton('Bagian sebelumnya', () => { const i = readableSections.findIndex(([key]) => key === sectionSelect.value); sectionSelect.value = readableSections[Math.max(0, i - 1)]?.[0] || 'all'; sectionSelect.dispatchEvent(new Event('change')); }),
+                    makeButton('Bagian berikutnya', () => { const i = readableSections.findIndex(([key]) => key === sectionSelect.value); sectionSelect.value = readableSections[Math.min(readableSections.length - 1, i + 1)]?.[0] || readableSections[0][0]; sectionSelect.dispatchEvent(new Event('change')); }),
+                );
+            }
+            buttonRow?.append(makeButton('Bacakan teks terpilih', () => selectedText ? read(selectedText) : (status.textContent = 'Status: Pilih teks materi terlebih dahulu, lalu coba lagi.')));
+            buttonRow?.append(makeButton('Hentikan bacaan', () => { window.speechSynthesis.cancel(); pauseBtn.disabled = true; repeatBtn.disabled = true; status.textContent = 'Status: Pembacaan dihentikan.'; }));
         };
-
         const renderBody = () => {
             stopActiveAudio();
             const modeRoot = detailState.querySelector('[data-mode-body]');
@@ -762,8 +734,7 @@ if (!detailRoot) return;
         renderBody();
         const cleanupAudio = () => {
             stopActiveAudio();
-            audioBlobCache.forEach((url) => URL.revokeObjectURL(url));
-            audioBlobCache.clear();
+            document.removeEventListener('selectionchange', selectionListener);
         };
         window.addEventListener('beforeunload', cleanupAudio, { once: true });
         onCleanup(() => {

@@ -48,6 +48,7 @@ Website sign-in/out remains on Laravel web session routes; API bearer tokens are
 | GET | `/api/teacher/classes` | Teacher | Active current-year classes assigned to the authenticated teacher. |
 | GET | `/api/student/dashboard` | Student | Dashboard summary using the same current-class selection as My Class. |
 | GET | `/api/student/my-class` | Student | Active current-year class, same-school subjects, roster count, school and available homeroom/learning summary data. |
+| GET | `/api/student/progress` | Student | Current-class learning summary, published evaluation results, and up to 50 server-confirmed material access records. |
 | GET | `/api/student/accessibility-preferences` | Active Student | Read effective preferences for the authenticated student; defaults are returned without creating a record. |
 | PATCH | `/api/student/accessibility-preferences` | Active Student | Partially update allowlisted preferences for the authenticated student. |
 | POST | `/api/student/accessibility-preferences/reset` | Active Student | Persist the approved defaults for the authenticated student. |
@@ -68,7 +69,13 @@ All three endpoints require `auth:sanctum`, the existing active-account middlewa
 | `preferred_material_format` | `automatic`, `text`, `audio`, `visual`, `simplified` | `automatic` |
 | `audio_playback_speed` | `0.75`, `1.00`, `1.25`, `1.50`, `1.75`, `2.00` (JSON number) | `1.00` |
 
-The API stores preference choices; applying text, contrast, and spacing settings is planned for later phases. `audio` and `simplified` are preference values only: they do not mean Smart Reading, TTS, AI simplification, or format conversion is currently available. `automatic` leaves the representation choice to existing material behavior. Account deactivation retains the preference row; the foreign key follows the project's restrictive account-history deletion policy.
+The Website and Flutter student reading views apply the stored font, contrast, line-spacing, paragraph-spacing, preferred-format, and audio-speed preferences. `audio` selects local device/browser speech where supported; it does not invoke external speech generation. `simplified` only selects original simplified content when that content is actually present and does not trigger AI generation. `automatic` leaves format choice to existing material availability. Account deactivation retains the preference row; the foreign key follows the project's restrictive account-history deletion policy.
+
+### Student learning history
+
+`GET /api/student/progress` includes `data.material_history` as a backward-compatible field. It contains up to 50 most recently accessed published materials from the authenticated student's active current class and active class-subject mappings. Each item includes `material_id`, `title`, `subject_name`, `class_name`, `last_accessed_at`, `is_completed`, and `completed_at`. The list is sourced from the student's existing `student_material_progress` rows; it does not infer completion from opening or listening. When the student has no current class or no history, the field is an empty array. The existing progress ownership, class authorization, and published-material filters apply.
+
+The protected `GET /api/student/materials/{material}/audio` compatibility route no longer generates audio or sends material text to the external edge-tts provider. After material authorization it returns HTTP 503 with instructions to use local device speech. Student clients use only an available local Indonesian browser voice or Android voice; clients do not send material text to the AksesKelas server for speech, and reading is unavailable when only network voices are present. PDF/video/image content is not extracted or transmitted for speech generation.
 
 Example partial update:
 

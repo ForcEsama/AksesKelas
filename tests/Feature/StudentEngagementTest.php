@@ -8,7 +8,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -154,11 +153,32 @@ class StudentEngagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.is_completed', true);
 
+        $otherStudent = User::query()->create([
+            'school_id' => $schoolId,
+            'name' => 'Siswa lain',
+            'email' => 'siswa-lain-eng@akseskelas.test',
+            'password' => Hash::make('Password123!'),
+            'is_active' => true,
+        ]);
+        DB::table('student_material_progress')->insert([
+            'user_id' => $otherStudent->id,
+            'learning_material_id' => $materialId,
+            'is_completed' => false,
+            'last_accessed_at' => now()->subDay(),
+            'created_at' => now()->subDay(),
+            'updated_at' => now()->subDay(),
+        ]);
+
         $this->getJson('/api/student/progress')
             ->assertOk()
             ->assertJsonPath('data.summary.materials_total', 1)
             ->assertJsonPath('data.summary.materials_completed', 1)
-            ->assertJsonPath('data.summary.overall_percent', 100);
+            ->assertJsonPath('data.summary.overall_percent', 100)
+            ->assertJsonPath('data.material_history.0.material_id', $materialId)
+            ->assertJsonPath('data.material_history.0.title', 'Teorema Pythagoras')
+            ->assertJsonPath('data.material_history.0.is_completed', true)
+            ->assertJsonPath('data.material_history.0.class_name', 'VIII-A')
+            ->assertJsonCount(1, 'data.material_history');
 
         // Bookmark toggle & list
         $this->postJson("/api/student/materials/{$materialId}/bookmark")

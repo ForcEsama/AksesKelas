@@ -12,6 +12,7 @@ class StudentProgressPage extends StatefulWidget {
     required this.token,
     required this.endpoint,
     required this.bottomBar,
+    this.onOpenMaterial,
     this.onSessionInvalid,
     this.client,
     super.key,
@@ -20,6 +21,8 @@ class StudentProgressPage extends StatefulWidget {
   final String token;
   final Uri endpoint;
   final Widget bottomBar;
+  final void Function(Map<String, dynamic>, Map<String, dynamic>?)?
+  onOpenMaterial;
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
 
@@ -32,6 +35,18 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
+  int _requestVersion = 0;
+
+  String _historySubtitle(Map<String, dynamic> item) {
+    final accessed = DateTime.tryParse(
+      item['last_accessed_at']?.toString() ?? '',
+    )?.toLocal();
+    final date = accessed == null
+        ? 'Waktu akses tidak tersedia'
+        : '${accessed.day.toString().padLeft(2, '0')}/${accessed.month.toString().padLeft(2, '0')}/${accessed.year} ${accessed.hour.toString().padLeft(2, '0')}:${accessed.minute.toString().padLeft(2, '0')}';
+    final status = item['is_completed'] == true ? 'Selesai' : 'Belum selesai';
+    return '${item['subject_name'] ?? 'Mata pelajaran'} · ${item['class_name'] ?? 'Kelas'}\nTerakhir dibuka $date · $status';
+  }
 
   @override
   void initState() {
@@ -41,11 +56,23 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
 
   @override
   void dispose() {
+    _requestVersion++;
     if (widget.client == null) _client.close();
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant StudentProgressPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token ||
+        oldWidget.endpoint != widget.endpoint) {
+      _data = null;
+      _load();
+    }
+  }
+
   Future<void> _load() async {
+    final requestVersion = ++_requestVersion;
     setState(() {
       _loading = true;
       _error = null;
@@ -68,13 +95,13 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
         throw Exception('Progres belajar belum dapat dimuat.');
       }
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
         _data = body['data'] as Map<String, dynamic>? ?? {};
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestVersion != _requestVersion) return;
       setState(() {
         _error = 'Progres belajar belum dapat dimuat. Periksa koneksi lalu coba lagi.';
         _loading = false;
@@ -89,6 +116,9 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
         .whereType<Map<String, dynamic>>()
         .toList();
     final results = (_data?['evaluation_results'] as List? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final history = (_data?['material_history'] as List? ?? [])
         .whereType<Map<String, dynamic>>()
         .toList();
 
@@ -129,9 +159,13 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
                         alignment: Alignment.center,
                         children: [
                           CircularProgressIndicator(
-                            value: ((summary['overall_percent'] as num?) ?? 0) / 100,
+                            value:
+                                ((summary['overall_percent'] as num?) ?? 0) /
+                                100,
                             strokeWidth: 7,
-                            backgroundColor: AksesKelasColors.brandSoftOf(context),
+                            backgroundColor: AksesKelasColors.brandSoftOf(
+                              context,
+                            ),
                             color: AksesKelasColors.brandOf(context),
                           ),
                           Text(
@@ -212,11 +246,13 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      subjects[i]['name']?.toString() ?? 'Mapel',
+                                      subjects[i]['name']?.toString() ??
+                                          'Mapel',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w600,
                                         color: AksesKelasColors.navyOf(context),
@@ -237,9 +273,13 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(99),
                                 child: LinearProgressIndicator(
-                                  value: ((subjects[i]['percent'] as num?) ?? 0) / 100,
+                                  value:
+                                      ((subjects[i]['percent'] as num?) ?? 0) /
+                                      100,
                                   minHeight: 6,
-                                  backgroundColor: AksesKelasColors.brandSoftOf(context),
+                                  backgroundColor: AksesKelasColors.brandSoftOf(
+                                    context,
+                                  ),
                                   color: AksesKelasColors.brandOf(context),
                                 ),
                               ),
@@ -273,7 +313,8 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
               if (results.isEmpty)
                 const _EditorialEmptyState(
                   title: 'Belum ada evaluasi dikirim',
-                  message: 'Evaluasi yang telah Anda kerjakan akan muncul di sini.',
+                  message:
+                      'Evaluasi yang telah Anda kerjakan akan muncul di sini.',
                 )
               else
                 Container(
@@ -316,6 +357,69 @@ class _StudentProgressPageState extends State<StudentProgressPage> {
                     ],
                   ),
                 ),
+              const SizedBox(height: 22),
+              Text(
+                '03 / RIWAYAT MATERI',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
+                  color: AksesKelasColors.tealDarkOf(context),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (history.isEmpty)
+                const _EditorialEmptyState(
+                  title: 'Belum ada riwayat materi',
+                  message: 'Materi yang dibuka akan tampil di sini.',
+                )
+              else
+                Container(
+                  decoration: BoxDecoration(
+                    color: AksesKelasColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AksesKelasColors.lineOf(context)),
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < history.length; i++) ...[
+                        Material(
+                          color: Colors.transparent,
+                          child: ListTile(
+                            title: Text(
+                              history[i]['title']?.toString() ?? 'Materi',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AksesKelasColors.navyOf(context),
+                              ),
+                            ),
+                            subtitle: Text(
+                              _historySubtitle(history[i]),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AksesKelasColors.mutedOf(context),
+                              ),
+                            ),
+                            isThreeLine: true,
+                            trailing: const AppIcon(
+                              name: AppIconName.arrowRight,
+                            ),
+                            onTap: widget.onOpenMaterial == null
+                                ? null
+                                : () => widget.onOpenMaterial!(
+                                    {
+                                      'id': history[i]['material_id'],
+                                      'title': history[i]['title'],
+                                    },
+                                    {'name': history[i]['class_name']},
+                                  ),
+                          ),
+                        ),
+                        if (i < history.length - 1) const Divider(height: 1),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           ],
         ),
@@ -340,7 +444,11 @@ class StudentBookmarksPage extends StatefulWidget {
   final String token;
   final Uri endpoint;
   final String apiRoot;
-  final void Function(Map<String, dynamic> material, Map<String, dynamic>? classroom) onOpenMaterial;
+  final void Function(
+    Map<String, dynamic> material,
+    Map<String, dynamic>? classroom,
+  )
+  onOpenMaterial;
   final Widget bottomBar;
   final Future<void> Function()? onSessionInvalid;
   final http.Client? client;
@@ -386,7 +494,8 @@ class _StudentBookmarksPageState extends State<StudentBookmarksPage> {
         if (widget.onSessionInvalid != null) await widget.onSessionInvalid!();
         return;
       }
-      if (res.statusCode != 200) throw Exception('Bookmark belum dapat dimuat.');
+      if (res.statusCode != 200)
+        throw Exception('Bookmark belum dapat dimuat.');
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
@@ -435,8 +544,7 @@ class _StudentBookmarksPageState extends State<StudentBookmarksPage> {
           else if (_items.isEmpty)
             const _EditorialEmptyState(
               title: 'Belum ada materi ditandai',
-              message:
-                  'Tekan tombol Simpan penanda pada halaman detail materi untuk menyimpannya di sini.',
+              message: 'Tekan tombol Simpan penanda pada halaman detail materi untuk menyimpannya di sini.',
             )
           else
             Container(
@@ -510,7 +618,11 @@ class StudentNotificationsPage extends StatefulWidget {
   final String token;
   final Uri endpoint;
   final Uri readEndpoint;
-  final void Function(Map<String, dynamic> material, Map<String, dynamic>? classroom) onOpenMaterial;
+  final void Function(
+    Map<String, dynamic> material,
+    Map<String, dynamic>? classroom,
+  )
+  onOpenMaterial;
   final VoidCallback onOpenEvaluations;
   final Widget? bottomBar;
   final Future<void> Function()? onSessionInvalid;
@@ -559,7 +671,8 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
         if (widget.onSessionInvalid != null) await widget.onSessionInvalid!();
         return;
       }
-      if (res.statusCode != 200) throw Exception('Notifikasi belum dapat dimuat.');
+      if (res.statusCode != 200)
+        throw Exception('Notifikasi belum dapat dimuat.');
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
@@ -572,7 +685,8 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Notifikasi belum dapat dimuat. Periksa koneksi lalu coba lagi.';
+        _error =
+            'Notifikasi belum dapat dimuat. Periksa koneksi lalu coba lagi.';
         _loading = false;
       });
     }
@@ -627,7 +741,8 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
           else if (_items.isEmpty)
             const _EditorialEmptyState(
               title: 'Belum ada notifikasi',
-              message: 'Pembaruan materi dan evaluasi baru akan muncul di sini.',
+              message:
+                  'Pembaruan materi dan evaluasi baru akan muncul di sini.',
             )
           else
             Container(
@@ -671,10 +786,9 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
                         if (_items[i]['category'] == 'evaluation') {
                           widget.onOpenEvaluations();
                         } else if (_items[i]['target_id'] != null) {
-                          widget.onOpenMaterial(
-                            {'id': _items[i]['target_id']},
-                            null,
-                          );
+                          widget.onOpenMaterial({
+                            'id': _items[i]['target_id'],
+                          }, null);
                         }
                       },
                     ),
@@ -807,7 +921,9 @@ class _StudentProfilePageState extends State<StudentProfilePage> {
           .timeout(const Duration(seconds: 15));
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode != 200) {
-        throw Exception(body['message']?.toString() ?? 'Gagal menyimpan profil.');
+        throw Exception(
+          body['message']?.toString() ?? 'Gagal menyimpan profil.',
+        );
       }
       _currentPasswordController.clear();
       _newPasswordController.clear();
@@ -983,7 +1099,10 @@ class _EditorialEmptyState extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           message,
-          style: TextStyle(fontSize: 13, color: AksesKelasColors.mutedOf(context)),
+          style: TextStyle(
+            fontSize: 13,
+            color: AksesKelasColors.mutedOf(context),
+          ),
         ),
       ],
     ),

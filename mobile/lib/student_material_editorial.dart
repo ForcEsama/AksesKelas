@@ -1,10 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import 'accessibility_preferences.dart';
 import 'app_icon.dart';
 import 'app_theme.dart';
 import 'student_accessibility_state.dart';
+import 'local_speech.dart';
 
 /// Parsed metadata for a verified external educational video inside [VIDEO PEMBELAJARAN].
 class ParsedMaterialVideo {
@@ -87,10 +90,7 @@ class ParsedMaterialVideo {
 
 /// Parses website-format `[SECTION]` blocks from `material['body']`.
 class ParsedMaterialBody {
-  const ParsedMaterialBody({
-    required this.sections,
-    this.video,
-  });
+  const ParsedMaterialBody({required this.sections, this.video});
 
   final Map<String, String> sections;
   final ParsedMaterialVideo? video;
@@ -153,7 +153,9 @@ class EditorialSectionBlock extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(16, 22, 16, 22),
     decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: AksesKelasColors.lineOf(context))),
+      border: Border(
+        bottom: BorderSide(color: AksesKelasColors.lineOf(context)),
+      ),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,9 +190,14 @@ class EditorialSectionBlock extends StatelessWidget {
 /// Renders structured editorial prose matching the website's `renderEditorialBlocks`:
 /// subheadings, indented bullets, numbered lists, example callouts, and `Label: value` lines.
 class EditorialProseBlocks extends StatelessWidget {
-  const EditorialProseBlocks({required this.text, super.key});
+  const EditorialProseBlocks({
+    required this.text,
+    this.onSelectedText,
+    super.key,
+  });
 
   final String text;
+  final ValueChanged<String>? onSelectedText;
 
   static final _bulletPattern = RegExp(r'^[-*•]\s+(.+)$');
   static final _numberedPattern = RegExp(r'^(\d+[.)]|[a-zA-Z][.)])\s+(.+)$');
@@ -255,10 +262,14 @@ class EditorialProseBlocks extends StatelessWidget {
             margin: EdgeInsets.only(top: isFirst ? 0 : blockGap),
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(
-              color: highContrast ? Colors.white : AksesKelasColors.surfaceOf(context),
+              color: highContrast
+                  ? Colors.white
+                  : AksesKelasColors.surfaceOf(context),
               border: Border(
                 left: BorderSide(
-                  color: highContrast ? Colors.black : AksesKelasColors.brandOf(context),
+                  color: highContrast
+                      ? Colors.black
+                      : AksesKelasColors.brandOf(context),
                   width: 3,
                 ),
               ),
@@ -272,6 +283,7 @@ class EditorialProseBlocks extends StatelessWidget {
                     exampleLines[j],
                     baseStyle,
                     highContrast: highContrast,
+                    onSelectedText: onSelectedText,
                   ),
                 ],
               ],
@@ -308,6 +320,7 @@ class EditorialProseBlocks extends StatelessWidget {
                     bulletMatch.group(1)!,
                     baseStyle,
                     highContrast: highContrast,
+                    onSelectedText: onSelectedText,
                   ),
                 ),
               ],
@@ -332,17 +345,23 @@ class EditorialProseBlocks extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
-                    color: highContrast ? Colors.black : AksesKelasColors.lineOf(context),
+                    color: highContrast
+                        ? Colors.black
+                        : AksesKelasColors.lineOf(context),
                   ),
                 ),
               ),
               child: SelectableText(
                 headingText,
+                onSelectionChanged: (selection, _) =>
+                    onSelectedText?.call(selection.textInside(headingText)),
                 style: baseStyle.copyWith(
                   fontSize: (baseStyle.fontSize ?? 15) + 1.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
-                  color: highContrast ? Colors.black : AksesKelasColors.navyOf(context),
+                  color: highContrast
+                      ? Colors.black
+                      : AksesKelasColors.navyOf(context),
                 ),
               ),
             ),
@@ -378,6 +397,7 @@ class EditorialProseBlocks extends StatelessWidget {
                     numberedMatch.group(2)!,
                     baseStyle,
                     highContrast: highContrast,
+                    onSelectedText: onSelectedText,
                   ),
                 ),
               ],
@@ -392,7 +412,12 @@ class EditorialProseBlocks extends StatelessWidget {
       widgets.add(
         Padding(
           padding: EdgeInsets.only(top: isFirst ? 0 : blockGap),
-          child: _richLabeledLine(line, baseStyle, highContrast: highContrast),
+          child: _richLabeledLine(
+            line,
+            baseStyle,
+            highContrast: highContrast,
+            onSelectedText: onSelectedText,
+          ),
         ),
       );
       i++;
@@ -412,6 +437,7 @@ class EditorialProseBlocks extends StatelessWidget {
     String line,
     TextStyle baseStyle, {
     required bool highContrast,
+    ValueChanged<String>? onSelectedText,
   }) {
     final match = _labelLinePattern.firstMatch(line);
     if (match != null && !line.startsWith('http')) {
@@ -429,9 +455,16 @@ class EditorialProseBlocks extends StatelessWidget {
             TextSpan(text: match.group(2)),
           ],
         ),
+        onSelectionChanged: (selection, _) =>
+            onSelectedText?.call(selection.textInside(line)),
       );
     }
-    return SelectableText(line, style: baseStyle);
+    return SelectableText(
+      line,
+      style: baseStyle,
+      onSelectionChanged: (selection, _) =>
+          onSelectedText?.call(selection.textInside(line)),
+    );
   }
 }
 
@@ -652,419 +685,264 @@ class EditorialVideoCard extends StatelessWidget {
   }
 }
 
-/// Indonesian Neural TTS Audio player backed by Laravel's protected
-/// `GET /api/student/materials/{material}/audio?voice=female|male` endpoint.
-class EditorialAudioTtsPanel extends StatefulWidget {
-  const EditorialAudioTtsPanel({
-    required this.detailEndpoint,
-    required this.token,
+/// Local Android speech controls for real material content and readable sections.
+class EditorialLocalSpeechPanel extends StatefulWidget {
+  const EditorialLocalSpeechPanel({
+    required this.text,
+    required this.sections,
+    required this.selectedText,
     required this.initialSpeed,
     super.key,
   });
 
-  final Uri detailEndpoint;
-  final String token;
+  final String text;
+  final Map<String, String> sections;
+  final String selectedText;
   final double initialSpeed;
 
   @override
-  State<EditorialAudioTtsPanel> createState() => _EditorialAudioTtsPanelState();
+  State<EditorialLocalSpeechPanel> createState() =>
+      _EditorialLocalSpeechPanelState();
 }
 
-class _EditorialAudioTtsPanelState extends State<EditorialAudioTtsPanel> {
+class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
   static const _speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-  static const _voiceLabels = {
-    'female': 'Gadis (Perempuan)',
-    'male': 'Ardi (Laki-laki)',
-  };
-
-  VideoPlayerController? _controller;
-  String _voice = 'female';
-  String? _loadedVoice;
   late double _speed;
-  bool _preparing = false;
+  String _section = 'all';
+  String _activeText = '';
   String _status = 'Siap diputar';
+  StreamSubscription<String>? _speechSubscription;
+  bool _playing = false;
+  bool _paused = false;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
     _speed = _speeds.contains(widget.initialSpeed) ? widget.initialSpeed : 1.0;
+    _speechSubscription = LocalSpeech.events.listen((event) {
+      if (!mounted) return;
+      if (event == 'completed')
+        setState(() {
+          _playing = false;
+          _paused = false;
+          _status = 'Pembacaan selesai.';
+        });
+      if (event == 'error')
+        setState(() {
+          _playing = false;
+          _failed = true;
+          _status = 'Pembacaan gagal pada mesin suara perangkat.';
+        });
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
-    _disposeController();
+    _speechSubscription?.cancel();
+    LocalSpeech.stop();
     super.dispose();
   }
 
-  void _disposeController() {
-    final active = _controller;
-    if (active != null) {
-      active.removeListener(_onPlayerUpdate);
-      active.dispose();
-      _controller = null;
-      _loadedVoice = null;
-    }
-  }
-
-  Uri _audioUri(String voice) {
-    final normalizedPath = widget.detailEndpoint.path.replaceFirst(
-      RegExp(r'/+$'),
-      '',
-    );
-    return widget.detailEndpoint.replace(
-      path: '$normalizedPath/audio',
-      queryParameters: {'voice': voice},
-    );
-  }
-
-  void _onPlayerUpdate() {
-    final controller = _controller;
-    if (!mounted || controller == null) return;
-    final value = controller.value;
-
-    if (value.hasError) {
-      setState(() {
-        _status = 'Audio materi belum dapat diputar. Periksa koneksi lalu coba lagi.';
-      });
+  Future<void> _play(String text) async {
+    if (text.trim().isEmpty) {
+      setState(() => _status = 'Tidak ada teks yang dapat dibacakan.');
       return;
     }
-
-    if (value.isInitialized &&
-        value.duration > Duration.zero &&
-        value.position >= value.duration &&
-        !value.isPlaying) {
-      setState(() => _status = 'Pembacaan selesai.');
-      return;
-    }
-
-    setState(() {});
-  }
-
-  Future<void> _playOrLoad() async {
-    if (_preparing) return;
-
-    if (_controller != null &&
-        _loadedVoice == _voice &&
-        _controller!.value.isInitialized) {
-      await _controller!.setPlaybackSpeed(_speed);
-      await _controller!.play();
-      if (mounted) {
-        setState(() {
-          _status =
-              'Memutar suara ${_voiceLabels[_voice]} (${_speed.toStringAsFixed(2)}×)';
-        });
-      }
-      return;
-    }
-
-    setState(() {
-      _preparing = true;
-      _status =
-          'Menyiapkan audio Bahasa Indonesia (${_voiceLabels[_voice]})...';
-    });
-
-    _disposeController();
-
+    _activeText = text;
     try {
-      final controller = VideoPlayerController.networkUrl(
-        _audioUri(_voice),
-        httpHeaders: {
-          'Authorization': 'Bearer ${widget.token}',
-          'Accept': 'audio/mpeg, application/json',
-        },
-      );
-      _controller = controller;
-      _loadedVoice = _voice;
-      controller.addListener(_onPlayerUpdate);
-
-      await controller.initialize();
-      await controller.setPlaybackSpeed(_speed);
-      await controller.play();
-
-      if (mounted) {
+      await LocalSpeech.speak(text, _speed);
+      if (mounted)
         setState(() {
-          _preparing = false;
-          _status =
-              'Memutar suara ${_voiceLabels[_voice]} (${_speed.toStringAsFixed(2)}×)';
+          _playing = true;
+          _paused = false;
+          _failed = false;
+          _status = 'Membaca dengan suara perangkat.';
         });
-      }
-    } catch (_) {
-      _disposeController();
-      if (mounted) {
+    } on PlatformException {
+      if (mounted)
         setState(() {
-          _preparing = false;
-          _status =
-              'Audio materi belum dapat dibuat saat ini. Periksa koneksi server lalu coba lagi.';
+          _playing = false;
+          _failed = true;
+          _status = 'Pembaca suara Bahasa Indonesia tidak tersedia pada perangkat ini.';
         });
-      }
+    } on MissingPluginException {
+      if (mounted)
+        setState(() {
+          _playing = false;
+          _failed = true;
+          _status = 'Pembaca suara lokal belum tersedia di platform ini.';
+        });
     }
   }
 
-  Future<void> _togglePauseResume() async {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-
-    if (controller.value.isPlaying) {
-      await controller.pause();
-      if (mounted) setState(() => _status = 'Dijeda.');
-    } else {
-      await controller.setPlaybackSpeed(_speed);
-      await controller.play();
-      if (mounted) {
-        setState(() {
-          _status =
-              'Memutar suara ${_voiceLabels[_loadedVoice ?? _voice]} (${_speed.toStringAsFixed(2)}×)';
-        });
+  Future<void> _pauseOrResume() async {
+    try {
+      if (_paused) {
+        await LocalSpeech.resume();
+        if (mounted)
+          setState(() {
+            _paused = false;
+            _playing = true;
+            _status = 'Melanjutkan bacaan.';
+          });
+      } else {
+        await LocalSpeech.pause();
+        if (mounted)
+          setState(() {
+            _paused = true;
+            _playing = false;
+            _status = 'Bacaan dijeda.';
+          });
       }
-    }
-  }
-
-  Future<void> _repeat() async {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-    await controller.seekTo(Duration.zero);
-    await controller.setPlaybackSpeed(_speed);
-    await controller.play();
-    if (mounted) {
-      setState(() {
-        _status =
-            'Memutar ulang ${_voiceLabels[_loadedVoice ?? _voice]} (${_speed.toStringAsFixed(2)}×)';
-      });
-    }
-  }
-
-  Future<void> _setSpeed(double nextSpeed) async {
-    setState(() => _speed = nextSpeed);
-    final controller = _controller;
-    if (controller != null && controller.value.isInitialized) {
-      await controller.setPlaybackSpeed(nextSpeed);
-      if (controller.value.isPlaying && mounted) {
+    } on PlatformException {
+      if (mounted)
         setState(() {
-          _status =
-              'Memutar suara ${_voiceLabels[_loadedVoice ?? _voice]} (${_speed.toStringAsFixed(2)}×)';
+          _failed = true;
+          _status = 'Pembaca suara tidak tersedia.';
         });
-      }
     }
-  }
-
-  String _formatDuration(Duration value) {
-    final minutes = value.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final value = _controller?.value;
-    final initialized = value?.isInitialized ?? false;
-    final isPlaying = value?.isPlaying ?? false;
-    final position = initialized ? value!.position : Duration.zero;
-    final duration = initialized ? value!.duration : Duration.zero;
-    final progress = duration.inMilliseconds > 0
-        ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
-        : 0.0;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AksesKelasColors.paper,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AksesKelasColors.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Dengarkan isi materi dengan suara Bahasa Indonesia yang sama seperti versi website. Audio tidak diputar otomatis.',
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.55,
-              color: AksesKelasColors.ink,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              'STATUS: ${_status.toUpperCase()}',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: AksesKelasColors.tealDark,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'PILIH SUARA',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: AksesKelasColors.navy,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final entry in _voiceLabels.entries) ...[
-                if (entry.key == 'male') const SizedBox(width: 8),
-                Expanded(
-                  child: _VoiceChoiceChip(
-                    label: entry.value,
-                    selected: _voice == entry.key,
-                    onTap: () {
-                      if (_voice == entry.key) return;
-                      _controller?.pause();
-                      setState(() {
-                        _voice = entry.key;
-                        _status =
-                            'Suara dipilih (${entry.value}). Tekan Putar bacaan untuk mendengarkan.';
-                      });
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'KECEPATAN',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: AksesKelasColors.navy,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final speed in _speeds)
-                ChoiceChip(
-                  label: Text('${speed.toStringAsFixed(2)}×'),
-                  selected: (_speed - speed).abs() < 0.01,
-                  onSelected: (_) => _setSpeed(speed),
-                  selectedColor: AksesKelasColors.brandSoft,
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: (_speed - speed).abs() < 0.01
-                        ? AksesKelasColors.brand
-                        : AksesKelasColors.navy,
-                  ),
-                  side: BorderSide(
-                    color: (_speed - speed).abs() < 0.01
-                        ? AksesKelasColors.brand
-                        : AksesKelasColors.line,
-                  ),
-                ),
-            ],
-          ),
-          if (initialized && duration > Duration.zero) ...[
-            const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 4,
-                backgroundColor: AksesKelasColors.line,
-                color: AksesKelasColors.brand,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _formatDuration(position),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AksesKelasColors.muted,
-                  ),
-                ),
-                Text(
-                  _formatDuration(duration),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AksesKelasColors.muted,
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: _preparing ? null : _playOrLoad,
-                child: Text(_preparing ? 'Menyiapkan...' : 'Putar bacaan'),
-              ),
-              OutlinedButton(
-                onPressed: initialized ? _togglePauseResume : null,
-                child: Text(isPlaying ? 'Jeda' : 'Lanjutkan'),
-              ),
-              OutlinedButton(
-                onPressed: initialized ? _repeat : null,
-                child: const Text('Ulangi dari awal'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VoiceChoiceChip extends StatelessWidget {
-  const _VoiceChoiceChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? AksesKelasColors.brandSoft : AksesKelasColors.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
-      side: BorderSide(
-        color: selected ? AksesKelasColors.brand : AksesKelasColors.line,
-        width: selected ? 1.5 : 1,
-      ),
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AksesKelasColors.paper,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AksesKelasColors.line),
     ),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Center(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? AksesKelasColors.navy : AksesKelasColors.ink,
-              ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Pembacaan memakai suara Bahasa Indonesia yang tersedia secara lokal di Android. Teks tidak dikirim oleh AksesKelas ke server; jika hanya suara jaringan tersedia, pembacaan dinonaktifkan.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.55,
+            color: AksesKelasColors.ink,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _status,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AksesKelasColors.tealDark,
             ),
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          value: _section,
+          decoration: const InputDecoration(labelText: 'Bagian bacaan'),
+          items: [
+            const DropdownMenuItem(value: 'all', child: Text('Seluruh materi')),
+            for (final key in widget.sections.keys)
+              DropdownMenuItem(value: key, child: Text(key)),
+          ],
+          onChanged: (value) => setState(() => _section = value ?? 'all'),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final speed in _speeds)
+              ChoiceChip(
+                label: Text('${speed.toStringAsFixed(2)}×'),
+                selected: (_speed - speed).abs() < 0.01,
+                onSelected: (_) {
+                  setState(() => _speed = speed);
+                  if (_playing) _play(_activeText);
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (widget.sections.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: () {
+                  final keys = widget.sections.keys.toList();
+                  final i = keys.indexOf(_section);
+                  setState(() => _section = i <= 0 ? keys.first : keys[i - 1]);
+                },
+                child: const Text('Bagian sebelumnya'),
+              ),
+              OutlinedButton(
+                onPressed: () {
+                  final keys = widget.sections.keys.toList();
+                  final i = keys.indexOf(_section);
+                  setState(
+                    () => _section = i < 0 || i >= keys.length - 1
+                        ? keys.last
+                        : keys[i + 1],
+                  );
+                },
+                child: const Text('Bagian berikutnya'),
+              ),
+            ],
+          ),
+        OutlinedButton(
+          onPressed: widget.selectedText.trim().isEmpty
+              ? null
+              : () => _play(widget.selectedText),
+          child: const Text('Bacakan teks terpilih'),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: () => _play(
+                _section == 'all'
+                    ? widget.text
+                    : widget.sections[_section] ?? '',
+              ),
+              child: const Text('Putar bacaan'),
+            ),
+            OutlinedButton(
+              onPressed: _playing || _paused ? _pauseOrResume : null,
+              child: Text(_paused ? 'Lanjutkan' : 'Jeda'),
+            ),
+            OutlinedButton(
+              onPressed: _activeText.isEmpty
+                  ? null
+                  : () => _play(
+                      _section == 'all'
+                          ? widget.text
+                          : widget.sections[_section] ?? '',
+                    ),
+              child: const Text('Ulangi bagian'),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                await LocalSpeech.stop();
+                if (mounted)
+                  setState(() {
+                    _playing = false;
+                    _paused = false;
+                    _status = 'Pembacaan dihentikan.';
+                  });
+              },
+              child: const Text('Hentikan'),
+            ),
+          ],
+        ),
+        if (_failed)
+          TextButton(
+            onPressed: () =>
+                _play(_activeText.isEmpty ? widget.text : _activeText),
+            child: const Text('Coba lagi'),
+          ),
+      ],
     ),
   );
 }

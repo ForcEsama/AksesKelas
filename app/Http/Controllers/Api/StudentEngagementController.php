@@ -43,6 +43,7 @@ class StudentEngagementController extends Controller
                 ],
                 'subjects' => [],
                 'evaluation_results' => [],
+                'material_history' => [],
             ]);
         }
 
@@ -70,6 +71,33 @@ class StudentEngagementController extends Controller
                 ->pluck('learning_material_id')
                 ->flip()
             : collect();
+
+        $materialHistory = Schema::hasTable('student_material_progress')
+            ? StudentMaterialProgress::query()
+                ->where('user_id', $student->id)
+                ->whereIn('learning_material_id', $publishedMaterials->pluck('id'))
+                ->whereNotNull('last_accessed_at')
+                ->with(['material.classSubject.subject:id,name', 'material.classSubject.classroom:id,name'])
+                ->orderByDesc('last_accessed_at')
+                ->limit(50)
+                ->get()
+                ->map(static function (StudentMaterialProgress $progress): array {
+                    $material = $progress->material;
+                    $mapping = $material?->classSubject;
+
+                    return [
+                        'material_id' => $material?->id,
+                        'title' => $material?->title,
+                        'subject_name' => $mapping?->subject?->name,
+                        'class_name' => $mapping?->classroom?->name,
+                        'last_accessed_at' => $progress->last_accessed_at?->toIso8601String(),
+                        'is_completed' => (bool) $progress->is_completed,
+                        'completed_at' => $progress->completed_at?->toIso8601String(),
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
 
         $subjects = $classSubjects->map(function (ClassSubject $cs) use ($publishedMaterials, $completedMaterialIds): array {
             $subjectMaterials = $publishedMaterials->where('class_subject_id', $cs->id);
@@ -138,6 +166,7 @@ class StudentEngagementController extends Controller
             ],
             'subjects' => $subjects,
             'evaluation_results' => $evaluationResults,
+            'material_history' => $materialHistory,
         ]);
     }
 

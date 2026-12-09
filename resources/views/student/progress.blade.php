@@ -41,6 +41,7 @@
                     const s = data.summary || {};
                     const subjects = Array.isArray(data.subjects) ? data.subjects : [];
                     const results = Array.isArray(data.evaluation_results) ? data.evaluation_results : [];
+                    const history = Array.isArray(data.material_history) ? data.material_history : [];
 
                     const subjectRows = subjects.length
                         ? subjects.map((item, idx) => `
@@ -68,6 +69,13 @@
                             </li>`).join('')
                         : '<li class="py-6 text-sm text-ak-muted">Belum ada evaluasi yang dikirim.</li>';
 
+                    const historyRows = history.length
+                        ? history.map((item) => {
+                            const date = item.last_accessed_at ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.last_accessed_at)) : 'Waktu akses tidak tersedia';
+                            return `<li class="flex flex-wrap items-center justify-between gap-4 py-4"><div class="min-w-0"><p class="text-base font-semibold text-ak-navy">${esc(item.title)}</p><p class="mt-1 text-sm text-ak-muted">${esc(item.subject_name)} · ${esc(item.class_name)}</p><p class="mt-1 text-xs text-ak-muted">Terakhir dibuka ${esc(date)} · ${item.is_completed ? 'Selesai' : 'Belum selesai'}</p></div><a class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="/materi/${encodeURIComponent(item.material_id)}">Lanjutkan</a></li>`;
+                        }).join('')
+                        : '<li class="py-6 text-sm text-ak-muted">Belum ada riwayat materi. Materi yang dibuka akan muncul di sini.</li>';
+
                     root.innerHTML = `
                         <div class="space-y-12">
                             <dl class="grid divide-y divide-ak-line border-y border-ak-line bg-ak-surface/85 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -84,6 +92,11 @@
                             <section class="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12">
                                 <div><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">02 / Evaluasi</p><h2 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy">Riwayat evaluasi</h2></div>
                                 <ul class="divide-y divide-ak-line border-y border-ak-line">${evalRows}</ul>
+                            </section>
+
+                            <section class="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+                                <div><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">03 / Bacaan</p><h2 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy">Riwayat materi</h2><p class="mt-2 text-sm leading-6 text-ak-muted">Diurutkan dari waktu akses terbaru.</p></div>
+                                <ul class="divide-y divide-ak-line border-y border-ak-line">${historyRows}</ul>
                             </section>
                         </div>`;
                 } catch (err) {

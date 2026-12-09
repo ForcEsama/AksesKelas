@@ -13,14 +13,11 @@ use App\Models\Subject;
 use App\Models\User;
 use App\Services\LearningMaterialAudioService;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class StudentMaterialAudioTest extends TestCase
 {
-    private string $tempMp3 = '';
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,48 +29,28 @@ class StudentMaterialAudioTest extends TestCase
         $this->createTables();
         Schema::enableForeignKeyConstraints();
 
-        $this->tempMp3 = storage_path('app/private/tts/test_audio_fixture.mp3');
-        File::ensureDirectoryExists(dirname($this->tempMp3));
-        File::put($this->tempMp3, 'ID3-fake-mp3-bytes');
     }
 
     protected function tearDown(): void
     {
-        @unlink($this->tempMp3);
         Schema::disableForeignKeyConstraints();
         $this->dropTables();
         Schema::enableForeignKeyConstraints();
         parent::tearDown();
     }
 
-    public function test_authorized_student_can_stream_female_and_male_audio_and_invalid_voice_is_rejected(): void
+    public function test_authorized_student_audio_endpoint_does_not_send_material_text_to_external_tts(): void
     {
         [$student, $material, $draftMaterial] = $this->seedScenario();
 
-        $tempMp3 = $this->tempMp3;
-        app()->instance(LearningMaterialAudioService::class, new class($tempMp3) extends LearningMaterialAudioService
-        {
-            public function __construct(private readonly string $fixture) {}
-
-            public function resolveAudioFile(LearningMaterial $material, string $voiceKey): string
-            {
-                return $this->fixture;
-            }
-        });
+        $audioService = \Mockery::mock(LearningMaterialAudioService::class);
+        $audioService->shouldNotReceive('resolveAudioFile');
+        app()->instance(LearningMaterialAudioService::class, $audioService);
 
         $this->actingAs($student, 'web')
             ->get("/api/student/materials/{$material->id}/audio?voice=female")
-            ->assertOk()
-            ->assertHeader('Content-Type', 'audio/mpeg');
-
-        $this->actingAs($student, 'web')
-            ->get("/api/student/materials/{$material->id}/audio?voice=male")
-            ->assertOk()
-            ->assertHeader('Content-Type', 'audio/mpeg');
-
-        $this->actingAs($student, 'web')
-            ->getJson("/api/student/materials/{$material->id}/audio?voice=invalid-voice")
-            ->assertUnprocessable();
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Audio server tidak tersedia. Gunakan pembaca suara lokal pada perangkat Anda.');
 
         $this->actingAs($student, 'web')
             ->getJson("/api/student/materials/{$draftMaterial->id}/audio?voice=female")

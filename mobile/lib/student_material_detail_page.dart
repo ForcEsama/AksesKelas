@@ -101,6 +101,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   _DetailFailure? _failure;
   bool _loading = true;
   int _detailRequestVersion = 0;
+  String _selectedText = '';
 
   http.Client get _client => widget.client ?? (_ownedClient ??= http.Client());
 
@@ -220,8 +221,15 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           parsedBody?.video != null ||
           (parsedBody?.hasVisualNotes ?? false) ||
           attachments.isNotEmpty;
+      final readableBodyAvailable = parsedBody != null
+          ? parsedBody.sections.entries.any(
+              (entry) =>
+                  entry.key != 'VIDEO PEMBELAJARAN' &&
+                  entry.value.trim().isNotEmpty,
+            )
+          : (material['body']?.toString().trim().isNotEmpty ?? false);
       final audioSupported =
-          contentType == 'text' ||
+          readableBodyAvailable ||
           (material['description']?.toString().trim().isNotEmpty ?? false);
       final initialMode =
           preferences.preferredMaterialFormat == 'simplified' && hasSimplified
@@ -232,7 +240,8 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           ? _MaterialLearningMode.audio
           : _MaterialLearningMode.standard;
 
-      final bookmarkId = material['id']?.toString() ?? widget.detailEndpoint.path;
+      final bookmarkId =
+          material['id']?.toString() ?? widget.detailEndpoint.path;
       final isBookmarked = material['is_bookmarked'] is bool
           ? material['is_bookmarked'] as bool
           : await _readBookmarkState(bookmarkId);
@@ -466,7 +475,8 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
                       ? Colors.white
                       : available
                       ? AksesKelasColors.navyOf(context)
-                      : AksesKelasColors.mutedOf(context).withValues(alpha: 0.6),
+                      : AksesKelasColors.mutedOf(context)
+                            .withValues(alpha: 0.6),
                 ),
               ),
             ),
@@ -674,7 +684,9 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   Widget _renderMaterial(Map<String, dynamic> material) {
     final subject = material['subject'];
     final subjectName =
-        (subject is Map<String, dynamic> ? subject['name']?.toString() : null) ??
+        (subject is Map<String, dynamic>
+            ? subject['name']?.toString()
+            : null) ??
         'Mata pelajaran belum tersedia';
     final currentClass = _classLabel() ?? 'Kelas aktif';
     final published = _formatDate(material['published_at']) ?? 'Belum tersedia';
@@ -688,12 +700,101 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     final video = parsed?.video;
     final hasSimplified = parsed?.hasSimplified ?? false;
     final hasVisual =
-        video != null || (parsed?.hasVisualNotes ?? false) || attachments.isNotEmpty;
-    final audioSupported = contentType == 'text' || description.trim().isNotEmpty;
+        video != null ||
+        (parsed?.hasVisualNotes ?? false) ||
+        attachments.isNotEmpty;
+    final audioSupported =
+        contentType == 'text' || description.trim().isNotEmpty;
     final bookmarkId = material['id']?.toString() ?? widget.detailEndpoint.path;
     final preferences =
         StudentAccessibilityScope.maybeOf(context)?.preferences ??
         AccessibilityPreferences.defaults();
+    final completedButton = OutlinedButton.icon(
+      onPressed: _toggleCompleted,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: _completed
+            ? AksesKelasColors.successSoftOf(context)
+            : AksesKelasColors.surfaceOf(context),
+        foregroundColor: _completed
+            ? AksesKelasColors.successOf(context)
+            : AksesKelasColors.navyOf(context),
+        side: BorderSide(
+          color: _completed
+              ? AksesKelasColors.successOf(context)
+              : AksesKelasColors.lineOf(context),
+        ),
+        minimumSize: const Size(44, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+      ),
+      icon: AppIcon(
+        name: AppIconName.check,
+        size: 15,
+        color: _completed
+            ? AksesKelasColors.successOf(context)
+            : AksesKelasColors.navyOf(context),
+      ),
+      label: Text(
+        _completed ? 'Selesai' : 'Tandai selesai',
+        style: const TextStyle(fontSize: 12),
+      ),
+    );
+    final bookmarkButton = OutlinedButton.icon(
+      onPressed: () => _toggleBookmark(bookmarkId),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: _bookmarked
+            ? AksesKelasColors.brandSoftOf(context)
+            : AksesKelasColors.surfaceOf(context),
+        foregroundColor: _bookmarked
+            ? AksesKelasColors.brandOf(context)
+            : AksesKelasColors.navyOf(context),
+        side: BorderSide(
+          color: _bookmarked
+              ? AksesKelasColors.brandOf(context)
+              : AksesKelasColors.lineOf(context),
+        ),
+        minimumSize: const Size(44, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      icon: AppIcon(
+        name: AppIconName.bookmark,
+        size: 16,
+        color: _bookmarked
+            ? AksesKelasColors.brandOf(context)
+            : AksesKelasColors.navyOf(context),
+      ),
+      label: Text(
+        _bookmarked ? 'Tersimpan' : 'Simpan penanda',
+        style: const TextStyle(fontSize: 12),
+      ),
+    );
+    final contentLabel = Row(
+      children: [
+        Container(
+          width: 22,
+          height: 2,
+          color: AksesKelasColors.tealDarkOf(context),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            _contentLabel(contentType).toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AksesKelasColors.tealDarkOf(context),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+      ],
+    );
+    final actions = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [completedButton, bookmarkButton],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -702,92 +803,31 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
           decoration: BoxDecoration(
             color: AksesKelasColors.paperOf(context),
-            border: Border(bottom: BorderSide(color: AksesKelasColors.lineOf(context))),
+            border: Border(
+              bottom: BorderSide(color: AksesKelasColors.lineOf(context)),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 22,
-                    height: 2,
-                    color: AksesKelasColors.tealDarkOf(context),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _contentLabel(contentType).toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AksesKelasColors.tealDarkOf(context),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
+              LayoutBuilder(
+                builder: (context, constraints) => constraints.maxWidth < 560
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          contentLabel,
+                          const SizedBox(height: 10),
+                          actions,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: contentLabel),
+                          completedButton,
+                          const SizedBox(width: 6),
+                          bookmarkButton,
+                        ],
                       ),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _toggleCompleted,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: _completed
-                          ? AksesKelasColors.successSoftOf(context)
-                          : AksesKelasColors.surfaceOf(context),
-                      foregroundColor: _completed
-                          ? AksesKelasColors.successOf(context)
-                          : AksesKelasColors.navyOf(context),
-                      side: BorderSide(
-                        color: _completed
-                            ? AksesKelasColors.successOf(context)
-                            : AksesKelasColors.lineOf(context),
-                      ),
-                      minimumSize: const Size(44, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    icon: AppIcon(
-                      name: AppIconName.check,
-                      size: 15,
-                      color: _completed
-                          ? AksesKelasColors.successOf(context)
-                          : AksesKelasColors.navyOf(context),
-                    ),
-                    label: Text(
-                      _completed ? 'Selesai' : 'Tandai selesai',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  OutlinedButton.icon(
-                    onPressed: () => _toggleBookmark(bookmarkId),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: _bookmarked
-                          ? AksesKelasColors.brandSoftOf(context)
-                          : AksesKelasColors.surfaceOf(context),
-                      foregroundColor: _bookmarked
-                          ? AksesKelasColors.brandOf(context)
-                          : AksesKelasColors.navyOf(context),
-                      side: BorderSide(
-                        color: _bookmarked
-                            ? AksesKelasColors.brandOf(context)
-                            : AksesKelasColors.lineOf(context),
-                      ),
-                      minimumSize: const Size(44, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    icon: AppIcon(
-                      name: AppIconName.bookmark,
-                      size: 16,
-                      color: _bookmarked
-                          ? AksesKelasColors.brandOf(context)
-                          : AksesKelasColors.navyOf(context),
-                    ),
-                    label: Text(
-                      _bookmarked ? 'Tersimpan' : 'Simpan penanda',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(height: 12),
               Text(
@@ -928,7 +968,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
                   ),
                 ),
               ),
-              EditorialProseBlocks(text: sections['MODE SEDERHANA']!),
+              EditorialProseBlocks(
+                text: sections['MODE SEDERHANA']!,
+                onSelectedText: _captureSelectedText,
+              ),
             ],
           ),
         ),
@@ -937,7 +980,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             index: next(),
             kicker: 'Capaian',
             title: 'Tujuan pembelajaran',
-            child: EditorialProseBlocks(text: sections['TUJUAN PEMBELAJARAN']!),
+            child: EditorialProseBlocks(
+              text: sections['TUJUAN PEMBELAJARAN']!,
+              onSelectedText: _captureSelectedText,
+            ),
           ),
         if (sections.containsKey('KONSEP KUNCI & GLOSARIUM'))
           EditorialSectionBlock(
@@ -946,6 +992,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             title: 'Konsep kunci & glosarium',
             child: EditorialProseBlocks(
               text: sections['KONSEP KUNCI & GLOSARIUM']!,
+              onSelectedText: _captureSelectedText,
             ),
           ),
         if (video != null)
@@ -959,14 +1006,34 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     }
 
     if (_activeMode == _MaterialLearningMode.audio) {
+      final readableSections = <String, String>{
+        if (sections != null)
+          for (final entry in sections.entries)
+            if (entry.key != 'VIDEO PEMBELAJARAN' &&
+                entry.value.trim().isNotEmpty)
+              entry.key.replaceAll('&', 'dan'): entry.value,
+        if (sections == null && body.trim().isNotEmpty) 'Isi materi': body,
+      };
+      final readableBody = sections == null
+          ? body
+          : readableSections.entries
+                .map((entry) => '${entry.key}. ${entry.value}')
+                .join('\n\n');
+      final fullText =
+          [material['title']?.toString(), description, readableBody]
+              .whereType<String>()
+              .where((part) => part.trim().isNotEmpty)
+              .join('\n\n');
       return [
         EditorialSectionBlock(
           index: '01',
           kicker: 'Smart Reading',
           title: 'Pembaca suara Bahasa Indonesia',
-          child: EditorialAudioTtsPanel(
-            detailEndpoint: widget.detailEndpoint,
-            token: widget.token,
+          child: EditorialLocalSpeechPanel(
+            key: ValueKey('local-speech-${material['id']}'),
+            text: fullText,
+            sections: readableSections,
+            selectedText: _selectedText,
             initialSpeed: audioSpeed,
           ),
         ),
@@ -990,6 +1057,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             title: 'Deskripsi visual & diagram',
             child: EditorialProseBlocks(
               text: sections['SARAN VISUAL & MEDIA']!,
+              onSelectedText: _captureSelectedText,
             ),
           ),
         if (attachments.isNotEmpty)
@@ -1055,7 +1123,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
               index: next(),
               kicker: kicker,
               title: heading,
-              child: EditorialProseBlocks(text: content),
+              child: EditorialProseBlocks(
+                text: content,
+                onSelectedText: _captureSelectedText,
+              ),
             ),
           );
           if (key == 'PENJELASAN MATERI' && video != null) {
@@ -1083,7 +1154,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
                     'Konten materi belum tersedia.',
                     style: TextStyle(color: AksesKelasColors.muted),
                   )
-                : EditorialProseBlocks(text: body),
+                : EditorialProseBlocks(
+                    text: body,
+                    onSelectedText: _captureSelectedText,
+                  ),
           ),
         );
       }
@@ -1202,6 +1276,12 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         );
       }
     }
+  }
+
+  void _captureSelectedText(String value) {
+    final selected = value.trim();
+    if (selected == _selectedText) return;
+    setState(() => _selectedText = selected);
   }
 
   @override

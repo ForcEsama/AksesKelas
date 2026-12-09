@@ -14,10 +14,7 @@ import 'student_navigation_bar.dart';
 /// Parsed student deep-link target used to land directly on a section or material
 /// after authentication and role verification succeed.
 class AppDeepLink {
-  const AppDeepLink({
-    required this.section,
-    this.materialId,
-  });
+  const AppDeepLink({required this.section, this.materialId});
 
   final StudentNavigationSection section;
   final int? materialId;
@@ -287,6 +284,7 @@ class _StudentShellPageState extends State<StudentShellPage> {
         bottomBar: _sharedBottomBar(StudentNavigationSection.progress),
         onSessionInvalid: widget.onSessionInvalid,
         client: widget.client,
+        onOpenMaterial: _openMaterial,
       ),
       StudentNavigationSection.bookmarks => StudentBookmarksPage(
         token: widget.token,
