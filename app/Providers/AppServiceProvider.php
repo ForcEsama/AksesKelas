@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Services\StudentAccessibilityPreferenceResolver;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +23,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('student-material-audio', function ($request): Limit {
+            $userId = $request->user()?->getAuthIdentifier() ?? 'guest';
+            $perMinute = max(1, (int) config('learning_material_audio.edge.rate_limit_per_minute', 10));
+
+            return Limit::perMinute($perMinute)->by($userId.'|'.$request->ip());
+        });
+
         View::composer([
             'student.dashboard',
             'student.my-class',

@@ -39,22 +39,81 @@ class StudentMaterialAudioTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_authorized_student_audio_endpoint_does_not_send_material_text_to_external_tts(): void
+    public function test_authorized_student_uses_local_fallback_when_edge_tts_is_not_explicitly_enabled(): void
     {
         [$student, $material, $draftMaterial] = $this->seedScenario();
-
-        $audioService = \Mockery::mock(LearningMaterialAudioService::class);
-        $audioService->shouldNotReceive('resolveAudioFile');
-        app()->instance(LearningMaterialAudioService::class, $audioService);
 
         $this->actingAs($student, 'web')
             ->get("/api/student/materials/{$material->id}/audio?voice=female")
             ->assertStatus(503)
-            ->assertJsonPath('message', 'Audio server tidak tersedia. Gunakan pembaca suara lokal pada perangkat Anda.');
+            ->assertJsonPath('message', 'Audio server tidak diaktifkan untuk materi ini. Gunakan suara lokal pada perangkat.');
 
         $this->actingAs($student, 'web')
             ->getJson("/api/student/materials/{$draftMaterial->id}/audio?voice=female")
             ->assertForbidden();
+    }
+
+    public function test_explicitly_allowed_material_returns_private_audio_response(): void
+    {
+        [$student, $material] = $this->seedScenario();
+        config([
+            'learning_material_audio.edge.enabled' => true,
+            'learning_material_audio.edge.allowed_material_ids' => [$material->id],
+        ]);
+
+        $path = tempnam(sys_get_temp_dir(), 'akseskelas-tts-test-');
+        file_put_contents($path, "ID3\x04\x00\x00\x00\x00\x00\x00test");
+
+        try {
+            $audioService = \Mockery::mock(new LearningMaterialAudioService)->makePartial();
+            $audioService->shouldReceive('resolveAudioFile')->once()->withArgs(fn ($value, $voice, $text = null): bool => $value->is($material) && $voice === 'female' && $text === null)->andReturn($path);
+            $audioService->shouldReceive('resolveAudioFile')->once()->withArgs(fn ($value, $voice, $text): bool => $value->is($material) && $voice === 'female' && $text === 'Materi uji.')->andReturn($path);
+            app()->instance(LearningMaterialAudioService::class, $audioService);
+
+            $this->actingAs($student, 'web')
+                ->get("/api/student/materials/{$material->id}/audio?voice=female")
+                ->assertOk()
+                ->assertHeader('content-type', 'audio/mpeg')
+                ->assertHeader('cache-control', 'max-age=0, no-store, private');
+
+            $this->postJson("/api/student/materials/{$material->id}/audio", [
+                'voice' => 'female',
+                'text' => 'Materi uji.',
+            ])->assertOk()->assertHeader('content-type', 'audio/mpeg');
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_selected_text_must_belong_to_authorized_material_before_external_processing(): void
+    {
+        [$student, $material] = $this->seedScenario();
+        config([
+            'learning_material_audio.edge.enabled' => true,
+            'learning_material_audio.edge.allowed_material_ids' => [$material->id],
+        ]);
+        $audioService = \Mockery::mock(LearningMaterialAudioService::class)->makePartial();
+        $audioService->shouldNotReceive('resolveAudioFile');
+        app()->instance(LearningMaterialAudioService::class, $audioService);
+
+        $this->actingAs($student, 'web')
+            ->postJson("/api/student/materials/{$material->id}/audio", ['voice' => 'female', 'text' => 'teks yang bukan bagian dari materi'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Teks yang diminta tidak ditemukan pada materi ini.');
+    }
+
+    public function test_audio_generation_uses_the_configured_per_user_and_ip_rate_limit(): void
+    {
+        [$student, $material] = $this->seedScenario();
+        config(['learning_material_audio.edge.rate_limit_per_minute' => 1]);
+
+        $this->actingAs($student, 'web')
+            ->get("/api/student/materials/{$material->id}/audio")
+            ->assertStatus(503);
+
+        $this->get("/api/student/materials/{$material->id}/audio")
+            ->assertStatus(429)
+            ->assertHeader('Retry-After');
     }
 
     public function test_spoken_text_normalizes_math_symbols_for_indonesian_tts(): void

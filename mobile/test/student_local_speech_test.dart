@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:akseskelas_mobile/student_material_editorial.dart';
 
@@ -24,15 +26,29 @@ void main() {
   testWidgets('reads selected text through local platform channel', (
     tester,
   ) async {
+    http.Request? audioRequest;
+    final client = MockClient((request) async {
+      audioRequest = request;
+      return http.Response(
+        '{"message":"Audio server tidak diaktifkan.","data":null}',
+        503,
+        headers: {'content-type': 'application/json'},
+      );
+    });
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
             child: EditorialLocalSpeechPanel(
               text: 'Seluruh isi materi',
-              sections: {'Tujuan': 'Memahami materi'},
+              sections: const {'Tujuan': 'Memahami materi'},
               selectedText: 'Teks pilihan',
               initialSpeed: 1.25,
+              audioEndpoint: Uri.parse(
+                'https://e2e.test/api/student/materials/1/audio',
+              ),
+              token: 'test-token',
+              client: client,
             ),
           ),
         ),
@@ -40,11 +56,15 @@ void main() {
     );
 
     await tester.tap(find.text('Bacakan teks terpilih'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(calls, hasLength(1));
-    expect(calls.single.method, 'speak');
-    expect(calls.single.arguments['text'], 'Teks pilihan');
-    expect(calls.single.arguments['rate'], 1.25);
+    expect(calls, hasLength(2));
+    expect(calls.first.method, 'stop');
+    expect(calls.last.method, 'speak');
+    expect(calls.last.arguments['text'], 'Teks pilihan');
+    expect(calls.last.arguments['rate'], 1.25);
+    expect(audioRequest?.method, 'POST');
+    expect(audioRequest?.body, contains('Teks pilihan'));
+    client.close();
   });
 }

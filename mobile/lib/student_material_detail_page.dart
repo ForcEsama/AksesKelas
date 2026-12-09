@@ -1035,6 +1035,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             sections: readableSections,
             selectedText: _selectedText,
             initialSpeed: audioSpeed,
+            audioEndpoint: _materialSubUri('audio'),
+            token: widget.token,
+            client: _client,
+            onSessionInvalid: widget.onSessionInvalid,
           ),
         ),
       ];

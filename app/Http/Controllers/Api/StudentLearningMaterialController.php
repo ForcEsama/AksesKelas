@@ -9,12 +9,16 @@ use App\Models\LearningMaterial;
 use App\Models\LearningMaterialAttachment;
 use App\Models\StudentMaterialBookmark;
 use App\Models\StudentMaterialProgress;
+use App\Services\LearningMaterialAudioService;
 use App\Services\LearningMaterialService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 class StudentLearningMaterialController extends Controller
@@ -77,8 +81,10 @@ class StudentLearningMaterialController extends Controller
         }
     }
 
-    public function audio(
+    public function selectedAudio(
+        Request $request,
         LearningMaterial $material,
+        LearningMaterialAudioService $audioService,
     ): Response {
         try {
             Gate::authorize('view', $material);
@@ -86,9 +92,64 @@ class StudentLearningMaterialController extends Controller
             return ApiResponse::error($exception->getMessage(), 409);
         }
 
-        return ApiResponse::error(
-            'Audio server tidak tersedia. Gunakan pembaca suara lokal pada perangkat Anda.',
-            503,
-        );
+        $validated = $request->validate([
+            'voice' => ['nullable', 'string', Rule::in(array_keys(config('learning_material_audio.edge.voices', [])))],
+            'text' => ['required', 'string', 'min:1', 'max:'.(int) config('learning_material_audio.edge.max_input_characters', 2600)],
+        ]);
+
+        if (! $audioService->isReadableExcerpt($material, $validated['text'])) {
+            return ApiResponse::error('Teks yang diminta tidak ditemukan pada materi ini.', 422);
+        }
+
+        if (! $audioService->isAllowedForExternalProcessing($material)) {
+            return ApiResponse::error('Audio server tidak diaktifkan untuk materi ini. Gunakan suara lokal pada perangkat.', 503);
+        }
+
+        try {
+            $path = $audioService->resolveAudioFile($material, $validated['voice'] ?? 'female', $validated['text']);
+        } catch (RuntimeException $exception) {
+            return ApiResponse::error($exception->getMessage(), 503);
+        }
+
+        return $this->privateAudioResponse($path);
+    }
+
+    public function audio(
+        Request $request,
+        LearningMaterial $material,
+        LearningMaterialAudioService $audioService,
+    ): Response {
+        try {
+            Gate::authorize('view', $material);
+        } catch (MyClassDataConflict $exception) {
+            return ApiResponse::error($exception->getMessage(), 409);
+        }
+
+        $validated = $request->validate([
+            'voice' => ['nullable', 'string', Rule::in(array_keys(config('learning_material_audio.edge.voices', [])))],
+        ]);
+
+        if (! $audioService->isAllowedForExternalProcessing($material)) {
+            return ApiResponse::error('Audio server tidak diaktifkan untuk materi ini. Gunakan suara lokal pada perangkat.', 503);
+        }
+
+        try {
+            $path = $audioService->resolveAudioFile($material, $validated['voice'] ?? 'female');
+        } catch (RuntimeException $exception) {
+            return ApiResponse::error($exception->getMessage(), 503);
+        }
+
+        return $this->privateAudioResponse($path);
+    }
+
+    private function privateAudioResponse(string $path): BinaryFileResponse
+    {
+        $response = response()->file($path, [
+            'Content-Type' => 'audio/mpeg',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+
+        return $response;
     }
 }

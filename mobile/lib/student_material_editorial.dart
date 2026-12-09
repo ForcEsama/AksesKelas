@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 import 'accessibility_preferences.dart';
 import 'app_icon.dart';
@@ -692,6 +696,10 @@ class EditorialLocalSpeechPanel extends StatefulWidget {
     required this.sections,
     required this.selectedText,
     required this.initialSpeed,
+    required this.audioEndpoint,
+    required this.token,
+    required this.client,
+    this.onSessionInvalid,
     super.key,
   });
 
@@ -699,10 +707,24 @@ class EditorialLocalSpeechPanel extends StatefulWidget {
   final Map<String, String> sections;
   final String selectedText;
   final double initialSpeed;
+  final Uri audioEndpoint;
+  final String token;
+  final http.Client client;
+  final Future<void> Function()? onSessionInvalid;
 
   @override
   State<EditorialLocalSpeechPanel> createState() =>
       _EditorialLocalSpeechPanelState();
+}
+
+class _AudioPlaybackFailure implements Exception {
+  const _AudioPlaybackFailure({
+    this.unauthorized = false,
+    required this.message,
+  });
+
+  final bool unauthorized;
+  final String message;
 }
 
 class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
@@ -715,33 +737,208 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
   bool _playing = false;
   bool _paused = false;
   bool _failed = false;
+  bool _loading = false;
+  String _voice = 'female';
+  VideoPlayerController? _audioController;
+  File? _audioFile;
+  int _playRequest = 0;
 
   @override
   void initState() {
     super.initState();
     _speed = _speeds.contains(widget.initialSpeed) ? widget.initialSpeed : 1.0;
     _speechSubscription = LocalSpeech.events.listen((event) {
-      if (!mounted) return;
-      if (event == 'completed')
+      if (!mounted) {
+        return;
+      }
+      if (event == 'completed') {
         setState(() {
           _playing = false;
           _paused = false;
+          _loading = false;
           _status = 'Pembacaan selesai.';
         });
-      if (event == 'error')
+      }
+      if (event == 'error') {
         setState(() {
           _playing = false;
+          _loading = false;
           _failed = true;
           _status = 'Pembacaan gagal pada mesin suara perangkat.';
         });
+      }
     }, onError: (_) {});
   }
 
   @override
   void dispose() {
+    _playRequest++;
+    _audioController?.removeListener(_onAudioChanged);
+    _audioController?.dispose();
+    final cachedFile = _audioFile;
+    if (cachedFile != null) {
+      unawaited(cachedFile.delete().then<void>((_) {}, onError: (Object _) {}));
+    }
     _speechSubscription?.cancel();
-    LocalSpeech.stop();
+    unawaited(LocalSpeech.stop());
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant EditorialLocalSpeechPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token ||
+        oldWidget.audioEndpoint != widget.audioEndpoint) {
+      unawaited(_stopPlayback());
+    }
+  }
+
+  void _onAudioChanged() {
+    final controller = _audioController;
+    if (!mounted || controller == null || !controller.value.isInitialized) {
+      return;
+    }
+    if (controller.value.hasError) {
+      setState(() {
+        _failed = true;
+        _playing = false;
+        _status =
+            'Audio server gagal diputar. Coba lagi atau gunakan suara lokal.';
+      });
+    } else if (controller.value.isCompleted) {
+      setState(() {
+        _playing = false;
+        _paused = false;
+        _status = 'Pembacaan selesai.';
+      });
+    } else if (controller.value.isPlaying && !_playing) {
+      setState(() {
+        _playing = true;
+        _paused = false;
+        _status = 'Memutar audio materi.';
+      });
+    }
+  }
+
+  Future<void> _releaseAudio() async {
+    final controller = _audioController;
+    _audioController = null;
+    controller?.removeListener(_onAudioChanged);
+    if (controller != null) await controller.dispose();
+    final file = _audioFile;
+    _audioFile = null;
+    if (file != null && await file.exists()) await file.delete();
+  }
+
+  Future<void> _stopPlayback() async {
+    _playRequest++;
+    await LocalSpeech.stop();
+    await _releaseAudio();
+    if (mounted) {
+      setState(() {
+        _playing = false;
+        _paused = false;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _playEdge(String text, int requestId) async {
+    final response = text == widget.text
+        ? await widget.client
+              .get(
+                widget.audioEndpoint.replace(
+                  queryParameters: {'voice': _voice},
+                ),
+                headers: {
+                  'Authorization': 'Bearer ${widget.token}',
+                  'Accept': 'audio/mpeg, application/json',
+                },
+              )
+              .timeout(const Duration(seconds: 100))
+        : await widget.client
+              .post(
+                widget.audioEndpoint,
+                headers: {
+                  'Authorization': 'Bearer ${widget.token}',
+                  'Accept': 'audio/mpeg, application/json',
+                  'Content-Type': 'application/json',
+                },
+                body: jsonEncode({'voice': _voice, 'text': text}),
+              )
+              .timeout(const Duration(seconds: 100));
+
+    if (response.statusCode == 401) {
+      if (widget.onSessionInvalid != null) {
+        await widget.onSessionInvalid!.call();
+      }
+      throw const _AudioPlaybackFailure(
+        unauthorized: true,
+        message: 'Sesi berakhir. Silakan masuk kembali.',
+      );
+    }
+    if ([403, 404, 409, 422].contains(response.statusCode)) {
+      throw const _AudioPlaybackFailure(
+        unauthorized: true,
+        message: 'Materi ini tidak dapat dibacakan dengan layanan audio.',
+      );
+    }
+    if (response.statusCode != 200 ||
+        !response.headers['content-type'].toString().contains('audio/mpeg')) {
+      throw const _AudioPlaybackFailure(
+        message: 'Audio server belum tersedia.',
+      );
+    }
+    if (response.bodyBytes.length > 10 * 1024 * 1024) {
+      throw const _AudioPlaybackFailure(
+        message: 'Berkas audio melewati batas ukuran.',
+      );
+    }
+    if (requestId != _playRequest || !mounted) return;
+
+    final file = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}akseskelas_tts_${DateTime.now().microsecondsSinceEpoch}.mp3',
+    );
+    await file.writeAsBytes(response.bodyBytes, flush: true);
+    _audioFile = file;
+    final controller = VideoPlayerController.file(file);
+    _audioController = controller;
+    try {
+      await controller.initialize();
+      if (requestId != _playRequest || !mounted) {
+        await _releaseAudio();
+        return;
+      }
+      controller.addListener(_onAudioChanged);
+      await controller.setPlaybackSpeed(_speed);
+      await controller.play();
+    } catch (_) {
+      await _releaseAudio();
+      throw const _AudioPlaybackFailure(
+        message: 'Audio server tidak dapat diputar.',
+      );
+    }
+    setState(() {
+      _loading = false;
+      _playing = true;
+      _paused = false;
+      _failed = false;
+      _status = 'Memutar audio server. Materi ini diizinkan untuk pemrosesan suara eksternal.';
+    });
+  }
+
+  Future<void> _playLocal(String text) async {
+    await _releaseAudio();
+    await LocalSpeech.speak(text, _speed);
+    if (mounted) {
+      setState(() {
+        _playing = true;
+        _paused = false;
+        _failed = false;
+        _loading = false;
+        _status = 'Menggunakan suara lokal perangkat.';
+      });
+    }
   }
 
   Future<void> _play(String text) async {
@@ -749,58 +946,135 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
       setState(() => _status = 'Tidak ada teks yang dapat dibacakan.');
       return;
     }
+    final requestId = ++_playRequest;
     _activeText = text;
+    await LocalSpeech.stop();
+    await _releaseAudio();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+        _status = 'Menyiapkan audio…';
+      });
+    }
     try {
-      await LocalSpeech.speak(text, _speed);
-      if (mounted)
-        setState(() {
-          _playing = true;
-          _paused = false;
-          _failed = false;
-          _status = 'Membaca dengan suara perangkat.';
-        });
+      await _playEdge(text, requestId);
+    } on _AudioPlaybackFailure catch (failure) {
+      if (failure.unauthorized) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+            _status = failure.message;
+          });
+        }
+        return;
+      }
+      if (requestId != _playRequest || !mounted) {
+        return;
+      }
+      try {
+        await _playLocal(text);
+      } on PlatformException {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+            _status = 'Audio server dan suara lokal tidak tersedia.';
+          });
+        }
+      } on MissingPluginException {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _failed = true;
+            _status = 'Audio server dan pembaca lokal tidak tersedia.';
+          });
+        }
+      }
+    } on TimeoutException {
+      if (requestId == _playRequest && mounted) await _fallbackLocal(text);
+    } on SocketException {
+      if (requestId == _playRequest && mounted) await _fallbackLocal(text);
+    } on http.ClientException {
+      if (requestId == _playRequest && mounted) await _fallbackLocal(text);
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _playing = false;
           _failed = true;
           _status = 'Pembaca suara Bahasa Indonesia tidak tersedia pada perangkat ini.';
         });
+      }
     } on MissingPluginException {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _playing = false;
           _failed = true;
           _status = 'Pembaca suara lokal belum tersedia di platform ini.';
         });
+      }
+    }
+  }
+
+  Future<void> _fallbackLocal(String text) async {
+    try {
+      await _playLocal(text);
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+          _status = 'Audio server dan suara lokal tidak tersedia.';
+        });
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+          _status = 'Audio server dan pembaca lokal tidak tersedia.';
+        });
+      }
     }
   }
 
   Future<void> _pauseOrResume() async {
     try {
       if (_paused) {
-        await LocalSpeech.resume();
-        if (mounted)
+        if (_audioController != null) {
+          await _audioController!.play();
+        } else {
+          await LocalSpeech.resume();
+        }
+        if (mounted) {
           setState(() {
             _paused = false;
             _playing = true;
             _status = 'Melanjutkan bacaan.';
           });
+        }
       } else {
-        await LocalSpeech.pause();
-        if (mounted)
+        if (_audioController != null) {
+          await _audioController!.pause();
+        } else {
+          await LocalSpeech.pause();
+        }
+        if (mounted) {
           setState(() {
             _paused = true;
             _playing = false;
             _status = 'Bacaan dijeda.';
           });
+        }
       }
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _failed = true;
           _status = 'Pembaca suara tidak tersedia.';
         });
+      }
     }
   }
 
@@ -817,7 +1091,7 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Pembacaan memakai suara Bahasa Indonesia yang tersedia secara lokal di Android. Teks tidak dikirim oleh AksesKelas ke server; jika hanya suara jaringan tersedia, pembacaan dinonaktifkan.',
+          'Audio server hanya digunakan untuk materi yang secara khusus diizinkan. Jika layanan tidak tersedia atau materi tidak diizinkan, aplikasi mencoba suara lokal pada perangkat.',
           style: TextStyle(
             fontSize: 13.5,
             height: 1.55,
@@ -836,9 +1110,30 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
             ),
           ),
         ),
+        if (_loading) ...[
+          const SizedBox(height: 10),
+          const LinearProgressIndicator(),
+        ],
         const SizedBox(height: 14),
         DropdownButtonFormField<String>(
-          value: _section,
+          initialValue: _voice,
+          decoration: const InputDecoration(labelText: 'Suara server'),
+          items: const [
+            DropdownMenuItem(value: 'female', child: Text('Gadis')),
+            DropdownMenuItem(value: 'male', child: Text('Ardi')),
+          ],
+          onChanged: (value) {
+            if (value == null || value == _voice) return;
+            unawaited(_stopPlayback());
+            setState(() {
+              _voice = value;
+              _status = 'Suara server berubah.';
+            });
+          },
+        ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          initialValue: _section,
           decoration: const InputDecoration(labelText: 'Bagian bacaan'),
           items: [
             const DropdownMenuItem(value: 'all', child: Text('Seluruh materi')),
@@ -858,7 +1153,12 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
                 selected: (_speed - speed).abs() < 0.01,
                 onSelected: (_) {
                   setState(() => _speed = speed);
-                  if (_playing) _play(_activeText);
+                  final controller = _audioController;
+                  if (controller != null && controller.value.isInitialized) {
+                    controller.setPlaybackSpeed(speed);
+                  } else if (_playing) {
+                    _play(_activeText);
+                  }
                 },
               ),
           ],
@@ -901,11 +1201,13 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
           runSpacing: 8,
           children: [
             FilledButton(
-              onPressed: () => _play(
-                _section == 'all'
-                    ? widget.text
-                    : widget.sections[_section] ?? '',
-              ),
+              onPressed: _loading
+                  ? null
+                  : () => _play(
+                      _section == 'all'
+                          ? widget.text
+                          : widget.sections[_section] ?? '',
+                    ),
               child: const Text('Putar bacaan'),
             ),
             OutlinedButton(
@@ -923,15 +1225,7 @@ class _EditorialLocalSpeechPanelState extends State<EditorialLocalSpeechPanel> {
               child: const Text('Ulangi bagian'),
             ),
             OutlinedButton(
-              onPressed: () async {
-                await LocalSpeech.stop();
-                if (mounted)
-                  setState(() {
-                    _playing = false;
-                    _paused = false;
-                    _status = 'Pembacaan dihentikan.';
-                  });
-              },
+              onPressed: _stopPlayback,
               child: const Text('Hentikan'),
             ),
           ],

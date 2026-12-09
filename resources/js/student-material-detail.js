@@ -13,6 +13,7 @@ if (!detailRoot) return;
     const defaultAudioSpeed = Number(detailRoot.dataset.audioSpeed) || 1.0;
     const preferredFormat = detailRoot.dataset.preferredFormat || 'automatic';
     const bookmarkStorageKey = 'akseskelas_student_bookmarks_v1';
+    const audioBlobCache = new Map();
     const typeLabels = {
         pdf: 'PDF',
         image: 'Gambar',
@@ -427,16 +428,19 @@ if (!detailRoot) return;
                 'Smart Reading',
                 'Pembaca suara Bahasa Indonesia',
                 `<div class="border border-ak-line bg-ak-paper p-5 sm:p-6" data-tts-panel>` +
-                `<p class="text-sm leading-6 text-ak-ink">Pembacaan memakai suara Bahasa Indonesia yang tersedia secara lokal di perangkat. Teks tidak dikirim oleh AksesKelas ke server. Jika suara lokal tidak tersedia, pembacaan dinonaktifkan.</p>` +
+                `<p class="text-sm leading-6 text-ak-ink">Audio server hanya digunakan untuk materi yang secara khusus diizinkan. Jika layanan tidak tersedia atau materi tidak diizinkan, aplikasi mencoba suara lokal pada perangkat.</p>` +
                 `<p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ak-teal-dark" data-tts-status aria-live="polite">Status: Siap diputar</p>` +
-                `<div class="mt-5 grid max-w-xs gap-4">` +
+                `<div class="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-end">` +
+                `<fieldset class="min-w-0"><legend class="text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy">Pilih suara</legend><div class="mt-2 flex flex-wrap gap-2"><label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-3 text-sm text-ak-ink has-checked:border-ak-brand has-checked:bg-ak-brand-soft"><input type="radio" name="tts-voice-choice" value="female" checked><span>Gadis</span></label><label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-3 text-sm text-ak-ink has-checked:border-ak-brand has-checked:bg-ak-brand-soft"><input type="radio" name="tts-voice-choice" value="male"><span>Ardi</span></label></div></fieldset>` +
                 `<label class="grid gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-ak-navy" for="tts-speed">Kecepatan<select class="min-h-11 rounded-lg border border-ak-line bg-white px-3 text-sm font-normal normal-case tracking-normal text-ak-ink" id="tts-speed" data-tts-speed>${speedOptions}</select></label>` +
                 `</div>` +
-                `<div class="mt-5 flex flex-wrap items-center gap-2.5">` +
+                `<label class="mt-4 grid max-w-xl gap-1.5 text-sm font-semibold text-ak-navy" data-tts-section-label>Bagian bacaan<select class="min-h-11 w-full rounded-lg border border-ak-line bg-white px-3 text-sm font-normal text-ak-ink" data-tts-section><option value="all">Seluruh materi</option>${Object.entries(sections || {}).filter(([key, value]) => key !== 'VIDEO PEMBELAJARAN' && value.trim()).map(([key]) => `<option value="${escapeHtml(key)}">${escapeHtml(key.replaceAll('&', 'dan').toLowerCase())}</option>`).join('')}</select></label>` +
+                `<div class="mt-5 flex flex-wrap items-center gap-2.5" data-tts-controls>` +
                 `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand disabled:opacity-60" type="button" data-tts-play>Putar bacaan</button>` +
                 `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-pause disabled>Jeda</button>` +
                 `<button class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:bg-ak-brand-soft disabled:opacity-50" type="button" data-tts-restart disabled>Ulangi dari awal</button>` +
                 `</div>` +
+                `<audio class="mt-5 hidden w-full" controls preload="none" data-tts-audio aria-label="Pemutar audio materi Bahasa Indonesia"></audio>` +
                 `</div>`
             );
         }
@@ -539,8 +543,22 @@ if (!detailRoot) return;
         let selectedText = '';
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
+        let activeAudioElement = null;
+        let audioRequestVersion = 0;
         const stopActiveAudio = () => {
+            audioRequestVersion++;
             stopSpeech();
+            if (activeAudioElement) {
+                activeAudioElement.pause();
+                const objectUrl = activeAudioElement.src;
+                activeAudioElement.removeAttribute('src');
+                activeAudioElement.load();
+                if (objectUrl.startsWith('blob:')) {
+                    URL.revokeObjectURL(objectUrl);
+                    audioBlobCache.delete(objectUrl);
+                }
+                activeAudioElement = null;
+            }
         };
 
         const selectionListener = () => {
@@ -568,27 +586,12 @@ if (!detailRoot) return;
             const pauseBtn = panel.querySelector('[data-tts-pause]');
             const repeatBtn = panel.querySelector('[data-tts-restart]');
             const speedSelect = panel.querySelector('[data-tts-speed]');
-            const buttonRow = panel.querySelector('.mt-5.flex.flex-wrap');
-            if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-                status.textContent = 'Status: Pembaca suara lokal tidak tersedia pada browser ini.';
-                playBtn.disabled = true;
-                return;
-            }
+            const buttonRow = panel.querySelector('[data-tts-controls]');
+            const audioEl = panel.querySelector('[data-tts-audio]');
 
             const readableSections = Object.entries(sections || {}).filter(([key, value]) => key !== 'VIDEO PEMBELAJARAN' && value.trim());
-            const sectionSelect = document.createElement('select');
-            sectionSelect.className = 'min-h-11 w-full rounded-lg border border-ak-line bg-white px-3 text-sm text-ak-ink';
-            sectionSelect.setAttribute('aria-label', 'Pilih bagian bacaan');
-            sectionSelect.innerHTML = '<option value="all">Seluruh materi</option>' + readableSections.map(([key]) => `<option value="${escapeHtml(key)}">${escapeHtml(key.replaceAll('&', 'dan').toLowerCase())}</option>`).join('');
-            const sectionLabel = document.createElement('label');
-            sectionLabel.className = 'grid min-w-0 flex-1 gap-1.5 text-sm font-semibold text-ak-navy';
-            sectionLabel.append('Bagian bacaan', sectionSelect);
-            const sectionControls = document.createElement('div');
-            sectionControls.className = 'mt-4 flex flex-wrap items-end gap-3';
-            if (readableSections.length) sectionControls.append(sectionLabel);
-            const speedLabel = speedSelect?.closest('label');
-            if (speedLabel) { speedLabel.classList.add('min-w-40'); sectionControls.append(speedLabel); }
-            buttonRow?.parentElement?.insertBefore(sectionControls, buttonRow);
+            const sectionSelect = panel.querySelector('[data-tts-section]');
+            sectionSelect.closest('[data-tts-section-label]').hidden = readableSections.length === 0;
 
             const makeButton = (label, action) => {
                 const button = document.createElement('button');
@@ -601,38 +604,108 @@ if (!detailRoot) return;
             const currentText = () => sectionSelect.value === 'all'
                 ? buildSpeechText(material, sections)
                 : (sections?.[sectionSelect.value] || '');
-            const read = (text) => {
-                if (!text.trim()) { status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.'; return; }
-                window.speechSynthesis.cancel();
+            const stop = () => {
+                audioRequestVersion++;
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                const objectUrl = audioEl.src;
+                audioEl.pause();
+                audioEl.removeAttribute('src');
+                audioEl.load();
+                audioEl.classList.add('hidden');
+                if (objectUrl.startsWith('blob:')) {
+                    URL.revokeObjectURL(objectUrl);
+                    audioBlobCache.delete(objectUrl);
+                }
+                activeAudioElement = null;
+            };
+            const playLocal = (text, version) => {
+                if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+                    status.textContent = 'Status: Audio server dan pembaca suara lokal tidak tersedia.';
+                    return;
+                }
                 const voice = window.speechSynthesis.getVoices().find((item) => item.localService && /^id([-_]|$)/i.test(item.lang));
-                if (!voice) { status.textContent = 'Status: Suara Bahasa Indonesia lokal tidak tersedia. Pembacaan tidak dikirim ke layanan eksternal.'; return; }
+                if (!voice) { status.textContent = 'Status: Audio server gagal dan suara Bahasa Indonesia lokal tidak tersedia.'; return; }
                 const utterance = new SpeechSynthesisUtterance(text);
                 utterance.lang = 'id-ID';
                 utterance.rate = Number(speedSelect.value) || 1;
                 utterance.voice = voice;
-                utterance.onstart = () => { status.textContent = 'Status: Membaca dengan suara perangkat.'; pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; };
-                utterance.onend = () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; };
-                utterance.onerror = () => { status.textContent = 'Status: Pembacaan gagal pada mesin suara perangkat.'; };
+                utterance.onstart = () => { if (version !== audioRequestVersion) return; status.textContent = 'Status: Menggunakan suara lokal perangkat.'; pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; };
+                utterance.onend = () => { if (version !== audioRequestVersion) return; status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; };
+                utterance.onerror = () => { if (version === audioRequestVersion) status.textContent = 'Status: Pembacaan lokal gagal.'; };
                 window.speechSynthesis.speak(utterance);
-                status.textContent = 'Status: Menyiapkan suara perangkat.';
+            };
+            const read = async (text, selected = false) => {
+                if (!text.trim()) { status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.'; return; }
+                stop();
+                const version = audioRequestVersion;
+                panel.querySelector('[data-tts-login]')?.remove();
+                const voice = panel.querySelector('input[name="tts-voice-choice"]:checked')?.value || 'female';
+                playBtn.disabled = true;
+                status.textContent = 'Status: Menyiapkan audio…';
+                try {
+                    const endpoint = `${detailEndpoint.replace(/\/$/, '')}/audio`;
+                    const partial = selected || sectionSelect.value !== 'all';
+                    const response = await fetch(partial ? endpoint : `${endpoint}?voice=${encodeURIComponent(voice)}`, {
+                        method: partial ? 'POST' : 'GET', credentials: 'same-origin',
+                        headers: { Accept: 'audio/mpeg, application/json', ...(partial ? { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken } : {}) },
+                        ...(partial ? { body: JSON.stringify({ voice, text }) } : {}),
+                    });
+                    if (version !== audioRequestVersion) return;
+                    if ([401, 403, 404, 409, 422].includes(response.status)) {
+                        status.textContent = response.status === 401 ? 'Status: Sesi berakhir. Masuk kembali untuk melanjutkan.' : 'Status: Materi tidak dapat dibacakan dengan layanan audio.';
+                        if (response.status === 401) {
+                            const loginLink = document.createElement('a');
+                            loginLink.href = loginUrl;
+                            loginLink.className = 'mt-2 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand';
+                            loginLink.dataset.ttsLogin = '';
+                            loginLink.textContent = 'Masuk kembali';
+                            status.insertAdjacentElement('afterend', loginLink);
+                        }
+                        return;
+                    }
+                    if (!response.ok || !response.headers.get('content-type')?.includes('audio/mpeg')) throw new Error('Audio provider unavailable');
+                    const objectUrl = URL.createObjectURL(await response.blob());
+                    audioBlobCache.set(objectUrl, objectUrl);
+                    audioEl.src = objectUrl;
+                    audioEl.playbackRate = Number(speedSelect.value) || 1;
+                    audioEl.classList.remove('hidden');
+                    activeAudioElement = audioEl;
+                    try {
+                        await audioEl.play();
+                        status.textContent = 'Status: Memutar audio server. Materi ini diizinkan untuk pemrosesan suara eksternal.';
+                    } catch (_) {
+                        status.textContent = 'Status: Audio siap. Tekan Putar pada pemutar audio untuk mulai mendengarkan.';
+                    }
+                } catch (_) {
+                    if (version === audioRequestVersion) playLocal(text, version);
+                } finally {
+                    playBtn.disabled = false;
+                }
             };
 
             playBtn.addEventListener('click', () => read(currentText()));
             pauseBtn.addEventListener('click', () => {
-                if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); status.textContent = 'Status: Melanjutkan bacaan.'; pauseBtn.textContent = 'Jeda'; }
-                else if (window.speechSynthesis.speaking) { window.speechSynthesis.pause(); status.textContent = 'Status: Dijeda.'; pauseBtn.textContent = 'Lanjutkan'; }
+                if (activeAudioElement) {
+                    if (audioEl.paused) { audioEl.play(); pauseBtn.textContent = 'Jeda'; status.textContent = 'Status: Melanjutkan audio server.'; }
+                    else { audioEl.pause(); pauseBtn.textContent = 'Lanjutkan'; status.textContent = 'Status: Dijeda.'; }
+                } else if ('speechSynthesis' in window) {
+                    if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); status.textContent = 'Status: Melanjutkan bacaan.'; pauseBtn.textContent = 'Jeda'; }
+                    else if (window.speechSynthesis.speaking) { window.speechSynthesis.pause(); status.textContent = 'Status: Dijeda.'; pauseBtn.textContent = 'Lanjutkan'; }
+                }
             });
-            repeatBtn.addEventListener('click', () => read(currentText()));
-            speedSelect.addEventListener('change', () => { if (window.speechSynthesis.speaking) read(currentText()); });
-            sectionSelect.addEventListener('change', () => { window.speechSynthesis.cancel(); status.textContent = `Status: Bagian dipilih: ${sectionSelect.selectedOptions[0]?.textContent}.`; });
+            repeatBtn.addEventListener('click', () => { if (activeAudioElement) { audioEl.currentTime = 0; audioEl.play(); } else read(currentText()); });
+            speedSelect.addEventListener('change', () => { audioEl.playbackRate = Number(speedSelect.value) || 1; if ('speechSynthesis' in window && window.speechSynthesis.speaking) read(currentText()); });
+            sectionSelect.addEventListener('change', () => { stop(); status.textContent = `Status: Bagian dipilih: ${sectionSelect.selectedOptions[0]?.textContent}.`; });
             if (readableSections.length) {
                 buttonRow?.append(
                     makeButton('Bagian sebelumnya', () => { const i = readableSections.findIndex(([key]) => key === sectionSelect.value); sectionSelect.value = readableSections[Math.max(0, i - 1)]?.[0] || 'all'; sectionSelect.dispatchEvent(new Event('change')); }),
                     makeButton('Bagian berikutnya', () => { const i = readableSections.findIndex(([key]) => key === sectionSelect.value); sectionSelect.value = readableSections[Math.min(readableSections.length - 1, i + 1)]?.[0] || readableSections[0][0]; sectionSelect.dispatchEvent(new Event('change')); }),
                 );
             }
-            buttonRow?.append(makeButton('Bacakan teks terpilih', () => selectedText ? read(selectedText) : (status.textContent = 'Status: Pilih teks materi terlebih dahulu, lalu coba lagi.')));
-            buttonRow?.append(makeButton('Hentikan bacaan', () => { window.speechSynthesis.cancel(); pauseBtn.disabled = true; repeatBtn.disabled = true; status.textContent = 'Status: Pembacaan dihentikan.'; }));
+            buttonRow?.append(makeButton('Bacakan teks terpilih', () => selectedText ? read(selectedText, true) : (status.textContent = 'Status: Pilih teks materi terlebih dahulu, lalu coba lagi.')));
+            buttonRow?.append(makeButton('Hentikan bacaan', () => { stop(); pauseBtn.disabled = true; repeatBtn.disabled = true; status.textContent = 'Status: Pembacaan dihentikan.'; }));
+            audioEl.addEventListener('ended', () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.disabled = true; });
+            panel.querySelectorAll('input[name="tts-voice-choice"]').forEach((radio) => radio.addEventListener('change', () => { stop(); status.textContent = 'Status: Suara berubah. Tekan Putar bacaan untuk memulai kembali.'; }));
         };
         const renderBody = () => {
             stopActiveAudio();

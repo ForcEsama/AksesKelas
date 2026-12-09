@@ -14,38 +14,44 @@ use Symfony\Component\Process\Process;
 class LearningMaterialAudioService
 {
     /** @var array<string, string> */
-    public const VOICES = [
-        'female' => 'id-ID-GadisNeural',
-        'male' => 'id-ID-ArdiNeural',
-    ];
+    public const VOICES = ['female', 'male'];
 
-    private const MAX_SPOKEN_CHARS = 2600;
+    public function isAllowedForExternalProcessing(LearningMaterial $material): bool
+    {
+        return (bool) config('learning_material_audio.edge.enabled')
+            && in_array((int) $material->getKey(), config('learning_material_audio.edge.allowed_material_ids', []), true);
+    }
 
     /**
      * Resolves or generates the cached MP3 path for a material and allowlisted voice key.
      *
      * @throws RuntimeException When spoken text is empty or audio synthesis fails.
      */
-    public function resolveAudioFile(LearningMaterial $material, string $voiceKey): string
+    public function resolveAudioFile(LearningMaterial $material, string $voiceKey, ?string $requestedText = null): string
     {
-        if (! array_key_exists($voiceKey, self::VOICES)) {
+        $voices = config('learning_material_audio.edge.voices', []);
+        if (! is_string($voices[$voiceKey] ?? null)) {
             throw new RuntimeException('Pilihan suara tidak valid.');
         }
 
-        $voiceId = self::VOICES[$voiceKey];
-        $spokenText = $this->buildSpokenText($material);
+        $voiceId = $voices[$voiceKey];
+        $spokenText = $requestedText === null ? $this->buildSpokenText($material) : $this->normalizeRequestedText($requestedText);
 
         if ($spokenText === '') {
             throw new RuntimeException('Materi ini belum memiliki teks yang dapat dibacakan.');
         }
+        if (mb_strlen($spokenText) > (int) config('learning_material_audio.edge.max_input_characters', 2600)) {
+            throw new RuntimeException('Bagian teks terlalu panjang untuk dibacakan.');
+        }
 
-        $cacheDir = storage_path('app/private/tts');
+        $cacheDir = storage_path('app/private/'.trim((string) config('learning_material_audio.edge.cache_directory', 'tts'), '/\\'));
         File::ensureDirectoryExists($cacheDir);
 
-        $hash = substr(hash('sha256', $material->id.'|'.$voiceId.'|'.$spokenText), 0, 20);
+        $revision = $material->updated_at?->toISOString() ?? '';
+        $hash = hash('sha256', implode('|', [$material->id, $revision, $voiceId, $spokenText]));
         $targetPath = $cacheDir.DIRECTORY_SEPARATOR."material_{$material->id}_{$voiceKey}_{$hash}.mp3";
 
-        if (is_file($targetPath) && filesize($targetPath) > 0) {
+        if ($this->isValidAudioFile($targetPath)) {
             return $targetPath;
         }
 
@@ -74,10 +80,10 @@ class LearningMaterialAudioService
             );
             $process->setInput(null);
             $process->disableOutput();
-            $process->setTimeout(90);
+            $process->setTimeout(max(5, (int) config('learning_material_audio.edge.timeout_seconds', 90)));
             $process->run();
 
-            if (! $process->isSuccessful() || ! is_file($tempMediaPath) || filesize($tempMediaPath) === 0) {
+            if (! $process->isSuccessful() || ! $this->isValidAudioFile($tempMediaPath)) {
                 throw new RuntimeException('Audio materi belum dapat dibuat saat ini. Periksa koneksi internet server lalu coba lagi.');
             }
 
@@ -93,8 +99,57 @@ class LearningMaterialAudioService
         }
     }
 
+    public function isReadableExcerpt(LearningMaterial $material, string $text): bool
+    {
+        $needle = $this->normalizeRequestedText($text);
+        if ($needle === '' || mb_strlen($needle) > (int) config('learning_material_audio.edge.max_input_characters', 2600)) {
+            return false;
+        }
+
+        $source = $this->normalizeRequestedText(implode("\n", array_filter([
+            (string) $material->title,
+            (string) $material->description,
+            (string) $material->body,
+        ])));
+
+        return mb_stripos($source, $needle) !== false;
+    }
+
+    private function normalizeRequestedText(string $text): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', strip_tags($text)) ?? '');
+    }
+
+    private function isValidAudioFile(string $path): bool
+    {
+        if (! is_file($path)) {
+            return false;
+        }
+
+        $size = filesize($path);
+        $maximum = (int) config('learning_material_audio.edge.max_output_bytes', 10485760);
+        if ($size === false || $size < 4 || $size > $maximum) {
+            return false;
+        }
+
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return false;
+        }
+        $header = fread($handle, 4);
+        fclose($handle);
+
+        return str_starts_with($header, 'ID3')
+            || (strlen($header) >= 2 && ord($header[0]) === 0xFF && (ord($header[1]) & 0xE0) === 0xE0);
+    }
+
     private function resolvePythonBinary(): string
     {
+        $configuredBinary = config('learning_material_audio.edge.python_binary');
+        if (is_string($configuredBinary) && $configuredBinary !== '' && is_file($configuredBinary)) {
+            return $configuredBinary;
+        }
+
         foreach (glob('C:/laragon/bin/python/*/python.exe') ?: [] as $candidate) {
             if (is_file($candidate)) {
                 return $candidate;
@@ -161,8 +216,9 @@ class LearningMaterialAudioService
         $normalized = preg_replace('/\s+/', ' ', $normalized) ?? $normalized;
         $normalized = trim($normalized);
 
-        if (mb_strlen($normalized) > self::MAX_SPOKEN_CHARS) {
-            $cut = mb_substr($normalized, 0, self::MAX_SPOKEN_CHARS);
+        $maxCharacters = (int) config('learning_material_audio.edge.max_input_characters', 2600);
+        if (mb_strlen($normalized) > $maxCharacters) {
+            $cut = mb_substr($normalized, 0, $maxCharacters);
             $lastPeriod = mb_strrpos($cut, '.');
             $normalized = $lastPeriod !== false && $lastPeriod > 1500
                 ? mb_substr($cut, 0, $lastPeriod + 1)

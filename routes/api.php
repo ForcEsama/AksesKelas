@@ -255,7 +255,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/materials', [StudentLearningMaterialController::class, 'index']);
             Route::get('/materials/{material}', [StudentLearningMaterialController::class, 'show']);
             Route::get('/materials/{material}/audio', [StudentLearningMaterialController::class, 'audio'])
-                ->whereNumber('material');
+                ->whereNumber('material')->middleware('throttle:student-material-audio');
+            Route::post('/materials/{material}/audio', [StudentLearningMaterialController::class, 'selectedAudio'])
+                ->whereNumber('material')->middleware('throttle:student-material-audio');
             Route::get(
                 '/materials/{material}/attachments/{attachment}',
                 [StudentLearningMaterialController::class, 'attachment'],
