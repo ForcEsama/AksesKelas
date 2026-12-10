@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     private val documentChannelName = "akseskelas/document_picker"
     private var pendingDocumentResult: MethodChannel.Result? = null
     private val documentRequestCode = 7412
+    private var pendingPickerMaxBytes = 10 * 1024 * 1024
     private val channelName = "akseskelas/local_speech"
     private var speech: TextToSpeech? = null
     private var speechReady = false
@@ -31,13 +32,24 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, documentChannelName).setMethodCallHandler { call, result ->
-            if (call.method != "pickDocument") { result.notImplemented(); return@setMethodCallHandler }
+            val mimeTypes = when (call.method) {
+                "pickDocument" -> arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                "pickImage" -> arrayOf("image/jpeg", "image/png")
+                "pickAttachment" -> when (call.argument<String>("contentType")) {
+                    "pdf" -> arrayOf("application/pdf")
+                    "image" -> arrayOf("image/jpeg", "image/png")
+                    "video" -> arrayOf("video/mp4")
+                    else -> { result.error("UNSUPPORTED_TYPE", "Jenis lampiran tidak didukung.", null); return@setMethodCallHandler }
+                }
+                else -> { result.notImplemented(); return@setMethodCallHandler }
+            }
             if (pendingDocumentResult != null) { result.error("PICKER_BUSY", "Pemilih dokumen sedang digunakan.", null); return@setMethodCallHandler }
             pendingDocumentResult = result
+            pendingPickerMaxBytes = if (call.method == "pickImage") 5 * 1024 * 1024 else 10 * 1024 * 1024
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
             }
             startActivityForResult(intent, documentRequestCode)
         }
@@ -94,7 +106,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     val count = stream.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > 10 * 1024 * 1024) throw IllegalArgumentException("Dokumen melebihi batas 10 MB.")
+                    if (total > pendingPickerMaxBytes) throw IllegalArgumentException("Berkas melebihi batas ukuran pemilih.")
                     output.write(buffer, 0, count)
                 }
                 output.toByteArray()

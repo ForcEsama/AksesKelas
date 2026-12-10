@@ -15,12 +15,14 @@ class TeacherStudioPage extends StatefulWidget {
     required this.token,
     required this.onLogout,
     this.client,
+    this.initialClassId,
   });
 
   final String apiBaseUrl;
   final String token;
   final VoidCallback onLogout;
   final http.Client? client;
+  final Object? initialClassId;
 
   @override
   State<TeacherStudioPage> createState() => _TeacherStudioPageState();
@@ -37,6 +39,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  String _statusFilter = '';
 
   String get _root => widget.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
   Map<String, String> get _headers => {
@@ -72,11 +75,18 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
           headers: _headers,
         ),
         _client.get(
-          Uri.parse('$_root/teacher/materials?per_page=50'),
+          Uri.parse('$_root/teacher/materials').replace(
+            queryParameters: {
+              'per_page': '50',
+              if (widget.initialClassId != null)
+                'class_id': '${widget.initialClassId}',
+              if (_statusFilter.isNotEmpty) 'status': _statusFilter,
+            },
+          ),
           headers: _headers,
         ),
       ]);
-      if (responses.any((r) => r.statusCode == 401 || r.statusCode == 403)) {
+      if (responses.any((r) => r.statusCode == 401)) {
         widget.onLogout();
         return;
       }
@@ -130,7 +140,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
       ),
       _ => await _client.get(uri, headers: _headers),
     };
-    if (response.statusCode == 401 || response.statusCode == 403) {
+    if (response.statusCode == 401) {
       widget.onLogout();
       throw Exception('Sesi Guru tidak lagi dapat digunakan.');
     }
@@ -203,6 +213,256 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
     } catch (error) {
       _message(error.toString());
     }
+  }
+
+  Future<void> _showMaterial(Map<String, dynamic> summary) async {
+    final materialId = summary['id'];
+    if (materialId == null) return;
+    try {
+      final response = await _request('GET', 'materials/$materialId');
+      final material = response['data'] as Map<String, dynamic>;
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (sheetContext) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .75,
+          builder: (context, scrollController) => ListView(
+            controller: scrollController,
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                material['title']?.toString() ?? 'Materi',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              Text(
+                '${material['subject']?['name'] ?? 'Mata pelajaran'} · ${material['status'] ?? '—'}',
+              ),
+              if (material['published_at'] != null)
+                Text('Diterbitkan: ${material['published_at']}'),
+              if (material['description']?.toString().isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(material['description'].toString()),
+                ),
+              if (material['content_type'] == 'text' &&
+                  material['body'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SelectableText(material['body'].toString()),
+                ),
+              if (material['external_url']?.toString().isNotEmpty == true)
+                SelectableText(material['external_url'].toString()),
+              const SizedBox(height: 12),
+              const Text(
+                'Lampiran',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              for (final attachment
+                  in (material['attachments'] as List? ?? const [])
+                      .whereType<Map<String, dynamic>>())
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    attachment['original_name']?.toString() ?? 'Lampiran',
+                  ),
+                  subtitle: Text(
+                    '${attachment['mime_type'] ?? 'Jenis tidak tersedia'} · ${attachment['file_size'] ?? '—'} byte',
+                  ),
+                  trailing: material['status'] == 'draft'
+                      ? IconButton(
+                          tooltip: 'Nonaktifkan lampiran',
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  final yes = await showDialog<bool>(
+                                    context: sheetContext,
+                                    builder: (context) => AlertDialog(
+                                      title: const Text(
+                                        'Nonaktifkan lampiran?',
+                                      ),
+                                      content: const Text(
+                                        'Lampiran akan dinonaktifkan melalui aturan server.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context, false),
+                                          child: const Text('Batal'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context, true),
+                                          child: const Text('Lanjutkan'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (yes != true) return;
+                                  try {
+                                    await _request(
+                                      'DELETE',
+                                      'materials/$materialId/attachments/${attachment['id']}',
+                                    );
+                                    if (sheetContext.mounted) {
+                                      Navigator.pop(sheetContext);
+                                    }
+                                    await _load();
+                                  } catch (error) {
+                                    _message(error.toString());
+                                  }
+                                },
+                          icon: const Icon(Icons.remove_circle_outline),
+                        )
+                      : null,
+                ),
+              if ((material['attachments'] as List? ?? const []).isEmpty)
+                const Text('Belum ada lampiran.'),
+              if (material['status'] == 'draft' &&
+                  const {
+                    'pdf',
+                    'image',
+                    'video',
+                  }.contains(material['content_type']))
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          try {
+                            await _uploadAttachment(
+                              materialId,
+                              material['content_type'].toString(),
+                            );
+                            if (sheetContext.mounted) {
+                              Navigator.pop(sheetContext);
+                            }
+                            await _load();
+                          } catch (error) {
+                            _message(error.toString());
+                          }
+                        },
+                  icon: const Icon(Icons.attach_file),
+                  label: const Text('Tambah lampiran'),
+                ),
+              const SizedBox(height: 12),
+              if (material['content_type'] == 'text' &&
+                  material['status'] != 'archived')
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _editMaterial(material);
+                  },
+                  child: const Text('Ubah materi teks'),
+                ),
+              if (material['status'] == 'draft')
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          try {
+                            await _request(
+                              'POST',
+                              'materials/$materialId/publish',
+                            );
+                            if (sheetContext.mounted) {
+                              Navigator.pop(sheetContext);
+                            }
+                            await _load();
+                            _message('Materi diterbitkan.');
+                          } catch (error) {
+                            _message(error.toString());
+                          }
+                        },
+                  child: const Text('Terbitkan materi'),
+                ),
+              if (material['status'] == 'published')
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          try {
+                            await _request(
+                              'POST',
+                              'materials/$materialId/archive',
+                            );
+                            if (sheetContext.mounted) {
+                              Navigator.pop(sheetContext);
+                            }
+                            await _load();
+                            _message('Materi diarsipkan.');
+                          } catch (error) {
+                            _message(error.toString());
+                          }
+                        },
+                  child: const Text('Arsipkan materi'),
+                ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      _message(error.toString());
+    }
+  }
+
+  Future<void> _uploadAttachment(Object materialId, String contentType) async {
+    final picked = await _documentPicker.invokeMapMethod<String, dynamic>(
+      'pickAttachment',
+      {'contentType': contentType},
+    );
+    if (picked == null) return;
+    final name = picked['name']?.toString() ?? 'lampiran';
+    final mime = picked['mime']?.toString() ?? '';
+    final bytes = picked['bytes'];
+    if (bytes is! Uint8List ||
+        bytes.isEmpty ||
+        bytes.length > 10 * 1024 * 1024) {
+      throw Exception('Berkas tidak valid atau melebihi 10 MB.');
+    }
+    final allowed = switch (contentType) {
+      'pdf' => mime == 'application/pdf',
+      'image' => {'image/jpeg', 'image/png'}.contains(mime),
+      'video' => mime == 'video/mp4',
+      _ => false,
+    };
+    if (!allowed) {
+      throw Exception('Format berkas tidak sesuai dengan jenis materi.');
+    }
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$_root/teacher/materials/$materialId/attachments'),
+          )
+          ..headers.addAll({
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ${widget.token}',
+          })
+          ..files.add(
+            http.MultipartFile.fromBytes('file', bytes, filename: name),
+          );
+    final streamed = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 35));
+    if (streamed.statusCode == 401) {
+      widget.onLogout();
+      throw Exception('Sesi Guru tidak lagi dapat digunakan.');
+    }
+    final response = await http.Response.fromStream(streamed);
+    Map<String, dynamic> result;
+    try {
+      result = jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      result = {};
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        result['message']?.toString() ??
+            'Unggah lampiran gagal (${response.statusCode}).',
+      );
+    }
+    _message('Lampiran tersimpan.');
   }
 
   Future<void> _createDraft() async {
@@ -336,7 +596,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
     final streamed = await _client
         .send(request)
         .timeout(const Duration(seconds: 35));
-    if (streamed.statusCode == 401 || streamed.statusCode == 403) {
+    if (streamed.statusCode == 401) {
       widget.onLogout();
       throw Exception('Sesi Guru tidak lagi dapat digunakan.');
     }
@@ -581,6 +841,27 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
                   'Simpan draft, tinjau hasil bantuan AI, jalankan pemeriksaan aksesibilitas, lalu setujui publikasi secara eksplisit.',
                 ),
                 const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _statusFilter,
+                  decoration: const InputDecoration(labelText: 'Filter status'),
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('Semua status')),
+                    DropdownMenuItem(value: 'draft', child: Text('Draft')),
+                    DropdownMenuItem(
+                      value: 'published',
+                      child: Text('Diterbitkan'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'archived',
+                      child: Text('Diarsipkan'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    setState(() => _statusFilter = value ?? '');
+                    _load();
+                  },
+                ),
+                const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: _busy || _mappings.isEmpty ? null : _createDraft,
                   icon: const Icon(Icons.add),
@@ -607,11 +888,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
                         name: AppIconName.arrowRight,
                         size: 18,
                       ),
-                      onTap:
-                          material['content_type'] == 'text' &&
-                              material['status'] != 'archived'
-                          ? () => _editMaterial(material)
-                          : null,
+                      onTap: () => _showMaterial(material),
                     ),
                   ),
               ],
