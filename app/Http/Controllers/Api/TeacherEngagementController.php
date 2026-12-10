@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class TeacherEngagementController extends Controller
 {
@@ -347,7 +348,7 @@ class TeacherEngagementController extends Controller
     public function updatePassword(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'current_password' => ['required', 'string', 'current_password:web'],
+            'current_password' => ['required', 'string'],
             'password' => ['required', 'string', Password::min(8), 'confirmed'],
         ], [
             'current_password.required' => 'Kata sandi saat ini wajib diisi.',
@@ -358,6 +359,12 @@ class TeacherEngagementController extends Controller
         ]);
 
         $user = $request->user();
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Kata sandi saat ini tidak sesuai.'],
+            ]);
+        }
+
         $user->password = Hash::make($validated['password']);
         $user->save();
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -372,10 +373,21 @@ class TeacherEngagementTest extends TestCase
             ->assertJsonPath('data.students_in_classes', 1);
 
         $this->patchJson('/api/teacher/profile/password', [
-                'current_password' => 'old-password-123',
-                'password' => 'new-password-456',
-                'password_confirmation' => 'new-password-456',
-            ])
+            'current_password' => 'incorrect-password',
+            'password' => 'new-password-456',
+            'password_confirmation' => 'new-password-456',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('current_password');
+
+        Auth::guard('web')->logout();
+        $this->assertNull(Auth::guard('web')->user());
+
+        $this->patchJson('/api/teacher/profile/password', [
+            'current_password' => 'old-password-123',
+            'password' => 'new-password-456',
+            'password_confirmation' => 'new-password-456',
+        ])
             ->assertOk();
 
         $this->assertTrue(Hash::check('new-password-456', $teacher->fresh()->password));

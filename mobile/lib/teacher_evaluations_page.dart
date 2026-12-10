@@ -26,15 +26,25 @@ class TeacherEvaluationsPage extends StatefulWidget {
 class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
   late Future<Map<String, dynamic>> _future;
   String _status = '';
+  String _search = '';
+  int _page = 1;
+  final _searchController = TextEditingController();
   @override
   void initState() {
     super.initState();
     _future = _load();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<Map<String, dynamic>> _load() async {
-    final query = {...widget.initialQuery, 'per_page': 50};
+    final query = {...widget.initialQuery, 'per_page': 20, 'page': _page};
     if (_status.isNotEmpty) query['status'] = _status;
+    if (_search.isNotEmpty) query['search'] = _search;
     try {
       return await widget.api.request('GET', 'evaluations', query: query);
     } on TeacherSessionExpired {
@@ -46,6 +56,22 @@ class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
   Future<void> _refresh() async {
     setState(() => _future = _load());
     await _future;
+  }
+
+  void _applySearch() {
+    setState(() {
+      _search = _searchController.text.trim();
+      _page = 1;
+      _future = _load();
+    });
+  }
+
+  void _changePage(int page, int lastPage) {
+    if (page < 1 || page > lastPage || page == _page) return;
+    setState(() {
+      _page = page;
+      _future = _load();
+    });
   }
 
   Future<void> _create(List<Map<String, dynamic>> mappings) async {
@@ -104,6 +130,12 @@ class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
       final data = snapshot.data ?? {};
       final items = teacherItems(data['items']);
       final mappings = teacherItems(data['mappings']);
+      final pagination = data['pagination'] is Map
+          ? data['pagination'] as Map
+          : const {};
+      final currentPage =
+          int.tryParse('${pagination['current_page'] ?? _page}') ?? _page;
+      final lastPage = int.tryParse('${pagination['last_page'] ?? 1}') ?? 1;
       return RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -114,6 +146,21 @@ class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 color: AksesKelasColors.navyOf(context),
                 fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applySearch(),
+              decoration: InputDecoration(
+                labelText: 'Cari evaluasi',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Terapkan pencarian',
+                  onPressed: _applySearch,
+                  icon: const Icon(Icons.arrow_forward),
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -132,6 +179,7 @@ class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
               onChanged: (value) {
                 setState(() {
                   _status = value ?? '';
+                  _page = 1;
                   _future = _load();
                 });
               },
@@ -166,6 +214,32 @@ class _TeacherEvaluationsPageState extends State<TeacherEvaluationsPage> {
                   ),
                   trailing: const AppIcon(name: AppIconName.arrowRight),
                   onTap: () => _openDetail(item['id']),
+                ),
+              ),
+            if (lastPage > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  children: [
+                    IconButton(
+                      tooltip: 'Halaman sebelumnya',
+                      onPressed: currentPage > 1
+                          ? () => _changePage(currentPage - 1, lastPage)
+                          : null,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Text('Halaman $currentPage dari $lastPage'),
+                    IconButton(
+                      tooltip: 'Halaman berikutnya',
+                      onPressed: currentPage < lastPage
+                          ? () => _changePage(currentPage + 1, lastPage)
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -232,7 +306,7 @@ Future<Map<String, dynamic>?> _evaluationForm(
     );
   }
 
-  final result = await showDialog<Map<String, dynamic>>(
+  final route = DialogRoute<Map<String, dynamic>>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
@@ -338,6 +412,8 @@ Future<Map<String, dynamic>?> _evaluationForm(
       ),
     ),
   );
+  final result = await Navigator.of(context, rootNavigator: true).push(route);
+  await route.completed;
   title.dispose();
   instructions.dispose();
   return result;
@@ -416,6 +492,7 @@ class _TeacherEvaluationDetailPageState
   Future<void> _addQuestion() async {
     final result = await _questionForm(context);
     if (result == null) return;
+    setState(() => _busy = true);
     try {
       await widget.api.request(
         'POST',
@@ -427,6 +504,160 @@ class _TeacherEvaluationDetailPageState
       widget.onSessionInvalid();
     } catch (error) {
       _message('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editQuestion(Map<String, dynamic> question) async {
+    final result = await _questionForm(context, initial: question);
+    if (result == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.request(
+        'PATCH',
+        'evaluations/$_id/questions/${question['id']}',
+        body: result,
+      );
+      await _refresh();
+      _message('Soal diperbarui.');
+    } on TeacherSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _message('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reorderQuestion(
+    List<Map<String, dynamic>> questions,
+    int index,
+    int offset,
+  ) async {
+    final destination = index + offset;
+    if (_busy || destination < 0 || destination >= questions.length) return;
+    final reordered = [...questions];
+    final moved = reordered.removeAt(index);
+    reordered.insert(destination, moved);
+    setState(() => _busy = true);
+    try {
+      await widget.api.request(
+        'PATCH',
+        'evaluations/$_id/questions/reorder',
+        body: {
+          'question_ids': reordered.map((question) => question['id']).toList(),
+        },
+      );
+      await _refresh();
+      _message('Urutan soal diperbarui.');
+    } on TeacherSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _message('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editAttachmentAlt(
+    Map<String, dynamic> attachment,
+    Object questionId,
+  ) async {
+    final controller = TextEditingController(
+      text: attachment['alt_text']?.toString() ?? '',
+    );
+    final form = GlobalKey<FormState>();
+    final route = DialogRoute<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ubah teks alternatif'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            controller: controller,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Teks alternatif'),
+            validator: (text) => text == null || text.trim().length < 3
+                ? 'Teks alternatif minimal 3 karakter.'
+                : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState?.validate() == true) {
+                Navigator.pop(context, controller.text.trim());
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    final value = await Navigator.of(context, rootNavigator: true).push(route);
+    await route.completed;
+    controller.dispose();
+    if (value == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.request(
+        'PATCH',
+        'evaluations/$_id/questions/$questionId/attachments/${attachment['id']}',
+        body: {'alt_text': value},
+      );
+      await _refresh();
+      _message('Teks alternatif diperbarui.');
+    } on TeacherSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _message('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeQuestionImage(
+    Map<String, dynamic> attachment,
+    Object questionId,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus gambar soal?'),
+        content: const Text('Gambar akan dilepas dari draft evaluasi.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.request(
+        'DELETE',
+        'evaluations/$_id/questions/$questionId/attachments/${attachment['id']}',
+      );
+      await _refresh();
+      _message('Gambar soal dihapus dari draft.');
+    } on TeacherSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _message('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -451,7 +682,7 @@ class _TeacherEvaluationDetailPageState
     if (!mounted) return;
     final alt = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final altText = await showDialog<String>(
+    final route = DialogRoute<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Teks alternatif gambar'),
@@ -485,6 +716,11 @@ class _TeacherEvaluationDetailPageState
         ],
       ),
     );
+    final altText = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(route);
+    await route.completed;
     alt.dispose();
     if (altText == null || !mounted) return;
     final request =
@@ -699,21 +935,84 @@ class _TeacherEvaluationDetailPageState
                   subtitle: Text(
                     '${q['type']} · ${q['max_points'] ?? '—'} poin',
                   ),
+                  onTap: draft ? () => _editQuestion(q) : null,
                   trailing: draft
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Tambah gambar soal',
-                              onPressed: () => _attachQuestionImage(q['id']),
-                              icon: const Icon(Icons.image_outlined),
+                      ? PopupMenuButton<String>(
+                          tooltip: 'Aksi soal',
+                          onSelected: (action) {
+                            if (_busy) return;
+                            if (action == 'image') {
+                              _attachQuestionImage(q['id']);
+                            }
+                            if (action == 'edit') _editQuestion(q);
+                            if (action == 'up') {
+                              _reorderQuestion(
+                                questions,
+                                questions.indexOf(q),
+                                -1,
+                              );
+                            }
+                            if (action == 'down') {
+                              _reorderQuestion(
+                                questions,
+                                questions.indexOf(q),
+                                1,
+                              );
+                            }
+                            if (action == 'delete') _removeQuestion(q['id']);
+                            for (final attachment in teacherItems(
+                              q['attachments'],
+                            )) {
+                              if (action == 'alt-${attachment['id']}') {
+                                _editAttachmentAlt(attachment, q['id']);
+                              }
+                              if (action ==
+                                  'remove-image-${attachment['id']}') {
+                                _removeQuestionImage(attachment, q['id']);
+                              }
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(
+                              value: 'edit',
+                              child: Text('Ubah soal'),
                             ),
-                            IconButton(
-                              tooltip: 'Hapus soal',
-                              onPressed: () => _removeQuestion(q['id']),
-                              icon: const AppIcon(name: AppIconName.close),
+                            if (questions.indexOf(q) > 0)
+                              const PopupMenuItem(
+                                value: 'up',
+                                child: Text('Naikkan soal'),
+                              ),
+                            if (questions.indexOf(q) < questions.length - 1)
+                              const PopupMenuItem(
+                                value: 'down',
+                                child: Text('Turunkan soal'),
+                              ),
+                            const PopupMenuItem(
+                              value: 'image',
+                              child: Text('Tambah gambar'),
+                            ),
+                            for (final attachment in teacherItems(
+                              q['attachments'],
+                            )) ...[
+                              PopupMenuItem(
+                                value: 'alt-${attachment['id']}',
+                                child: Text(
+                                  'Ubah teks alternatif · ${attachment['original_name'] ?? 'gambar'}',
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'remove-image-${attachment['id']}',
+                                child: Text(
+                                  'Hapus gambar · ${attachment['original_name'] ?? 'gambar'}',
+                                ),
+                              ),
+                            ],
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Hapus soal'),
                             ),
                           ],
+                          child: const Icon(Icons.more_vert),
                         )
                       : null,
                 ),
@@ -741,18 +1040,36 @@ class _TeacherEvaluationDetailPageState
   );
 }
 
-Future<Map<String, dynamic>?> _questionForm(BuildContext context) async {
+Future<Map<String, dynamic>?> _questionForm(
+  BuildContext context, {
+  Map<String, dynamic>? initial,
+}) async {
   final form = GlobalKey<FormState>();
-  final prompt = TextEditingController();
-  final points = TextEditingController(text: '1');
-  final options = List.generate(4, (_) => TextEditingController());
-  var type = 'multiple_choice';
-  var correct = 0;
-  final result = await showDialog<Map<String, dynamic>>(
+  final prompt = TextEditingController(
+    text: initial?['prompt']?.toString() ?? '',
+  );
+  final points = TextEditingController(
+    text: initial?['max_points']?.toString() ?? '1',
+  );
+  final initialOptions = teacherItems(initial?['options']);
+  final options = List.generate(
+    4,
+    (index) => TextEditingController(
+      text: index < initialOptions.length
+          ? initialOptions[index]['label']?.toString() ?? ''
+          : '',
+    ),
+  );
+  var type = initial?['type']?.toString() ?? 'multiple_choice';
+  var correct = initialOptions.indexWhere(
+    (option) => option['is_correct'] == true,
+  );
+  if (correct < 0) correct = 0;
+  final route = DialogRoute<Map<String, dynamic>>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('Tambah soal'),
+        title: Text(initial == null ? 'Tambah soal' : 'Ubah soal'),
         content: Form(
           key: form,
           child: SingleChildScrollView(
@@ -776,9 +1093,11 @@ Future<Map<String, dynamic>?> _questionForm(BuildContext context) async {
                       child: Text('Jawaban singkat'),
                     ),
                   ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => type = value);
-                  },
+                  onChanged: initial == null
+                      ? (value) {
+                          if (value != null) setState(() => type = value);
+                        }
+                      : null,
                 ),
                 TextFormField(
                   controller: prompt,
@@ -860,12 +1179,14 @@ Future<Map<String, dynamic>?> _questionForm(BuildContext context) async {
               }
               Navigator.pop(context, body);
             },
-            child: const Text('Simpan soal'),
+            child: Text(initial == null ? 'Simpan soal' : 'Simpan perubahan'),
           ),
         ],
       ),
     ),
   );
+  final result = await Navigator.of(context, rootNavigator: true).push(route);
+  await route.completed;
   prompt.dispose();
   points.dispose();
   for (final c in options) {
@@ -1199,6 +1520,25 @@ class _TeacherSubmissionDetailPageState
     }
   }
 
+  Future<void> _initializeObjectiveGrades() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.request(
+        'POST',
+        'evaluations/${widget.evaluationId}/submissions/${widget.attemptId}/initialize-objective-grades',
+      );
+      await _refresh();
+      _msg('Nilai otomatis untuk soal objektif diperbarui.');
+    } on TeacherSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _msg('$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _publish() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -1269,6 +1609,14 @@ class _TeacherSubmissionDetailPageState
             Text(
               'Nilai: ${submission['earned_points'] ?? '—'} / ${submission['maximum_points'] ?? '—'}',
             ),
+            if (submission['publication_status'] != 'published')
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: _busy ? null : _initializeObjectiveGrades,
+                  child: const Text('Perbarui nilai soal objektif'),
+                ),
+              ),
             for (final question in questions)
               Card(
                 margin: const EdgeInsets.only(top: 10),

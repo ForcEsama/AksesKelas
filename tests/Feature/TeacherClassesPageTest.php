@@ -85,15 +85,17 @@ class TeacherClassesPageTest extends TestCase
         }
     }
 
-    public function test_sidebar_disabled_items_keep_status_below_the_label_without_fake_links(): void
+    public function test_sidebar_exposes_available_teacher_workspace_destinations_without_placeholder_badges(): void
     {
         $this->withoutMiddleware();
         $this->actingAs(new User(['name' => 'Guru Uji']), 'web');
 
         $html = $this->get(route('teacher.classes'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('<span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Penyederhanaan Materi</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>', $html);
-        $this->assertStringContainsString('<span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Accessibility Checker</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span>', $html);
+        $this->assertStringContainsString('Studio Konten Inklusif', $html);
+        $this->assertStringNotContainsString('Segera hadir', $html);
+        $this->assertStringContainsString('href="'.route('teacher.studio').'"', $html);
+        $this->assertStringContainsString('Evaluasi &amp; Penilaian', $html);
         $this->assertStringContainsString('href="'.route('teacher.evaluations.index').'"', $html);
         $this->assertStringContainsString('href="'.route('teacher.student-progress').'"', $html);
         $this->assertStringContainsString('href="'.route('teacher.notifications').'"', $html);

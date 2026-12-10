@@ -32,6 +32,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
   static const _documentPicker = MethodChannel('akseskelas/document_picker');
   late final http.Client _client = widget.client ?? http.Client();
   final _title = TextEditingController();
+  final _description = TextEditingController();
   final _body = TextEditingController();
   final _simplified = TextEditingController();
   List<Map<String, dynamic>> _materials = [];
@@ -57,6 +58,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
   @override
   void dispose() {
     _title.dispose();
+    _description.dispose();
     _body.dispose();
     _simplified.dispose();
     if (widget.client == null) _client.close();
@@ -469,6 +471,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
     if (_mappings.isEmpty) return;
     var selectedMappingId = _mappings.first['id'].toString();
     _title.clear();
+    _description.clear();
     _body.clear();
     final approved = await showDialog<bool>(
       context: context,
@@ -505,6 +508,13 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
                   controller: _title,
                   autofocus: true,
                   decoration: const InputDecoration(labelText: 'Judul materi'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _description,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Deskripsi'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -555,6 +565,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
       await _request('POST', 'materials', {
         'class_subject_id': int.parse(selectedMappingId),
         'title': _title.text.trim(),
+        'description': _description.text.trim(),
         'content_type': 'text',
         'body': _body.text,
       });
@@ -612,6 +623,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
 
   Future<void> _editMaterial(Map<String, dynamic> material) async {
     _title.text = material['title']?.toString() ?? '';
+    _description.text = material['description']?.toString() ?? '';
     _body.text = material['body']?.toString() ?? '';
     final inclusive = material['inclusive_content'] as Map<String, dynamic>?;
     _simplified.text = inclusive?['simplified_body']?.toString() ?? '';
@@ -635,8 +647,20 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  _title.text,
+                  'Ubah materi draft',
                   style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _title,
+                  decoration: const InputDecoration(labelText: 'Judul materi'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _description,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Deskripsi'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -652,6 +676,8 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
                   onPressed: () async {
                     try {
                       await _request('PATCH', 'materials/$materialId', {
+                        'title': _title.text.trim(),
+                        'description': _description.text.trim(),
                         'body': _body.text,
                       });
                       setSheet(() {});
@@ -660,7 +686,7 @@ class _TeacherStudioPageState extends State<TeacherStudioPage> {
                       _message(e.toString());
                     }
                   },
-                  child: const Text('Simpan isi asli'),
+                  child: const Text('Simpan perubahan draft'),
                 ),
                 CheckboxListTile(
                   value: externalApproved,
