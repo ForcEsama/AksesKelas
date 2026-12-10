@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 import 'admin_workspace_api.dart';
@@ -58,6 +58,16 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     'monitoring-students': ('Pantau siswa', AppIconName.activity),
     'monitoring-teachers': ('Pantau guru', AppIconName.activity),
     'profile': ('Profil saya', AppIconName.user),
+    'security': ('Keamanan akun', AppIconName.shield),
+    'audit-log': ('Log audit', AppIconName.history),
+    'sessions': ('Sesi saya', AppIconName.lock),
+    'system-config': ('Konfigurasi sistem', AppIconName.settings),
+    'emergency-content': ('Kontrol konten darurat', AppIconName.lock),
+    'emergency-notifications': (
+      'Notifikasi darurat',
+      AppIconName.notifications,
+    ),
+    'administrator-transfer': ('Pengalihan administrator', AppIconName.users),
   };
 
   @override
@@ -98,6 +108,16 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       if (_section == 'profile') {
         return await _api.request('GET', '/user');
       }
+      if (_section == 'security') {
+        return await _api.request('GET', 'security/overview');
+      }
+      if (_section == 'audit-log') {
+        return await _api.request('GET', 'audit-events');
+      }
+      if (_section == 'sessions') {
+        return await _api.request('GET', 'sessions');
+      }
+      if (_isUnavailableSection) return const <String, dynamic>{};
       final query = <String, Object?>{'page': _page};
       if (_search.isNotEmpty) query['search'] = _search;
       if (_section == 'placements') {
@@ -196,6 +216,10 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
             final data = snapshot.data ?? const {};
             if (_section == 'overview') return _dashboard(data);
             if (_section == 'profile') return _profile(data);
+            if (_section == 'security') return _securityOverview(data);
+            if (_section == 'audit-log') return _auditLog(data);
+            if (_section == 'sessions') return _sessions(data);
+            if (_isUnavailableSection) return _unavailableSection();
             return _listing(data);
           },
         ),
@@ -253,6 +277,14 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 _navTile('monitoring-teachers'),
                 const _NavGroupLabel('Akun'),
                 _navTile('profile'),
+                const _NavGroupLabel('Keamanan'),
+                _navTile('security'),
+                _navTile('audit-log'),
+                _navTile('sessions'),
+                _navTile('system-config'),
+                _navTile('emergency-content'),
+                _navTile('emergency-notifications'),
+                _navTile('administrator-transfer'),
               ],
             ),
           ),
@@ -282,6 +314,250 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       ),
       title: Text(config.$1),
       onTap: () => _select(key),
+    );
+  }
+
+  Widget _securityOverview(Map<String, dynamic> data) {
+    final mfa = data['mfa'] is Map
+        ? Map<String, dynamic>.from(data['mfa'] as Map)
+        : const <String, dynamic>{};
+    final actions = data['high_impact_actions'] is Map
+        ? Map<String, dynamic>.from(data['high_impact_actions'] as Map)
+        : const <String, dynamic>{};
+    final events = _dataRows(data['recent_security_events']);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _securityCard(
+          'Status MFA',
+          mfa['enabled'] == true
+              ? 'Authenticator terdaftar'
+              : 'Enrollment diperlukan',
+          mfa['enabled'] == true ? AppIconName.check : AppIconName.shield,
+        ),
+        _securityCard(
+          'Aksi berisiko tinggi',
+          'Pengalihan tahun ajaran, kontrol darurat, pencabutan sesi, dan transfer tetap ditahan sampai verifikasi ulang terikat ke aksi tersedia.',
+          AppIconName.lock,
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Status kontrol',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                ...actions.entries.map(
+                  (entry) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(entry.key.replaceAll('_', ' ')),
+                    trailing: Text(
+                      entry.value == true ? 'Tersedia' : 'Ditahan',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Aktivitas keamanan',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (events.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Belum ada peristiwa keamanan.'),
+                  ),
+                ...events.map(
+                  (event) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(event['action']?.toString() ?? 'Peristiwa'),
+                    subtitle: Text(
+                      '${event['outcome'] ?? '-'} · ${event['created_at'] ?? '-'}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _auditLog(Map<String, dynamic> data) {
+    final events = _dataRows(data['data']);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Log audit',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Metadata dibatasi pada field yang diizinkan server.',
+                ),
+                if (events.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Belum ada peristiwa audit.'),
+                  ),
+                ...events.map(
+                  (event) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(event['action']?.toString() ?? 'Peristiwa'),
+                    subtitle: Text(
+                      '${event['actor_role'] ?? 'Sistem'} · ${event['outcome'] ?? '-'} · ${event['created_at'] ?? '-'}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sessions(Map<String, dynamic> data) {
+    final sessions = _dataRows(data['sessions']);
+    final tokens = _dataRows(data['tokens']);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sesi Website',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (sessions.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Tidak ada sesi Website tercatat.'),
+                  ),
+                ...sessions.map(
+                  (session) => ListTile(
+                    title: const Text('Sesi akun ini'),
+                    subtitle: Text(
+                      'Aktivitas terakhir ${session['last_activity'] ?? '-'}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Token API',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (tokens.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text('Tidak ada token API tercatat.'),
+                  ),
+                ...tokens.map(
+                  (item) => ListTile(
+                    title: Text(item['label']?.toString() ?? 'Akses API'),
+                    subtitle: Text(
+                      'Dibuat ${item['created_at'] ?? '-'} · digunakan ${item['last_used_at'] ?? 'belum tercatat'}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(8),
+          child: Text(
+            'Pencabutan jarak jauh ditahan sampai verifikasi ulang terikat pada target tersedia.',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _securityCard(String title, String detail, AppIconName icon) => Card(
+    child: ListTile(
+      leading: AppIcon(name: icon, color: AksesKelasColors.brandOf(context)),
+      title: Text(title),
+      subtitle: Text(detail),
+    ),
+  );
+
+  bool get _isUnavailableSection => const {
+    'system-config',
+    'emergency-content',
+    'emergency-notifications',
+    'administrator-transfer',
+  }.contains(_section);
+
+  Widget _unavailableSection() {
+    final detail = switch (_section) {
+      'system-config' => 'Pengaturan ditahan sampai tersedia daftar opsi yang diizinkan dan audit perubahan.',
+      'emergency-content' => 'Pembatasan belum diterapkan pada seluruh API, lampiran privat, dan audio.',
+      'emergency-notifications' =>
+        'Penerbitan menunggu definisi cakupan penerima dan status baca.',
+      _ =>
+        'Pengalihan menunggu kebijakan kelayakan penerima dan pemulihan akses.',
+    };
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppIcon(name: AppIconName.lock, size: 30),
+                const SizedBox(height: 12),
+                Text(
+                  'Belum tersedia dengan aman',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(detail, textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                const Text(
+                  'Tidak ada perubahan data yang dapat dilakukan dari halaman ini.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

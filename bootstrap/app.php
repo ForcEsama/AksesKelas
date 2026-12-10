@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAdminMfaVerified;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\NormalizeApiResponse;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
             'active' => EnsureUserIsActive::class,
+            'admin.mfa' => EnsureAdminMfaVerified::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

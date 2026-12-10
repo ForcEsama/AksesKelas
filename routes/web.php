@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminPageController;
 use App\Http\Controllers\Api\TeacherEvaluationController;
+use App\Http\Controllers\Auth\AdminMfaWebController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\StudentAccessibilitySettingsController;
 use App\Http\Controllers\StudentDashboardController;
@@ -28,13 +29,17 @@ Route::get('/login', [WebAuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [WebAuthController::class, 'login'])
     ->middleware(ThrottleLoginAttempts::class.':web')
     ->name('login.submit');
-Route::middleware(['auth', 'active', 'role:admin'])
+Route::get('/admin/mfa', [AdminMfaWebController::class, 'show'])->name('admin.mfa.show');
+Route::post('/admin/mfa', [AdminMfaWebController::class, 'verify'])
+    ->middleware('throttle:5,1')
+    ->name('admin.mfa.verify');
+Route::middleware(['auth', 'active', 'role:admin', 'admin.mfa'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
         Route::get('/', [AdminPageController::class, 'show'])->name('dashboard');
         Route::get('/{section}', [AdminPageController::class, 'show'])
-            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers', 'profile'])
+            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers', 'profile', 'security', 'audit-log', 'sessions', 'system-config', 'emergency-content', 'emergency-notifications', 'administrator-transfer'])
             ->name('section');
     });
 Route::middleware(['auth', 'active'])->group(function () {

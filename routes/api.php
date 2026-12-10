@@ -7,12 +7,14 @@ use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardControll
 use App\Http\Controllers\Api\Admin\MonitoringController as AdminMonitoringController;
 use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\SchoolLookupController;
+use App\Http\Controllers\Api\Admin\SecurityController as AdminSecurityController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\SubjectController;
 use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
+use App\Http\Controllers\Api\AdminMfaChallengeController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AccessibilityPreferenceController;
 use App\Http\Controllers\Api\StudentAiLearningController;
@@ -37,6 +39,10 @@ use Illuminate\Support\Facades\Route;
 // Login
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware(ThrottleLoginAttempts::class.':api');
+Route::post('/login/mfa/enrollment', [AdminMfaChallengeController::class, 'enrollment'])
+    ->middleware('throttle:5,1');
+Route::post('/login/mfa/verify', [AdminMfaChallengeController::class, 'verify'])
+    ->middleware('throttle:5,1');
 
 // =====================================================
 // PROTECTED API
@@ -52,7 +58,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // ADMIN API
     // =================================================
 
-    Route::middleware('role:admin')
+    Route::middleware(['role:admin', 'admin.mfa'])
         ->prefix('admin')
         ->group(function () {
 
@@ -61,6 +67,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             // Dashboard Admin
             Route::get('/dashboard', AdminDashboardController::class);
             Route::patch('/profile', [AdminProfileController::class, 'update']);
+            Route::get('/security/overview', [AdminSecurityController::class, 'overview']);
+            Route::get('/audit-events', [AdminSecurityController::class, 'auditIndex']);
+            Route::get('/sessions', [AdminSecurityController::class, 'sessions']);
 
             Route::get('/academic-years', [AcademicYearController::class, 'index']);
             Route::post('/academic-years', [AcademicYearController::class, 'store']);

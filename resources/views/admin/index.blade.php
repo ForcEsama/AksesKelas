@@ -28,6 +28,13 @@
                 @endforeach
             </nav>
 
+            <p class="mb-2 mt-6 px-3 text-xs font-semibold text-ak-muted">KEAMANAN AKUN</p>
+            <nav class="grid gap-1" aria-label="Keamanan administrator">
+                @foreach ($securityNavigation as $key => $item)
+                    <a class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-ak-brand {{ $section === $key ? 'bg-ak-brand-soft text-ak-brand' : 'text-ak-ink' }}" href="{{ route('admin.section', ['section' => $key]) }}" @if ($section === $key) aria-current="page" @endif>{{ $item['label'] }}</a>
+                @endforeach
+            </nav>
+
             <p class="mb-2 mt-6 px-3 text-xs font-semibold text-ak-muted">MONITORING · BACA SAJA</p>
             <nav class="grid gap-1" aria-label="Monitoring Guru dan Siswa">
                 @foreach ($monitoringNavigation as $key => $item)
@@ -52,6 +59,9 @@
                         <nav class="grid gap-1" aria-label="Navigasi administrator mobile">
                             @foreach ($navigation as $key => $item)
                                 <a class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium {{ $section === $key ? 'bg-ak-brand-soft text-ak-brand' : 'text-ak-ink' }}" href="{{ $key === 'overview' ? route('admin.dashboard') : route('admin.section', ['section' => $key]) }}">{{ $item['label'] }}</a>
+                            @endforeach
+                            @foreach ($securityNavigation as $key => $item)
+                                <a class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium {{ $section === $key ? 'bg-ak-brand-soft text-ak-brand' : 'text-ak-ink' }}" href="{{ route('admin.section', ['section' => $key]) }}">{{ $item['label'] }}</a>
                             @endforeach
                             @foreach ($monitoringNavigation as $key => $item)
                                 <a class="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium {{ $section === $key ? 'bg-ak-brand-soft text-ak-brand' : 'text-ak-ink' }}" href="{{ route('admin.section', ['section' => $key]) }}">{{ $item['label'] }} · baca saja</a>

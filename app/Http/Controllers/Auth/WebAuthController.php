@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\AdminMfaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,7 +21,7 @@ class WebAuthController extends Controller
         return view('auth.login');
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, AdminMfaService $mfa): RedirectResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -58,6 +59,20 @@ class WebAuthController extends Controller
             return back()->withErrors([
                 'credentials' => 'Role akun tidak valid. Hubungi administrator.',
             ])->onlyInput('email');
+        }
+
+        if ($user->hasRole('admin')) {
+            $challenge = $mfa->issueChallenge($user, 'web');
+            $remember = $request->boolean('remember');
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $request->session()->put([
+                'admin_mfa_challenge' => $challenge['challenge_id'],
+                'admin_mfa_remember' => $remember,
+            ]);
+
+            return redirect()->route('admin.mfa.show');
         }
 
         $request->session()->flash('ak_play_intro', true);

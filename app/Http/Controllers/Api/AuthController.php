@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AdminMfaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -12,7 +13,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 class AuthController extends Controller
 {
     // Login pengguna
-    public function login(Request $request)
+    public function login(Request $request, AdminMfaService $mfa)
     {
         $validator = Validator::make($request->all(), [
             'email' => ['required', 'email'],
@@ -50,6 +51,13 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Role akun tidak valid. Hubungi administrator.',
             ], 403);
+        }
+
+        if ($user->hasRole('admin')) {
+            return response()->json([
+                'message' => 'Verifikasi keamanan administrator diperlukan.',
+                ...$mfa->issueChallenge($user, 'api'),
+            ], 202);
         }
 
         $token = $user->createToken(

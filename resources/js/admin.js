@@ -199,11 +199,71 @@ if (!root) return;
                 await loadAdminProfile();
                 return;
             }
+            if (section === 'security') {
+                renderSecurityOverview(unwrap(await request('/api/admin/security/overview')));
+                return;
+            }
+            if (section === 'audit-log') {
+                renderAuditLog(unwrap(await request('/api/admin/audit-events')));
+                return;
+            }
+            if (section === 'sessions') {
+                renderSessions(unwrap(await request('/api/admin/sessions')));
+                return;
+            }
+            if (['system-config', 'emergency-content', 'emergency-notifications', 'administrator-transfer'].includes(section)) {
+                renderUnavailableSection();
+                return;
+            }
             if (!pageConfig[section]?.readOnly) await loadOptions();
             await loadListing();
         } catch (error) {
             showPageError(error);
         }
+    }
+
+    function renderUnavailableSection() {
+        const details = {
+            'system-config': 'Perubahan konfigurasi ditahan sampai opsi yang diizinkan, validasi, dan audit perubahan tersedia.',
+            'emergency-content': 'Pembatasan belum dijalankan pada seluruh endpoint materi, evaluasi, lampiran privat, audio, dan konten aksesibilitas.',
+            'emergency-notifications': 'Penerbitan belum tersedia karena cakupan penerima dan pencatatan status baca belum lengkap.',
+            'administrator-transfer': 'Pengalihan ditahan sampai kebijakan penerima, penerimaan, dan pemulihan akses disepakati.',
+        };
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<section class="admin-state admin-state-error" role="status"><strong>Belum tersedia dengan aman</strong><p>${escapeHtml(details[section])}</p><p>Belum ada perubahan data yang dapat dilakukan dari halaman ini.</p></section>`;
+        applyAdminTailwind(view);
+    }
+
+    function renderSecurityOverview(data) {
+        view.setAttribute('aria-busy', 'false');
+        const events = Array.isArray(data.recent_security_events) ? data.recent_security_events : [];
+        view.innerHTML = `
+            <section class="admin-stat-grid" aria-label="Status keamanan">
+                <article class="admin-stat"><span>MFA administrator</span><strong>${data.mfa?.enabled ? 'Aktif' : 'Belum aktif'}</strong><small>${data.mfa?.enabled ? `Terdaftar ${escapeHtml(data.mfa.enrolled_at ?? '')}` : 'Enrolmen diperlukan sebelum workspace tersedia'}</small></article>
+                <article class="admin-stat"><span>Sesi ini</span><strong>${data.current_session_verified ? 'Terverifikasi' : 'Tidak terverifikasi'}</strong><small>Verifikasi server untuk sesi Website saat ini</small></article>
+            </section>
+            <section class="admin-section-block"><div class="admin-section-heading"><div><h2>Aksi yang ditahan</h2><p>Operasi berikut tetap nonaktif sampai reauth berbasis aksi dan audit wajib tersedia.</p></div></div>
+                <ul class="grid gap-2 sm:grid-cols-2">${Object.entries(data.high_impact_actions ?? {}).map(([key, enabled]) => `<li class="rounded-lg bg-ak-paper p-3 text-sm"><strong>${escapeHtml(key.replaceAll('_', ' '))}</strong><span class="ml-2">${enabled ? 'Tersedia' : 'Ditahan'}</span></li>`).join('')}</ul>
+            </section>
+            <section class="admin-section-block"><div class="admin-section-heading"><div><h2>Aktivitas keamanan terbaru</h2><p>Catatan MFA untuk akun administrator ini.</p></div><a class="admin-text-link" href="/admin/audit-log">Buka log audit</a></div>
+                ${events.length ? `<div class="admin-table-wrap"><table><thead><tr><th>Aksi</th><th>Hasil</th><th>Waktu</th></tr></thead><tbody>${events.map((event) => `<tr><td>${escapeHtml(event.action)}</td><td>${escapeHtml(event.outcome)}</td><td>${escapeHtml(event.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="admin-empty"><strong>Belum ada aktivitas keamanan</strong><p>Peristiwa akan muncul setelah skema keamanan diterapkan.</p></div>'}
+            </section>`;
+        applyAdminTailwind(view);
+    }
+
+    function renderAuditLog(data) {
+        const events = Array.isArray(data.data) ? data.data : [];
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Peristiwa tercatat</h2><p>Metadata dibatasi pada field aman yang diizinkan server.</p></div></div>${events.length ? `<div class="admin-table-wrap"><table><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Hasil</th></tr></thead><tbody>${events.map((event) => `<tr><td>${escapeHtml(event.created_at)}</td><td>${escapeHtml(event.actor_role ?? 'Sistem')} · ${escapeHtml(event.actor_id ?? '-')}</td><td>${escapeHtml(event.action)}</td><td>${escapeHtml(event.target_type ?? '-')} ${escapeHtml(event.target_id ?? '')}</td><td>${escapeHtml(event.outcome)}</td></tr>`).join('')}</tbody></table></div><p class="admin-cell-note">Halaman ${Number(data.current_page ?? 1)} dari ${Number(data.last_page ?? 1)}</p>` : '<div class="admin-empty"><strong>Belum ada peristiwa audit</strong><p>Log akan terisi ketika alur keamanan mencatat tindakan.</p></div>'}</section>`;
+        applyAdminTailwind(view);
+    }
+
+    function renderSessions(data) {
+        const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+        const tokens = Array.isArray(data.tokens) ? data.tokens : [];
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Sesi Website</h2><p>Daftar hanya menampilkan waktu aktivitas; ID sesi dan payload tidak pernah dikirim ke client.</p></div></div>${sessions.length ? `<ul class="grid gap-2">${sessions.map((item) => `<li class="rounded-lg bg-ak-paper p-4 text-sm">Website · aktivitas terakhir ${escapeHtml(item.last_activity)}</li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada sesi Website tercatat</strong><p>Periksa kembali setelah sesi tersimpan.</p></div>'}</section><section class="admin-section-block"><div class="admin-section-heading"><div><h2>Token API</h2><p>Nilai token tidak ditampilkan. Pencabutan jarak jauh belum tersedia.</p></div></div>${tokens.length ? `<ul class="grid gap-2">${tokens.map((item) => `<li class="rounded-lg bg-ak-paper p-4 text-sm"><strong>${escapeHtml(item.label)}</strong><span class="mt-1 block">Dibuat ${escapeHtml(item.created_at)} · digunakan ${escapeHtml(item.last_used_at ?? 'belum tercatat')} · berakhir ${escapeHtml(item.expires_at ?? 'sesuai kebijakan token')}</span></li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada token API aktif</strong><p>Token yang dicabut atau kedaluwarsa tidak ditampilkan.</p></div>'}</section><p class="admin-inline-note">Pencabutan sesi dan token ditahan sampai verifikasi ulang terikat pada target dan tindakan.</p>`;
+        applyAdminTailwind(view);
     }
 
     async function loadAdminProfile() {

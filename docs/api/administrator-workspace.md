@@ -30,7 +30,9 @@ The Website keeps its existing Administrator routes and interface. Student and T
 
 Flutter routes the authenticated `admin` role to `AdminWorkspacePage`; student and teacher role routing is unchanged. The workspace groups dashboard, account management, academic years, classes, subjects, placements, assignments, monitoring, and profile into one mobile navigation shell. It consumes the existing APIs and does not add a second backend.
 
-The current implementation does not expose Administrator creation, role reassignment, bulk suspension, session controls, emergency actions, MFA enrollment, account transfer, or current-year switching in either client. The profile editor changes only the display name; email and password changes remain unavailable pending verified account recovery/update flows.
+The security workspace adds Administrator MFA challenges during Website and Android login, MFA status, read-only security/audit/session views, and name-only profile editing. Emergency actions, system configuration mutations, access restrictions, session/token revocation, MFA replacement/recovery-code regeneration, Administrator transfer, and current-year switching remain unavailable until their server-side step-up and policy prerequisites are implemented. A hidden or disabled client control is never the authorization boundary.
+
+See [`../security/administrator-system-and-security.md`](../security/administrator-system-and-security.md) for Batch 6 routes, deployment requirements, owner enrollment, and explicitly unavailable operations.
 
 ## Verification status
 

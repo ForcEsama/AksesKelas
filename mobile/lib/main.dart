@@ -24,6 +24,12 @@ import 'student_recommendations_page.dart';
 import 'teacher_workspace_page.dart';
 import 'admin_workspace_page.dart';
 
+class _AdminMfaException implements Exception {
+  const _AdminMfaException(this.message);
+
+  final String message;
+}
+
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://10.0.2.2:8000/api',
@@ -233,6 +239,46 @@ class _LoginPageState extends State<LoginPage> {
           () => errorMessage =
               'Periksa kembali email dan kata sandi yang dimasukkan.',
         );
+      } else if (response.statusCode == 202) {
+        final challenge = jsonDecode(response.body) as Map<String, dynamic>;
+        final challengeId = challenge['challenge_id'];
+        final purpose = challenge['purpose'];
+        if (challengeId is! String || purpose is! String) {
+          setState(() => errorMessage = 'Tantangan keamanan tidak valid.');
+        } else {
+          final mfa = await _completeAdminMfa(challengeId, purpose);
+          if (mfa == null) {
+            setState(
+              () => errorMessage = 'Verifikasi keamanan dibatalkan. Silakan mulai login kembali.',
+            );
+          } else {
+            final user = mfa['user'] as Map<String, dynamic>?;
+            final issuedToken = mfa['token'];
+            final detectedRole = parseRole(user?['roles']);
+            if (detectedRole != 'admin' ||
+                issuedToken is! String ||
+                issuedToken.isEmpty) {
+              setState(
+                () => errorMessage =
+                    'Respons verifikasi administrator tidak valid.',
+              );
+              return;
+            }
+            tokenAwaitingStorage = issuedToken;
+            if (rememberMe) {
+              await _sessionManager.storeToken(issuedToken);
+              if (user != null) await _sessionManager.storeCachedUser(user);
+            } else {
+              await _sessionManager.clearToken();
+            }
+            setState(() {
+              token = issuedToken;
+              authenticatedUser = user;
+              role = detectedRole;
+            });
+            tokenAwaitingStorage = null;
+          }
+        }
       } else if (response.statusCode != 200) {
         setState(
           () => errorMessage = response.statusCode >= 500
@@ -277,6 +323,8 @@ class _LoginPageState extends State<LoginPage> {
         }
         tokenAwaitingStorage = null;
       }
+    } on _AdminMfaException catch (exception) {
+      setState(() => errorMessage = exception.message);
     } on TimeoutException {
       setState(
         () => errorMessage = 'Koneksi ke server terlalu lama. Coba lagi.',
@@ -308,6 +356,139 @@ class _LoginPageState extends State<LoginPage> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<Map<String, dynamic>?> _completeAdminMfa(
+    String challengeId,
+    String purpose,
+  ) async {
+    String? enrollmentSecret;
+    if (purpose == 'enroll') {
+      final enrollment = await _sessionManager.client
+          .post(
+            endpoint('login/mfa/enrollment'),
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'challenge_id': challengeId}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (enrollment.statusCode != 200) {
+        throw _AdminMfaException(
+          'Pendaftaran authenticator belum dapat dimuat. Coba login kembali.',
+        );
+      }
+      if (!mounted) return null;
+      final decoded = jsonDecode(enrollment.body) as Map<String, dynamic>;
+      final data = decoded['data'] as Map<String, dynamic>?;
+      enrollmentSecret = data?['secret'] as String?;
+      if (enrollmentSecret == null || enrollmentSecret.isEmpty) {
+        throw const _AdminMfaException(
+          'Informasi enrollment authenticator tidak lengkap.',
+        );
+      }
+    }
+
+    String enteredCode = '';
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(
+            purpose == 'enroll'
+                ? 'Daftarkan authenticator'
+                : 'Verifikasi administrator',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                purpose == 'enroll'
+                    ? 'Tambahkan akun AksesKelas di aplikasi authenticator memakai kunci berikut. Simpan kunci secara privat.'
+                    : 'Masukkan kode authenticator atau satu recovery code.',
+              ),
+              if (enrollmentSecret != null) ...[
+                const SizedBox(height: 12),
+                SelectableText(
+                  enrollmentSecret,
+                  style: const TextStyle(fontFamily: 'monospace'),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                autofocus: true,
+                onChanged: (value) => enteredCode = value,
+                keyboardType: purpose == 'enroll'
+                    ? TextInputType.number
+                    : TextInputType.visiblePassword,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: const InputDecoration(labelText: 'Kode verifikasi'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, enteredCode.trim()),
+              child: const Text('Verifikasi'),
+            ),
+          ],
+        );
+      },
+    );
+    if (code == null || code.isEmpty) return null;
+
+    final verification = await _sessionManager.client
+        .post(
+          endpoint('login/mfa/verify'),
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'challenge_id': challengeId, 'code': code}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (verification.statusCode != 200) {
+      final body = jsonDecode(verification.body);
+      final message = body is Map<String, dynamic>
+          ? body['message']?.toString()
+          : null;
+      throw _AdminMfaException(
+        message ?? 'Kode keamanan ditolak (HTTP ${verification.statusCode}).',
+      );
+    }
+    final decoded = jsonDecode(verification.body) as Map<String, dynamic>;
+    final result = decoded['data'] as Map<String, dynamic>?;
+    if (result == null) {
+      throw const _AdminMfaException('Respons verifikasi MFA tidak lengkap.');
+    }
+
+    final recoveryCodes = result['recovery_codes'];
+    if (recoveryCodes is List && recoveryCodes.isNotEmpty && mounted) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Simpan recovery code'),
+          content: SingleChildScrollView(
+            child: SelectableText(recoveryCodes.join('\n')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Saya sudah menyimpan'),
+            ),
+          ],
+        ),
+      );
+    }
+    return result;
   }
 
   Future<void> signOut() => _endSession(

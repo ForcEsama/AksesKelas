@@ -44,6 +44,41 @@ class AdminPageController extends Controller
             'title' => 'Profil administrator',
             'description' => 'Perbarui nama yang ditampilkan pada akun administrator.',
         ],
+        'security' => [
+            'label' => 'Keamanan akun',
+            'title' => 'Keamanan akun administrator',
+            'description' => 'Tinjau MFA, sesi aktif, dan catatan keamanan akun.',
+        ],
+        'audit-log' => [
+            'label' => 'Log audit',
+            'title' => 'Log audit administrator',
+            'description' => 'Riwayat tindakan keamanan yang dicatat server.',
+        ],
+        'sessions' => [
+            'label' => 'Sesi saya',
+            'title' => 'Sesi dan token saya',
+            'description' => 'Tinjau aktivitas sesi Website dan token API akun ini.',
+        ],
+        'system-config' => [
+            'label' => 'Konfigurasi sistem',
+            'title' => 'Konfigurasi sistem',
+            'description' => 'Pengaturan yang mengubah perilaku sistem menunggu daftar opsi dan audit perubahan yang disetujui.',
+        ],
+        'emergency-content' => [
+            'label' => 'Kontrol konten darurat',
+            'title' => 'Kontrol konten darurat',
+            'description' => 'Pembatasan konten belum dapat diaktifkan sebelum seluruh jalur Website, API, lampiran, dan audio memeriksa status yang sama.',
+        ],
+        'emergency-notifications' => [
+            'label' => 'Notifikasi darurat',
+            'title' => 'Notifikasi darurat',
+            'description' => 'Publikasi ditahan sampai cakupan penerima, status baca, pembatalan, dan audit penerimaan tersedia.',
+        ],
+        'administrator-transfer' => [
+            'label' => 'Pengalihan administrator',
+            'title' => 'Pengalihan administrator',
+            'description' => 'Kebijakan kelayakan penerima dan pemulihan saat seluruh authenticator hilang belum ditetapkan.',
+        ],
     ];
 
     private const MONITORING_SECTIONS = [
@@ -69,7 +104,14 @@ class AdminPageController extends Controller
         return view('admin.index', [
             'section' => $section,
             'page' => $pages[$section],
-            'navigation' => self::SECTIONS,
+            'navigation' => array_diff_key(self::SECTIONS, array_flip([
+                'security', 'audit-log', 'sessions', 'system-config', 'emergency-content',
+                'emergency-notifications', 'administrator-transfer',
+            ])),
+            'securityNavigation' => array_intersect_key(self::SECTIONS, array_flip([
+                'security', 'audit-log', 'sessions', 'system-config', 'emergency-content',
+                'emergency-notifications', 'administrator-transfer',
+            ])),
             'monitoringNavigation' => self::MONITORING_SECTIONS,
             'admin' => $request->user(),
         ]);

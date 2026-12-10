@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,7 +108,7 @@ void main() {
     final client = MockClient((request) async {
       expect(request.url.path, '/api/login');
       return http.Response(
-        '{"user":{"id":1,"name":"Admin Uji","email":"admin@example.test","roles":[{"slug":"admin"}]},"token":"issued-test-token"}',
+        '{"user":{"id":1,"name":"Guru Uji","email":"guru@example.test","roles":[{"slug":"teacher"}]},"token":"issued-test-token"}',
         200,
         headers: {'content-type': 'application/json'},
       );
@@ -121,7 +122,61 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(store.value, 'issued-test-token');
-    expect(find.text('Autentikasi Admin Berhasil'), findsOneWidget);
+    expect(find.byKey(const ValueKey('teacher-workspace')), findsOneWidget);
+  });
+
+  testWidgets('admin enrollment verifies before secure token storage', (
+    tester,
+  ) async {
+    final store = _MemoryTokenStore();
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.path);
+      if (request.url.path == '/api/login') {
+        return http.Response(
+          '{"challenge_id":"challenge-id-1234567890123456789012345678901234567890123456789012345678901234","purpose":"enroll"}',
+          202,
+        );
+      }
+      if (request.url.path == '/api/login/mfa/enrollment') {
+        return http.Response('{"data":{"secret":"TESTSECRET"}}', 200);
+      }
+      if (request.url.path == '/api/login/mfa/verify') {
+        expect(jsonDecode(request.body)['code'], '123456');
+        return http.Response(
+          '{"data":{"user":{"id":1,"name":"Admin Uji","email":"admin@example.test","roles":[{"slug":"admin"}]},"token":"verified-admin-token","recovery_codes":["ABCD-EFGH-IJKL-MNOP"]}}',
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    await showLogin(tester, client: client, tokenStore: store);
+    await enterCredentials(tester);
+    await tester.ensureVisible(find.text('Masuk'));
+    await tester.tap(find.text('Masuk'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('TESTSECRET'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog).first,
+        matching: find.byType(TextField),
+      ),
+      '123456',
+    );
+    await tester.tap(find.text('Verifikasi'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('ABCD-EFGH-IJKL-MNOP'), findsOneWidget);
+    await tester.tap(find.text('Saya sudah menyimpan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(requests, contains('/api/login/mfa/verify'));
+    expect(store.value, 'verified-admin-token');
+    expect(find.byKey(const ValueKey('admin-workspace')), findsOneWidget);
   });
 
   testWidgets('shows loading then a clear authentication error', (
