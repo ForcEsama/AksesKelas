@@ -10,6 +10,7 @@ use App\Http\Controllers\StudentEvaluationsPageController;
 use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
 use App\Http\Controllers\StudentMyClassPageController;
+use App\Http\Controllers\StudentRecommendationsPageController;
 use App\Http\Controllers\TeacherClassesPageController;
 use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
@@ -96,6 +97,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard', StudentDashboardController::class)
         ->middleware('role:student')
         ->name('student.dashboard');
+    Route::get('/rekomendasi-belajar', StudentRecommendationsPageController::class)
+        ->middleware('role:student')
+        ->name('student.recommendations');
     Route::get('/kelas-saya', StudentMyClassPageController::class)
         ->middleware('role:student')
         ->name('student.my-class');

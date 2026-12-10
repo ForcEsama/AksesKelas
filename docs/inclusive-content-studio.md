@@ -30,8 +30,11 @@ Provider menggunakan endpoint OpenAI-compatible chat completions. Atur kunci ber
 - `INCLUSIVE_STUDIO_AI_TIMEOUT` (default 45 detik)
 - `INCLUSIVE_STUDIO_AI_MAX_CHARACTERS` (default 20.000)
 - `INCLUSIVE_STUDIO_AI_RPM` (default 5 permintaan per pengguna per menit)
+- `INCLUSIVE_STUDIO_AI_APPROVED_REVISION_HASHES` (hash SHA-256 revisi sumber yang secara khusus disetujui untuk pemrosesan eksternal Siswa; kosong secara default dan tidak menggantikan persetujuan per permintaan Guru)
 
 Jangan menaruh API key di Website atau aplikasi Android. Tanpa konfigurasi lengkap, generasi menampilkan kegagalan layanan secara eksplisit dan draft asli tetap aman. Tinjauan dan pemeriksaan heuristik tetap dapat digunakan tanpa provider.
+
+Teacher simplification and Student explanations share the server-side `AiProviderClient` transport and provider keys. Feature-specific authorization and consent remain separate. Edge TTS authorization does not permit AI processing, and a Student explanation additionally requires an explicit per-request consent plus an exact approved source-revision hash. Details: `docs/student-ai-learning.md`.
 
 Ekstraksi PDF memakai `PDFTOTEXT_BINARY` (default `pdftotext`) dan batas ukuran `INCLUSIVE_STUDIO_DOCUMENT_MAX_KB` (default 10.240 KB). PDF hasil scan belum mendukung OCR. Endpoint tidak menyimpan unggahan ekstraksi; hasil perlu diperiksa sebelum disalin ke draft.
 

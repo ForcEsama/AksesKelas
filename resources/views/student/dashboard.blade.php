@@ -113,13 +113,19 @@
         </div>
     </section>
 
-    <section class="border-t border-ak-line bg-ak-paper/60" aria-labelledby="availability-title">
+    <section class="border-t border-ak-line bg-ak-paper/60" aria-labelledby="recommendations-title">
         <div class="mx-auto grid w-full max-w-7xl gap-6 px-4 py-10 sm:px-7 lg:grid-cols-[minmax(0,0.34fr)_minmax(0,1fr)] lg:items-start lg:gap-14 lg:px-10">
-            <p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">03 / Ketersediaan fitur</p>
-            <div class="min-w-0">
-                <h2 class="text-lg font-semibold tracking-tight text-ak-navy" id="availability-title">Fitur belajar aktif &amp; pengembangan</h2>
-                <p class="mt-2 max-w-2xl text-sm leading-6 text-ak-muted">Progres belajar, bookmark materi, notifikasi kelas, serta mode standar, sederhana, audio (TTS), dan visual sudah tersedia di website. Rekomendasi belajar adaptif belum tersedia dan sedang dalam pengembangan.</p>
-                <div class="mt-5 flex flex-wrap items-center gap-2.5">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">03 / Langkah berikutnya</p>
+                <h2 class="mt-3 text-xl font-semibold tracking-tight text-ak-navy" id="recommendations-title">Belajar sesuai progres Anda</h2>
+                <p class="mt-2 text-sm leading-6 text-ak-muted">Urutan menggunakan materi kelas aktif, progres, dan bookmark. Saran ini tidak membatasi pilihan materi Anda.</p>
+                <a class="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-ak-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('student.recommendations') }}">Lihat semua rekomendasi <x-icon name="arrow-right" class="size-4" /></a>
+            </div>
+            <div id="dashboard-recommendations" class="min-w-0" data-endpoint="{{ url('/api/student/recommendations') }}" data-detail-url="{{ url('/materi') }}" aria-live="polite" aria-busy="true">
+                <p class="border-y border-ak-line py-8 text-sm text-ak-muted">Memuat rekomendasi…</p>
+            </div>
+            <div class="min-w-0 lg:col-start-2">
+                <div class="mt-4 flex flex-wrap items-center gap-2.5">
                     <a class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy transition-colors hover:border-ak-brand/40 hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('student.progress') }}">
                         <span>Progres Belajar</span>
                         <x-icon name="arrow-right" class="size-4 shrink-0" />

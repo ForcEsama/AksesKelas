@@ -2,6 +2,7 @@ import { registerPage } from './ak-lifecycle';
 
 registerPage('student-dashboard', () => {
 const container = document.querySelector('#dashboard-materials');
+const recommendationRoot = document.querySelector('#dashboard-recommendations');
 
 if (!container) return;
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -55,4 +56,42 @@ if (!container) return;
     });
 
     load();
+
+    const loadRecommendations = async () => {
+        if (!recommendationRoot) return;
+        recommendationRoot.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(recommendationRoot.dataset.endpoint, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) throw new Error('Rekomendasi belum dapat dimuat.');
+            const body = await response.json();
+            const data = body.data ?? {};
+            const sections = data.sections ?? {};
+            const items = [
+                ...(sections.continue_learning ?? []),
+                ...(sections.recently_published ?? []),
+                ...(sections.recommended ?? []),
+                ...(sections.simplified ?? []),
+                ...(sections.bookmarked ?? []),
+            ].slice(0, 3);
+            recommendationRoot.setAttribute('aria-busy', 'false');
+            if (!items.length) {
+                recommendationRoot.innerHTML = '<p class="border-y border-ak-line py-8 text-sm leading-6 text-ak-muted">Belum ada materi yang dapat disarankan. Materi terbit untuk kelas aktif akan muncul di sini.</p>';
+                return;
+            }
+            recommendationRoot.innerHTML = `<ol class="divide-y divide-ak-line border-y border-ak-line">${items.map((item, index) => {
+                const href = `${recommendationRoot.dataset.detailUrl}/${encodeURIComponent(item.id)}`;
+                return `<li class="grid gap-3 py-5 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-start"><span class="text-lg font-semibold tabular-nums text-ak-brand">${String(index + 1).padStart(2, '0')}</span><div class="min-w-0"><p class="text-xs font-semibold uppercase tracking-wide text-ak-teal-dark">${escapeHtml(item.subject_name)}${item.simplified_available ? ' · Versi sederhana tersedia' : ''}</p><h3 class="mt-1 text-lg font-semibold text-ak-navy"><a class="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(href)}">${escapeHtml(item.title)}</a></h3><p class="mt-1 text-sm leading-6 text-ak-muted">${escapeHtml(item.reason)}</p></div><a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(href)}">Buka materi</a></li>`;
+            }).join('')}</ol>`;
+        } catch (error) {
+            recommendationRoot.setAttribute('aria-busy', 'false');
+            recommendationRoot.innerHTML = `<div class="border-y border-red-200 py-6" role="alert"><p class="text-sm text-ak-muted">${escapeHtml(error.message)}</p><button type="button" data-recommendation-retry class="mt-3 min-h-11 rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand">Coba lagi</button></div>`;
+        }
+    };
+    recommendationRoot?.addEventListener('click', (event) => {
+        if (event.target.closest('[data-recommendation-retry]')) loadRecommendations();
+    });
+    loadRecommendations();
 });

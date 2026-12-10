@@ -32,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer([
             'student.dashboard',
+            'student.recommendations',
             'student.my-class',
             'student.materials',
             'student.material-detail',

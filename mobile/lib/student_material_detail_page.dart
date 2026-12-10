@@ -102,6 +102,15 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   bool _loading = true;
   int _detailRequestVersion = 0;
   String _selectedText = '';
+  bool _explanationConsent = false;
+  bool _explanationLoading = false;
+  String? _explanationError;
+  Map<String, dynamic>? _explanation;
+  int _explanationRequestVersion = 0;
+  bool _aiAvailabilityLoading = true;
+  bool? _aiProviderConfigured;
+  String? _aiAvailabilityError;
+  int _aiAvailabilityRequestVersion = 0;
 
   http.Client get _client => widget.client ?? (_ownedClient ??= http.Client());
 
@@ -114,6 +123,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   void initState() {
     super.initState();
     _loadDetail();
+    _loadAiAvailability();
   }
 
   @override
@@ -125,14 +135,19 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         oldWidget.client != widget.client) {
       _attachmentBytes.clear();
       _videoRangeChecks.clear();
+      _explanationRequestVersion++;
+      _explanation = null;
+      _explanationConsent = false;
       _material = null;
       _loadDetail();
+      _loadAiAvailability();
     }
   }
 
   @override
   void dispose() {
     _detailRequestVersion++;
+    _explanationRequestVersion++;
     _ownedClient?.close();
     super.dispose();
   }
@@ -280,6 +295,62 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           _failure = const _DetailFailure(_FailureKind.invalid);
           _loading = false;
         });
+      }
+    }
+  }
+
+  Future<void> _loadAiAvailability() async {
+    final requestVersion = ++_aiAvailabilityRequestVersion;
+    if (mounted) {
+      setState(() {
+        _aiAvailabilityLoading = true;
+        _aiAvailabilityError = null;
+        _aiProviderConfigured = null;
+      });
+    }
+    final endpoint = widget.detailEndpoint.replace(
+      path: widget.detailEndpoint.path.replaceFirst(
+        RegExp(r'/student/materials/\d+$'),
+        '/student/ai-learning/availability',
+      ),
+      query: '',
+    );
+    try {
+      final response = await _client.get(endpoint, headers: _headers)
+          .timeout(const Duration(seconds: 15));
+      if (requestVersion != _aiAvailabilityRequestVersion || !mounted) return;
+      if (response.statusCode == 401) {
+        setState(() => _aiAvailabilityError =
+            'Sesi berakhir. Masuk kembali untuk melanjutkan.');
+        return;
+      }
+      if (response.statusCode != 200) {
+        setState(() => _aiAvailabilityError =
+            'Status bantuan AI belum dapat diperiksa (HTTP ${response.statusCode}).');
+        return;
+      }
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      setState(() => _aiProviderConfigured =
+          (payload['data'] as Map<String, dynamic>?)?['provider_configured'] == true);
+    } on TimeoutException {
+      if (mounted && requestVersion == _aiAvailabilityRequestVersion) {
+        setState(() => _aiAvailabilityError = 'Status bantuan AI belum dapat diperiksa.');
+      }
+    } on SocketException {
+      if (mounted && requestVersion == _aiAvailabilityRequestVersion) {
+        setState(() => _aiAvailabilityError = 'Status bantuan AI belum dapat diperiksa.');
+      }
+    } on FormatException {
+      if (mounted && requestVersion == _aiAvailabilityRequestVersion) {
+        setState(() => _aiAvailabilityError = 'Respons status bantuan AI tidak dapat dibaca.');
+      }
+    } on http.ClientException {
+      if (mounted && requestVersion == _aiAvailabilityRequestVersion) {
+        setState(() => _aiAvailabilityError = 'Status bantuan AI belum dapat diperiksa.');
+      }
+    } finally {
+      if (mounted && requestVersion == _aiAvailabilityRequestVersion) {
+        setState(() => _aiAvailabilityLoading = false);
       }
     }
   }
@@ -919,6 +990,8 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           audioSpeed: preferences.audioPlaybackSpeed,
           simplifiedBody: approvedSimplification,
         ),
+        if (body.trim().isNotEmpty || approvedSimplification.isNotEmpty)
+          _explanationPanel(),
         const SizedBox(height: 24),
       ],
     );
@@ -1316,7 +1389,74 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   void _captureSelectedText(String value) {
     final selected = value.trim();
     if (selected == _selectedText) return;
-    setState(() => _selectedText = selected);
+    setState(() {
+      _selectedText = selected;
+      _explanationConsent = false;
+      _explanation = null;
+      _explanationError = null;
+      _explanationRequestVersion++;
+    });
+  }
+
+  Future<void> _requestExplanation(String mode) async {
+    if (_selectedText.isEmpty || _selectedText.length > 500) {
+      setState(() => _explanationError = 'Pilih teks dari materi maksimal 500 karakter.');
+      return;
+    }
+    if (!_explanationConsent) {
+      setState(() => _explanationError = 'Setujui pemrosesan eksternal sebelum meminta penjelasan.');
+      return;
+    }
+
+    final requestVersion = ++_explanationRequestVersion;
+    setState(() {
+      _explanationLoading = true;
+      _explanationError = null;
+      _explanation = null;
+    });
+    try {
+      final endpoint = widget.detailEndpoint.replace(
+        path: '${widget.detailEndpoint.path.replaceFirst(RegExp(r'/+$'), '')}/explain',
+      );
+      final response = await _client.post(
+        endpoint,
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'selected_text': _selectedText,
+          'mode': mode,
+          'external_processing_approved': true,
+        }),
+      ).timeout(const Duration(seconds: 30));
+      if (requestVersion != _explanationRequestVersion || !mounted) return;
+      if (response.statusCode == 401) {
+        await widget.onSessionInvalid?.call();
+        if (widget.onSessionInvalid != null) return;
+      }
+      if (response.statusCode != 200) {
+        final message = switch (response.statusCode) {
+          403 => 'Pemrosesan eksternal belum diizinkan untuk revisi materi ini.',
+          422 => 'Teks pilihan tidak ditemukan pada materi. Pilih ulang dari isi materi.',
+          429 => 'Batas permintaan tercapai. Coba lagi nanti.',
+          503 => 'Layanan penjelasan belum tersedia. Materi tetap dapat dibaca.',
+          >= 500 => 'Layanan penjelasan mengalami kendala.',
+          _ => 'Penjelasan belum dapat dibuat (HTTP ${response.statusCode}).',
+        };
+        setState(() => _explanationError = message);
+        return;
+      }
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      setState(() => _explanation = decoded['data'] as Map<String, dynamic>?);
+    } on TimeoutException {
+      if (mounted && requestVersion == _explanationRequestVersion) setState(() => _explanationError = 'Permintaan penjelasan terlalu lama. Coba lagi.');
+    } on SocketException {
+      if (mounted && requestVersion == _explanationRequestVersion) setState(() => _explanationError = 'Server tidak dapat dijangkau. Periksa koneksi.');
+    } on FormatException {
+      if (mounted && requestVersion == _explanationRequestVersion) setState(() => _explanationError = 'Respons penjelasan tidak dapat dibaca.');
+    } on http.ClientException {
+      if (mounted && requestVersion == _explanationRequestVersion) setState(() => _explanationError = 'Koneksi gagal. Periksa jaringan lalu coba lagi.');
+    } finally {
+      if (mounted && requestVersion == _explanationRequestVersion) setState(() => _explanationLoading = false);
+    }
   }
 
   @override
@@ -1359,6 +1499,59 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
       onEvaluations: widget.onEvaluations,
       onLogout: widget.onLogout,
     ),
+  );
+
+  Widget _explanationPanel() => Container(
+    margin: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+    padding: const EdgeInsets.only(top: 18),
+    decoration: BoxDecoration(border: Border(top: BorderSide(color: AksesKelasColors.lineOf(context)))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Bantuan memahami materi', style: TextStyle(color: AksesKelasColors.tealDarkOf(context), fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1)),
+      const SizedBox(height: 6),
+      Text('Jelaskan pilihan teks', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      const Text('Pilih kata atau kutipan dari isi materi. Teks hanya dikirim setelah Anda memberi persetujuan dan mengirim permintaan.', style: TextStyle(fontSize: 13, height: 1.5)),
+      const SizedBox(height: 8),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          _aiAvailabilityLoading
+              ? 'Memeriksa ketersediaan bantuan AI…'
+              : _aiAvailabilityError ?? (_aiProviderConfigured == true
+                  ? 'Konfigurasi provider tersedia. Koneksi dan izin revisi diperiksa saat permintaan.'
+                  : 'Provider AI belum dikonfigurasi. Materi tetap dapat dibaca dan TTS lokal tetap tersedia.'),
+          style: TextStyle(color: AksesKelasColors.mutedOf(context), fontSize: 12),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Container(width: double.infinity, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: AksesKelasColors.paperOf(context), borderRadius: BorderRadius.circular(10)), child: SelectableText(_selectedText.isEmpty ? 'Belum ada teks yang dipilih.' : _selectedText)),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _explanationConsent,
+        onChanged: _aiAvailabilityLoading || _aiProviderConfigured == false
+            ? null
+            : (value) => setState(() { _explanationConsent = value ?? false; _explanationError = null; }),
+        title: const Text('Saya menyetujui pengiriman teks pilihan dan konteks seperlunya dari revisi materi ini ke penyedia AI eksternal.', style: TextStyle(fontSize: 13, height: 1.45)),
+      ),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton(onPressed: _explanationLoading || _aiAvailabilityLoading || _aiProviderConfigured == false ? null : () => _requestExplanation('term'), child: const Text('Jelaskan istilah')),
+        OutlinedButton(onPressed: _explanationLoading || _aiAvailabilityLoading || _aiProviderConfigured == false ? null : () => _requestExplanation('passage'), child: const Text('Jelaskan kutipan')),
+      ]),
+      if (_explanationLoading) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+      if (_explanationError != null) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(_explanationError!, style: TextStyle(color: AksesKelasColors.errorTextOf(context))))),
+      if (_explanation case final result?) ...[
+        const SizedBox(height: 14),
+        Container(width: double.infinity, padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: AksesKelasColors.paperOf(context), border: Border(left: BorderSide(color: AksesKelasColors.brandOf(context), width: 3)), borderRadius: BorderRadius.circular(8)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${result['label'] ?? 'Penjelasan berbantuan AI'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SelectableText('${result['explanation'] ?? ''}'),
+          const SizedBox(height: 8),
+          Text('${result['notice'] ?? 'Penjelasan AI dapat keliru. Gunakan materi asli sebagai rujukan.'}', style: TextStyle(color: AksesKelasColors.mutedOf(context), fontSize: 12)),
+        ])),
+      ],
+    ]),
   );
 }
 

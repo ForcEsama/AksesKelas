@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Student\AccessibilityPreferenceController;
+use App\Http\Controllers\Api\StudentAiLearningController;
 use App\Http\Controllers\Api\StudentDashboardController;
 use App\Http\Controllers\Api\StudentEngagementController;
 use App\Http\Controllers\Api\StudentEvaluationController;
@@ -237,6 +238,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/accessibility-preferences/reset', [AccessibilityPreferenceController::class, 'reset']);
             Route::get('/my-class', [StudentMyClassController::class, 'show']);
             Route::get('/dashboard', [StudentDashboardController::class, 'show']);
+            Route::get('/recommendations', [StudentAiLearningController::class, 'recommendations']);
+            Route::get('/ai-learning/availability', [StudentAiLearningController::class, 'availability']);
+            Route::post('/materials/{material}/explain', [StudentAiLearningController::class, 'explain'])
+                ->whereNumber('material')->middleware('throttle:5,1');
             Route::get('/progress', [StudentEngagementController::class, 'progress']);
             Route::post('/materials/{material}/progress', [StudentEngagementController::class, 'toggleMaterialProgress'])
                 ->whereNumber('material');

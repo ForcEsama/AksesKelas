@@ -41,6 +41,7 @@ class StudentDashboardDataTest extends TestCase
             'schools',
             'user_roles',
             'roles',
+            'accessibility_preferences',
             'users',
         ] as $table) {
             Schema::dropIfExists($table);
@@ -199,6 +200,21 @@ class StudentDashboardDataTest extends TestCase
             ->assertJsonPath('data.upcoming_tasks.items.0.title', 'Evaluasi SPLDV')
             ->assertJsonPath('data.recommendations.items.0.title', 'Teorema Pythagoras')
             ->assertJsonPath('data.recent_activities.items.0.title', 'Kuis Pythagoras');
+
+        $this->getJson('/api/student/recommendations')
+            ->assertOk()
+            ->assertJsonPath('data.sections.recently_published.0.title', 'Teorema Pythagoras')
+            ->assertJsonPath('data.sections.recently_published.0.reason', 'Materi ini baru diterbitkan untuk kelas aktif Anda.')
+            ->assertJsonMissingPath('data.sections.recently_published.1');
+
+        $this->getJson('/api/student/recommendations?subject_id=999999')
+            ->assertOk()
+            ->assertJsonPath('data.sections.recommended', []);
+
+        $this->actingAs($student)->get('/rekomendasi-belajar')
+            ->assertOk()
+            ->assertSee('Rekomendasi belajar')
+            ->assertSee('/api/student/recommendations');
     }
 
     private function createTables(): void
@@ -226,6 +242,19 @@ class StudentDashboardDataTest extends TestCase
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
+            $table->timestamps();
+        });
+
+        Schema::create('accessibility_preferences', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->unique();
+            $table->string('font_size')->default('default');
+            $table->string('font_family')->default('poppins');
+            $table->string('contrast_mode')->default('standard');
+            $table->string('line_spacing')->default('normal');
+            $table->string('paragraph_spacing')->default('normal');
+            $table->string('preferred_material_format')->default('automatic');
+            $table->decimal('audio_playback_speed', 3, 2)->default(1.00);
             $table->timestamps();
         });
 

@@ -191,11 +191,48 @@ void main() {
     expect(find.text('Nama Guru'), findsNothing);
   });
 
+  testWidgets('shows provider unavailable while keeping the material readable', (
+    tester,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/student/ai-learning/availability')) {
+        return http.Response(
+          jsonEncode({
+            'data': {'provider_configured': false},
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(_payload()), 200);
+    });
+
+    await tester.pumpWidget(_app(client: client));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Baris pertama'), findsOneWidget);
+    expect(
+      find.textContaining('Provider AI belum dikonfigurasi.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Jelaskan istilah')).onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('opens a selected list item as an API-backed detail page', (
     tester,
   ) async {
     final client = MockClient((request) async {
       expect(request.headers['Authorization'], 'Bearer $_token');
+      if (request.url.path.endsWith('/student/ai-learning/availability')) {
+        return http.Response(
+          jsonEncode({
+            'data': {'provider_configured': true},
+          }),
+          200,
+        );
+      }
       if (request.url.path.endsWith('/my-class')) {
         return http.Response(
           jsonEncode({
@@ -506,7 +543,15 @@ void main() {
     tester,
   ) async {
     var attempts = 0;
-    final client = MockClient((_) async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/student/ai-learning/availability')) {
+        return http.Response(
+          jsonEncode({
+            'data': {'provider_configured': true},
+          }),
+          200,
+        );
+      }
       attempts++;
       if (attempts == 1) throw const SocketException('offline');
       return http.Response(jsonEncode(_payload()), 200);

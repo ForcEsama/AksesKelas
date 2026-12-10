@@ -269,6 +269,7 @@ class _StudentShellPageState extends State<StudentShellPage> {
         onSessionInvalid: widget.onSessionInvalid,
         client: widget.client,
         accessibilityState: widget.accessibilityState,
+        apiRoot: widget.apiRoot,
         onClass: () => _selectSection(StudentNavigationSection.classRoom),
         onMaterials: () => _selectSection(StudentNavigationSection.materials),
         onEvaluations: () =>

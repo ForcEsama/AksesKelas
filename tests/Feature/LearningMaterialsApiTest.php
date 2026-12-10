@@ -10,6 +10,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -111,6 +112,129 @@ class LearningMaterialsApiTest extends TestCase
         ])->assertServiceUnavailable();
         $this->assertSame('Isi pembelajaran.', $material->fresh()->body);
         $this->assertDatabaseCount('learning_material_revisions', 0);
+    }
+
+    public function test_teacher_simplification_uses_shared_ai_provider_transport(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'draft');
+        config([
+            'inclusive_studio.ai.enabled' => true,
+            'inclusive_studio.ai.endpoint' => 'https://provider.test/v1/chat/completions',
+            'inclusive_studio.ai.api_key' => 'test-only-key',
+            'inclusive_studio.ai.model' => 'test-model',
+        ]);
+        Http::fake([
+            'https://provider.test/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'Versi yang disederhanakan.']]],
+            ]),
+        ]);
+
+        $this->actingAs($teacher, 'sanctum')
+            ->postJson('/api/teacher/materials/'.$material->id.'/simplification', [
+                'external_processing_approved' => true,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.simplified_body', 'Versi yang disederhanakan.')
+            ->assertJsonPath('data.review_status', 'generated');
+
+        Http::assertSentCount(1);
+        $this->assertSame('Isi pembelajaran.', $material->fresh()->body);
+    }
+
+    public function test_student_recommendations_are_scoped_unique_and_ai_explanation_fails_closed(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'published');
+        $draft = $this->createMaterial($teacher, 'draft');
+        $olderMaterial = $this->createMaterial($teacher, 'published');
+        $olderMaterial->forceFill(['published_at' => now()->subDays(31)])->save();
+        $otherClass = $this->makeClass($this->schoolId, $this->yearId, 'VII C');
+        $otherMapping = $this->makeMapping($otherClass, $this->subjectId, $this->schoolId);
+        $foreign = $this->createMaterial($teacher, 'published', mappingId: $otherMapping);
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/recommendations')
+            ->assertOk()
+            ->assertJsonPath('data.sections.recently_published.0.id', $material->id)
+            ->assertJsonPath('data.sections.recommended.0.id', $olderMaterial->id)
+            ->assertJsonMissing(['id' => $draft->id])
+            ->assertJsonMissing(['id' => $foreign->id]);
+
+        $this->getJson('/api/student/recommendations?subject_id=999999')
+            ->assertOk()
+            ->assertJsonPath('data.sections.recommended', []);
+
+        config([
+            'inclusive_studio.ai.enabled' => true,
+            'inclusive_studio.ai.endpoint' => 'https://provider.invalid/v1/chat/completions',
+            'inclusive_studio.ai.api_key' => 'test-only-key',
+            'inclusive_studio.ai.model' => 'test-model',
+            'inclusive_studio.ai.approved_revision_hashes' => [],
+        ]);
+        Http::fake();
+        $this->postJson('/api/student/materials/'.$material->id.'/explain', [
+            'selected_text' => 'Isi pembelajaran.',
+            'mode' => 'passage',
+            'external_processing_approved' => true,
+        ])->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->postJson('/api/student/materials/'.$material->id.'/explain', [
+            'selected_text' => 'teks dari materi lain',
+            'mode' => 'term',
+            'external_processing_approved' => true,
+        ])->assertUnprocessable();
+        Http::assertNothingSent();
+
+        $this->getJson('/api/student/ai-learning/availability')
+            ->assertOk()
+            ->assertJsonPath('data.deterministic_recommendations_available', true);
+    }
+
+    public function test_simplified_text_requires_approval_for_the_selected_representation_hash(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'published');
+        $sourceHash = hash('sha256', (string) $material->body);
+        DB::table('learning_material_revisions')->insert([
+            'learning_material_id' => $material->id,
+            'revision' => 1,
+            'source_body' => $material->body,
+            'source_hash' => $sourceHash,
+            'simplified_body' => 'Penjelasan sederhana yang telah disetujui.',
+            'review_status' => 'approved',
+            'generated_by' => $teacher->id,
+            'approved_by' => $teacher->id,
+            'approved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config([
+            'inclusive_studio.ai.enabled' => true,
+            'inclusive_studio.ai.endpoint' => 'https://provider.invalid/v1/chat/completions',
+            'inclusive_studio.ai.api_key' => 'test-only-key',
+            'inclusive_studio.ai.model' => 'test-model',
+            'inclusive_studio.ai.approved_revision_hashes' => [$sourceHash],
+        ]);
+        Http::fake();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson('/api/student/materials/'.$material->id.'/explain', [
+                'selected_text' => 'Penjelasan sederhana',
+                'mode' => 'passage',
+                'external_processing_approved' => true,
+            ])
+            ->assertForbidden();
+
+        Http::assertNothingSent();
     }
 
     public function test_teacher_evaluation_api_scopes_list_to_active_mappings_and_supports_draft_creation(): void

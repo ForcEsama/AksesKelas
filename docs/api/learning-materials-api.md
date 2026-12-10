@@ -70,6 +70,9 @@ Semua route berikut memerlukan `auth:sanctum`, akun aktif, dan role `student`.
 | GET | `/api/student/materials` | Daftar published terpaginasikan. Filter opsional `per_page` dan `subject_id`; hasil tetap dibatasi kelas aktif. |
 | GET | `/api/student/materials/{material}` | Detail materi published dalam kelas aktif Siswa. |
 | GET | `/api/student/materials/{material}/attachments/{attachment}` | Akses file privat setelah otorisasi materi dan kepemilikan attachment diperiksa. |
+| GET | `/api/student/recommendations` | Rekomendasi deterministik dari kelas aktif, progres, bookmark, dan revisi sederhana yang disetujui. Filter `subject_id` opsional hanya mempersempit mata pelajaran pada kelas aktif. |
+| GET | `/api/student/ai-learning/availability` | Status kelengkapan konfigurasi (bukan pemeriksaan konektivitas) tanpa membocorkan nilai rahasia; rekomendasi deterministik tetap tersedia tanpa AI. |
+| POST | `/api/student/materials/{material}/explain` | Penjelasan istilah/kutipan; menerima `selected_text` (1–500), `mode` (`term`/`passage`), dan `external_processing_approved: true`. Materi wajib terotorisasi, teks harus ditemukan pada revisi sumber yang sesuai, dan SHA-256 representasi teks yang dipilih (asli atau sederhana) harus ada pada allowlist AI Siswa. Throttle 5/menit. |
 
 Tidak ada `user_id`, `class_id`, atau `school_id` yang dapat mengubah identitas atau cakupan Siswa. Daftar menggunakan envelope paginator Laravel di dalam `data`, misalnya:
 
@@ -100,7 +103,7 @@ Respons materi Guru dapat menyertakan `inclusive_content` untuk revisi terkini. 
 
 ### Inclusive Content Studio
 
-Penyederhanaan eksternal dikonfigurasi terpisah dari Edge TTS melalui `INCLUSIVE_STUDIO_AI_ENABLED`, `INCLUSIVE_STUDIO_AI_ENDPOINT`, `INCLUSIVE_STUDIO_AI_API_KEY`, `INCLUSIVE_STUDIO_AI_MODEL`, `INCLUSIVE_STUDIO_AI_TIMEOUT`, `INCLUSIVE_STUDIO_AI_MAX_CHARACTERS`, dan `INCLUSIVE_STUDIO_AI_RPM`. Default provider nonaktif; kredensial hanya dibaca server. Persetujuan checkbox berlaku per request, hanya teks body satu materi yang dikirim, dan tidak mengubah allowlist TTS. Gunakan endpoint provider yang dipercaya dan sesuai kontrak chat-completions JSON. Respons yang tidak valid atau provider gagal tidak mengganti materi.
+Penyederhanaan eksternal dikonfigurasi terpisah dari Edge TTS melalui `INCLUSIVE_STUDIO_AI_ENABLED`, `INCLUSIVE_STUDIO_AI_ENDPOINT`, `INCLUSIVE_STUDIO_AI_API_KEY`, `INCLUSIVE_STUDIO_AI_MODEL`, `INCLUSIVE_STUDIO_AI_TIMEOUT`, `INCLUSIVE_STUDIO_AI_MAX_CHARACTERS`, dan `INCLUSIVE_STUDIO_AI_RPM`. `INCLUSIVE_STUDIO_AI_APPROVED_REVISION_HASHES` adalah allowlist SHA-256 yang kosong secara default untuk persetujuan pemrosesan AI Siswa per revisi; tidak menggantikan checkbox per permintaan. Default provider nonaktif; kredensial hanya dibaca server. Persetujuan Teacher tetap per request, hanya teks body satu materi yang dikirim, dan tidak mengubah allowlist TTS. Gunakan endpoint provider yang dipercaya dan sesuai kontrak chat-completions JSON. Respons yang tidak valid atau provider gagal tidak mengganti materi. Detail privasi dan ranking rekomendasi ada pada `docs/student-ai-learning.md`.
 
 Dokumen PDF diekstrak melalui `pdftotext` lokal (`PDFTOTEXT_BINARY`); DOCX dibaca dari `word/document.xml` tanpa menjalankan konten. Keduanya melewati validasi MIME/ekstensi, ukuran dan pembatas output, lalu dihapus bersama request. PDF hasil scan tidak mendapat OCR otomatis. Pemeriksaan aksesibilitas mencakup panjang paragraf/kalimat, isi kosong, label tautan sederhana, serta pengingat alt text/caption lampiran; kontras dokumen, ketepatan konten, dan WCAG tetap memerlukan tinjauan manusia.
 

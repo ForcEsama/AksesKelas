@@ -547,6 +547,11 @@ if (!detailRoot) return;
             : readBookmarks().includes(String(material.id || materialId));
         let completed = Boolean(material.is_completed);
         let selectedText = '';
+        let explanationRequestVersion = 0;
+        let aiProviderConfigured = null;
+        let aiAvailabilityLoading = true;
+        let aiAvailabilityRequestVersion = 0;
+        const aiAvailabilityController = new AbortController();
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
         let activeAudioElement = null;
@@ -573,6 +578,19 @@ if (!detailRoot) return;
             selectedText = selectedNode?.closest('.materials-detail-text, .materials-detail-description')
                 ? selection.toString().trim()
                 : '';
+            explanationRequestVersion++;
+            const consent = detailState.querySelector('[data-explanation-consent]');
+            if (consent) consent.checked = false;
+            detailState.querySelector('[data-explanation-result]')?.classList.add('hidden');
+            const selectedPreview = detailState.querySelector('[data-explanation-selection]');
+            const explanationStatus = detailState.querySelector('[data-explanation-status]');
+            if (selectedPreview) selectedPreview.textContent = selectedText || 'Belum ada teks yang dipilih.';
+            detailState.querySelectorAll('[data-explain-mode]').forEach((button) => {
+                button.disabled = aiAvailabilityLoading || aiProviderConfigured === false || !selectedText || selectedText.length > 500;
+            });
+            if (explanationStatus) explanationStatus.textContent = selectedText.length > 500
+                ? 'Pilih kutipan maksimal 500 karakter.'
+                : selectedText ? 'Teks pilihan belum dikirim ke layanan AI.' : '';
         };
         document.addEventListener('selectionchange', selectionListener);
 
@@ -754,7 +772,96 @@ if (!detailRoot) return;
             `<a class="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${escapeHtml(evaluationsUrl)}">Lihat tugas &amp; evaluasi ${icon('arrow-right', 'size-4 shrink-0')}</a>` +
             `</div></div></header>` +
             `<div class="mx-auto w-full max-w-6xl px-4 sm:px-7 lg:px-10" data-mode-body></div>` +
+            `<section class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-7 lg:px-10" aria-labelledby="ai-explanation-title" data-ai-explanation>` +
+            `<div class="max-w-3xl border-t border-ak-line pt-6"><p class="text-xs font-semibold uppercase tracking-[0.1em] text-ak-teal-dark">Bantuan memahami materi</p><h2 class="mt-2 text-xl font-semibold text-ak-navy" id="ai-explanation-title">Jelaskan pilihan teks</h2><p class="mt-2 text-sm leading-6 text-ak-muted">Pilih kata atau kutipan dari isi materi, lalu pilih jenis penjelasan. Teks hanya dikirim setelah Anda memberi persetujuan di bawah.</p>` +
+            `<p class="mt-3 text-sm text-ak-muted" role="status" aria-live="polite" data-ai-provider-status>Memeriksa ketersediaan bantuan AI…</p>` +
+            `<p class="mt-4 rounded-lg bg-ak-paper px-4 py-3 text-sm leading-6 text-ak-ink" data-explanation-selection>Belum ada teks yang dipilih.</p>` +
+            `<label class="mt-4 flex min-h-11 items-start gap-3 text-sm leading-6 text-ak-ink"><input class="mt-1 size-4 shrink-0" type="checkbox" data-explanation-consent><span>Saya menyetujui pengiriman teks pilihan dan konteks seperlunya dari revisi materi ini ke penyedia AI eksternal.</span></label>` +
+            `<div class="mt-3 flex flex-wrap gap-2"><button class="inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand disabled:cursor-not-allowed disabled:opacity-50" type="button" data-explain-mode="term" disabled>Jelaskan istilah</button><button class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-navy hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand disabled:cursor-not-allowed disabled:opacity-50" type="button" data-explain-mode="passage" disabled>Jelaskan kutipan</button></div>` +
+            `<p class="mt-3 text-sm text-ak-muted" role="status" aria-live="polite" data-explanation-status></p><div class="mt-3 hidden border-l-2 border-ak-brand bg-ak-paper px-4 py-3" data-explanation-result><p class="text-sm font-semibold text-ak-navy" data-explanation-label></p><p class="mt-2 whitespace-pre-wrap text-sm leading-6 text-ak-ink" data-explanation-text></p><p class="mt-2 text-xs leading-5 text-ak-muted" data-explanation-notice></p></div></div></section>` +
             `</article>`;
+
+        detailState.querySelectorAll('[data-explain-mode]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                const selection = selectedText.trim();
+                const consent = detailState.querySelector('[data-explanation-consent]');
+                const status = detailState.querySelector('[data-explanation-status]');
+                const result = detailState.querySelector('[data-explanation-result]');
+                if (!selection || selection.length > 500) {
+                    status.textContent = 'Pilih teks materi maksimal 500 karakter terlebih dahulu.';
+                    return;
+                }
+                if (!consent?.checked) {
+                    status.textContent = 'Setujui pemrosesan eksternal sebelum meminta penjelasan.';
+                    return;
+                }
+                button.disabled = true;
+                const requestVersion = ++explanationRequestVersion;
+                status.textContent = 'Meminta penjelasan…';
+                result.classList.add('hidden');
+                try {
+                    const response = await fetch(`${detailEndpoint.replace(/\/$/, '')}/explain`, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                        body: JSON.stringify({ selected_text: selection, mode: button.dataset.explainMode, external_processing_approved: true }),
+                    });
+                    const payload = await response.json().catch(() => ({}));
+                    if (requestVersion !== explanationRequestVersion) return;
+                    if (!response.ok) {
+                        const message = response.status === 401 ? 'Sesi berakhir. Masuk kembali untuk melanjutkan.'
+                            : response.status === 403 ? 'Pemrosesan eksternal belum diizinkan untuk revisi materi ini.'
+                                : response.status === 429 ? 'Batas permintaan tercapai. Coba lagi nanti.'
+                                    : response.status === 503 ? 'Layanan penjelasan belum tersedia. Materi tetap dapat dibaca.'
+                                        : response.status >= 500 ? 'Layanan penjelasan mengalami kendala.'
+                                            : 'Teks pilihan tidak dapat diproses. Pilih kembali dari materi.';
+                        throw new Error(message);
+                    }
+                    const data = payload.data ?? {};
+                    detailState.querySelector('[data-explanation-label]').textContent = data.label || 'Penjelasan berbantuan AI';
+                    detailState.querySelector('[data-explanation-text]').textContent = data.explanation || '';
+                    detailState.querySelector('[data-explanation-notice]').textContent = data.notice || 'Penjelasan AI dapat keliru. Gunakan materi asli sebagai rujukan.';
+                    result.classList.remove('hidden');
+                    status.textContent = 'Penjelasan tersedia.';
+                } catch (error) {
+                    if (requestVersion !== explanationRequestVersion) return;
+                    status.textContent = error instanceof TypeError ? 'Koneksi gagal. Periksa jaringan dan coba lagi.' : error.message;
+                } finally {
+                    if (requestVersion === explanationRequestVersion) button.disabled = !selectedText || selectedText.length > 500;
+                }
+            });
+        });
+
+        const loadAiAvailability = async () => {
+            const status = detailState.querySelector('[data-ai-provider-status]');
+            const requestVersion = ++aiAvailabilityRequestVersion;
+            try {
+                const response = await fetch(new URL('/api/student/ai-learning/availability', window.location.origin), {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                    signal: aiAvailabilityController.signal,
+                });
+                if (!response.ok) throw new Error(response.status === 401 ? 'Sesi berakhir. Masuk kembali untuk melanjutkan.' : 'Status bantuan AI belum dapat diperiksa.');
+                const payload = await response.json();
+                if (requestVersion !== aiAvailabilityRequestVersion) return;
+                aiProviderConfigured = payload?.data?.provider_configured === true;
+                if (status) status.textContent = aiProviderConfigured
+                    ? 'Konfigurasi provider tersedia; koneksi diperiksa saat permintaan dan izin revisi tetap berlaku.'
+                    : 'Provider AI belum dikonfigurasi. Materi tetap dapat dibaca dan TTS lokal tetap tersedia.';
+            } catch (_) {
+                if (requestVersion !== aiAvailabilityRequestVersion) return;
+                aiProviderConfigured = null;
+                if (status) status.textContent = 'Status provider tidak dapat diperiksa. Server tetap memvalidasi sebelum memproses teks.';
+            } finally {
+                if (requestVersion === aiAvailabilityRequestVersion) {
+                    aiAvailabilityLoading = false;
+                    detailState.querySelectorAll('[data-explain-mode]').forEach((button) => {
+                        button.disabled = aiProviderConfigured === false || !selectedText || selectedText.length > 500;
+                    });
+                }
+            }
+        };
+        loadAiAvailability();
 
         detailState.querySelectorAll('[data-format-mode]').forEach((button) => {
             button.addEventListener('click', () => {
@@ -812,6 +919,9 @@ if (!detailRoot) return;
 
         renderBody();
         const cleanupAudio = () => {
+            explanationRequestVersion++;
+            aiAvailabilityRequestVersion++;
+            aiAvailabilityController.abort();
             stopActiveAudio();
             document.removeEventListener('selectionchange', selectionListener);
         };

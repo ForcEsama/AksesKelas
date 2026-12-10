@@ -20,6 +20,7 @@ import 'student_accessibility_settings_page.dart';
 import 'accessibility_preferences.dart';
 import 'student_accessibility_state.dart';
 import 'student_evaluations_page.dart';
+import 'student_recommendations_page.dart';
 import 'teacher_studio_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
@@ -808,6 +809,7 @@ class StudentDashboardPage extends StatefulWidget {
     this.onAccessibility,
     this.onNotifications,
     this.customBottomBar,
+    this.apiRoot = apiBaseUrl,
   });
 
   final String token;
@@ -822,6 +824,7 @@ class StudentDashboardPage extends StatefulWidget {
   final VoidCallback? onAccessibility;
   final VoidCallback? onNotifications;
   final Widget? customBottomBar;
+  final String apiRoot;
 
   @override
   State<StudentDashboardPage> createState() => _StudentDashboardPageState();
@@ -829,22 +832,23 @@ class StudentDashboardPage extends StatefulWidget {
 
 class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Map<String, dynamic>? dashboard;
+  Map<String, dynamic>? recommendationsData;
   String? error;
   bool loading = true;
   bool online = true;
 
   Uri get dashboardUri => Uri.parse(
-    '${apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/student/dashboard',
+    '${_apiRoot}/student/dashboard',
   );
 
   Uri get illustrationUri {
-    final root = apiBaseUrl
+    final root = widget.apiRoot
         .replaceFirst(RegExp(r'/api/?$'), '')
         .replaceFirst(RegExp(r'/+$'), '');
     return Uri.parse('$root/images/dashboard/student-mobile.png');
   }
 
-  String get _apiRoot => apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+  String get _apiRoot => widget.apiRoot.replaceFirst(RegExp(r'/+$'), '');
 
   Widget _withAccessibility(Widget child) {
     final state = widget.accessibilityState;
@@ -1008,6 +1012,43 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   void initState() {
     super.initState();
     loadDashboard();
+    unawaited(_loadRecommendations());
+  }
+
+  Future<void> _loadRecommendations() async {
+    final client = widget.client ?? http.Client();
+    try {
+      final response = await client.get(
+        Uri.parse('$_apiRoot/student/recommendations'),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer ${widget.token}',
+        },
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 401 && widget.onSessionInvalid != null) {
+        await widget.onSessionInvalid!();
+        return;
+      }
+      if (response.statusCode != 200) return;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (mounted) setState(() => recommendationsData = body['data'] as Map<String, dynamic>? ?? {});
+    } catch (_) {
+      // Dashboard and material reading remain available when recommendations cannot load.
+    } finally {
+      if (widget.client == null) client.close();
+    }
+  }
+
+  void _openRecommendations() {
+    Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => StudentRecommendationsPage(
+        token: widget.token,
+        endpoint: Uri.parse('$_apiRoot/student/recommendations'),
+        onSessionInvalid: widget.onSessionInvalid,
+        client: widget.client,
+        onOpenMaterial: (material) => _openMaterial(material, dashboard?['class'] as Map<String, dynamic>?),
+      ),
+    ));
   }
 
   Future<void> loadDashboard() async {
@@ -1105,10 +1146,16 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
         (dashboard?['upcoming_tasks']?['items'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList();
-    final recommendations =
-        (dashboard?['recommendations']?['items'] as List? ?? [])
-            .whereType<Map<String, dynamic>>()
-            .toList();
+    final recommendationSections = recommendationsData?['sections'] as Map? ?? {};
+    final recommendations = <Map<String, dynamic>>[];
+    final recommendationIds = <Object?>{};
+    for (final key in const ['continue_learning', 'recently_published', 'recommended', 'simplified', 'bookmarked']) {
+      for (final item in (recommendationSections[key] as List? ?? []).whereType<Map<String, dynamic>>()) {
+        if (recommendationIds.add(item['id'])) recommendations.add(item);
+        if (recommendations.length == 3) break;
+      }
+      if (recommendations.length == 3) break;
+    }
     final recentActivities =
         (dashboard?['recent_activities']?['items'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
@@ -1281,16 +1328,16 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               const SizedBox(height: 22),
               _SectionTitle(
                 title: 'Rekomendasi Belajar',
-                trailing: recommendations.isEmpty
-                    ? null
-                    : '${recommendations.length} materi',
+                trailing: recommendations.isEmpty ? 'Lihat semua' : '${recommendations.length} materi · Lihat semua',
               ),
               const SizedBox(height: 8),
-              if (recommendations.isEmpty)
+              if (recommendations.isEmpty && recommendationsData == null)
                 const _EmptyCard(
                   icon: AppIconName.sparkles,
-                  text: 'Rekomendasi belajar belum tersedia.',
+                  text: 'Rekomendasi belum dapat dimuat. Tarik layar ke bawah untuk mencoba lagi.',
                 )
+              else if (recommendations.isEmpty)
+                const _EmptyCard(icon: AppIconName.sparkles, text: 'Belum ada materi untuk disarankan pada kelas aktif Anda.')
               else
                 _DashboardListCard(
                   items: [
@@ -1300,17 +1347,19 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                             (item['subject_name'] as String?) ??
                             'Mata pelajaran',
                         title: (item['title'] as String?) ?? 'Materi',
-                        badge: switch (item['content_type']) {
-                          'video' => 'Video',
-                          'pdf' => 'PDF',
-                          'image' => 'Gambar',
-                          'link' => 'Tautan',
-                          _ => 'Bacaan',
-                        },
-                        onTap: _openMaterials,
+                        badge: (item['reason'] as String?) ?? 'Materi kelas aktif',
+                        onTap: () => _openMaterial(item, classInfo),
                       ),
                   ],
                 ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _openRecommendations,
+                  icon: const AppIcon(name: AppIconName.arrowRight),
+                  label: const Text('Buka semua rekomendasi'),
+                ),
+              ),
               const SizedBox(height: 22),
               _SectionTitle(
                 title: 'Aktivitas Terbaru',
