@@ -39,6 +39,11 @@ class AdminPageController extends Controller
             'title' => 'Tahun ajaran',
             'description' => 'Tentukan periode aktif dan tahun ajaran berjalan.',
         ],
+        'profile' => [
+            'label' => 'Profil saya',
+            'title' => 'Profil administrator',
+            'description' => 'Perbarui nama yang ditampilkan pada akun administrator.',
+        ],
     ];
 
     private const MONITORING_SECTIONS = [

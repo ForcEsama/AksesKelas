@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\Admin\AcademicYearController;
 use App\Http\Controllers\Api\Admin\ClassController;
 use App\Http\Controllers\Api\Admin\ClassSubjectController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\MonitoringController as AdminMonitoringController;
+use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\SchoolLookupController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
@@ -58,6 +60,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             // Dashboard Admin
             Route::get('/dashboard', AdminDashboardController::class);
+            Route::patch('/profile', [AdminProfileController::class, 'update']);
 
             Route::get('/academic-years', [AcademicYearController::class, 'index']);
             Route::post('/academic-years', [AcademicYearController::class, 'store']);
@@ -93,6 +96,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/teachers', [TeacherController::class, 'index']);
             Route::post('/teachers', [TeacherController::class, 'store']);
             Route::get('/teachers/{teacher}', [TeacherController::class, 'show']);
+            Route::get('/teachers/{teacher}/monitoring', [AdminMonitoringController::class, 'teacher']);
             Route::put('/teachers/{teacher}', [TeacherController::class, 'update']);
 
             Route::patch(
@@ -133,6 +137,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/students', [StudentController::class, 'index']);
             Route::post('/students', [StudentController::class, 'store']);
             Route::get('/students/{student}', [StudentController::class, 'show']);
+            Route::get('/students/{student}/monitoring', [AdminMonitoringController::class, 'student']);
             Route::put('/students/{student}', [StudentController::class, 'update']);
 
             Route::patch(

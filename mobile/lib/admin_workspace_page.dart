@@ -44,6 +44,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   String _assignmentSubject = '';
   late Future<Map<String, dynamic>> _future;
   bool _busy = false;
+  String? _updatedProfileName;
 
   static const _sections = <String, (String, AppIconName)>{
     'overview': ('Ringkasan', AppIconName.home),
@@ -91,8 +92,12 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
 
   Future<Map<String, dynamic>> _load() async {
     try {
-      if (_section == 'overview') return _api.request('GET', 'dashboard');
-      if (_section == 'profile') return _api.request('GET', '/user');
+      if (_section == 'overview') {
+        return await _api.request('GET', 'dashboard');
+      }
+      if (_section == 'profile') {
+        return await _api.request('GET', '/user');
+      }
       final query = <String, Object?>{'page': _page};
       if (_search.isNotEmpty) query['search'] = _search;
       if (_section == 'placements') {
@@ -101,9 +106,15 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         if (_placementClass.isNotEmpty) query['class_id'] = _placementClass;
       }
       if (_section == 'assignments') {
-        if (_assignmentYear.isNotEmpty) query['academic_year'] = _assignmentYear;
-        if (_assignmentClass.isNotEmpty) query['class_id'] = _assignmentClass;
-        if (_assignmentSubject.isNotEmpty) query['subject_id'] = _assignmentSubject;
+        if (_assignmentYear.isNotEmpty) {
+          query['academic_year'] = _assignmentYear;
+        }
+        if (_assignmentClass.isNotEmpty) {
+          query['class_id'] = _assignmentClass;
+        }
+        if (_assignmentSubject.isNotEmpty) {
+          query['subject_id'] = _assignmentSubject;
+        }
       }
       if (_activeFilter.isNotEmpty &&
           ['students', 'teachers', 'subjects'].contains(_section)) {
@@ -210,7 +221,10 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('AksesKelas', style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        'AksesKelas',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                       const Text('Ruang administrator'),
                     ],
                   ),
@@ -286,8 +300,16 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       ('Guru aktif', teachers['active'], '${teachers['total'] ?? 0} akun'),
       ('Kelas aktif', classes['active'], '${classes['total'] ?? 0} kelas'),
       ('Mata pelajaran', subjects['total'], 'data terdaftar'),
-      ('Siswa ditempatkan', placements['placed'], '${placements['unassigned'] ?? '—'} belum ditempatkan'),
-      ('Guru bertugas', assignments['assigned'], '${assignments['unassigned'] ?? '—'} tanpa penugasan'),
+      (
+        'Siswa ditempatkan',
+        placements['placed'],
+        '${placements['unassigned'] ?? '—'} belum ditempatkan',
+      ),
+      (
+        'Guru bertugas',
+        assignments['assigned'],
+        '${assignments['unassigned'] ?? '—'} tanpa penugasan',
+      ),
       ('Sekolah aktif', schools['active'], '${schools['total'] ?? 0} sekolah'),
       ('Pengguna aktif', users['active'], '${users['total'] ?? 0} akun'),
     ];
@@ -296,7 +318,10 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Ringkasan sekolah', style: Theme.of(context).textTheme.headlineMedium),
+          Text(
+            'Ringkasan sekolah',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
           const SizedBox(height: 4),
           Text('Data aktual dari layanan administrator.'),
           const SizedBox(height: 18),
@@ -310,34 +335,52 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
                 childAspectRatio: constraints.maxWidth > 620 ? 1.7 : 1.3,
-                children: metrics.map((metric) => _MetricTile(
-                  label: metric.$1,
-                  value: metric.$2?.toString() ?? '—',
-                  note: metric.$3,
-                )).toList(),
+                children: metrics
+                    .map(
+                      (metric) => _MetricTile(
+                        label: metric.$1,
+                        value: metric.$2?.toString() ?? '—',
+                        note: metric.$3,
+                      ),
+                    )
+                    .toList(),
               );
             },
           ),
           const SizedBox(height: 20),
-          Text('Tahun ajaran berjalan', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            'Tahun ajaran berjalan',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 8),
-          _dataRows(years['current_by_school']).isEmpty
-              ? const _InfoPanel('Belum ada tahun ajaran yang berjalan.')
-              : ..._dataRows(years['current_by_school']).map((year) {
-                  final school = _map(year['school']);
-                  return Card(
-                    child: ListTile(
-                      leading: const AppIcon(name: AppIconName.calendar),
-                      title: Text(year['name']?.toString() ?? 'Tahun ajaran'),
-                      subtitle: Text(school['name']?.toString() ?? 'Sekolah'),
-                      trailing: const Text('Berjalan'),
-                    ),
-                  );
-                }),
+          if (_dataRows(years['current_by_school']).isEmpty)
+            const _InfoPanel('Belum ada tahun ajaran yang berjalan.')
+          else
+            ..._dataRows(years['current_by_school']).map((year) {
+              final school = _map(year['school']);
+              return Card(
+                child: ListTile(
+                  leading: const AppIcon(name: AppIconName.calendar),
+                  title: Text(year['name']?.toString() ?? 'Tahun ajaran'),
+                  subtitle: Text(school['name']?.toString() ?? 'Sekolah'),
+                  trailing: const Text('Berjalan'),
+                ),
+              );
+            }),
           const SizedBox(height: 16),
           Text('Kelola data', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          ...['students', 'teachers', 'academic-years', 'classes', 'subjects', 'placements', 'assignments', 'monitoring-students', 'monitoring-teachers'].map((key) {
+          ...[
+            'students',
+            'teachers',
+            'academic-years',
+            'classes',
+            'subjects',
+            'placements',
+            'assignments',
+            'monitoring-students',
+            'monitoring-teachers',
+          ].map((key) {
             final section = _sections[key]!;
             return Card(
               child: ListTile(
@@ -359,7 +402,12 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     if (response.containsKey('current_page')) {
       _lastPage = int.tryParse('${response['last_page'] ?? 1}') ?? 1;
     }
-    final canManage = !['monitoring-students', 'monitoring-teachers', 'placements', 'assignments'].contains(_section);
+    final canManage = ![
+      'monitoring-students',
+      'monitoring-teachers',
+      'placements',
+      'assignments',
+    ].contains(_section);
     final title = _sections[_section]!.$1;
     final searchSupported = !['academic-years'].contains(_section);
     return RefreshIndicator(
@@ -375,7 +423,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               textInputAction: TextInputAction.search,
               onSubmitted: _searchFor,
               decoration: InputDecoration(
-                labelText: _section == 'placements' ? 'Cari siswa' : _section == 'assignments' ? 'Cari guru' : 'Cari $title',
+                labelText: _section == 'placements'
+                    ? 'Cari siswa'
+                    : _section == 'assignments'
+                    ? 'Cari guru'
+                    : 'Cari $title',
                 prefixIcon: const AppIcon(name: AppIconName.user),
                 suffixIcon: IconButton(
                   tooltip: 'Terapkan pencarian',
@@ -408,8 +460,14 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               decoration: const InputDecoration(labelText: 'Status penempatan'),
               items: const [
                 DropdownMenuItem(value: '', child: Text('Semua siswa')),
-                DropdownMenuItem(value: 'assigned', child: Text('Sudah ditempatkan')),
-                DropdownMenuItem(value: 'unassigned', child: Text('Belum ditempatkan')),
+                DropdownMenuItem(
+                  value: 'assigned',
+                  child: Text('Sudah ditempatkan'),
+                ),
+                DropdownMenuItem(
+                  value: 'unassigned',
+                  child: Text('Belum ditempatkan'),
+                ),
               ],
               onChanged: (value) => setState(() {
                 _placementFilter = value ?? '';
@@ -432,7 +490,9 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               child: OutlinedButton.icon(
                 onPressed: _busy ? null : _chooseAssignmentFilters,
                 icon: const AppIcon(name: AppIconName.settings),
-                label: const Text('Filter kelas, mata pelajaran, dan tahun ajaran'),
+                label: const Text(
+                  'Filter kelas, mata pelajaran, dan tahun ajaran',
+                ),
               ),
             ),
           if (canManage && _section != 'academic-years')
@@ -478,7 +538,9 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                   Text('Halaman $_page dari $_lastPage'),
                   IconButton(
                     tooltip: 'Halaman berikutnya',
-                    onPressed: _page < _lastPage ? () => _changePage(_page + 1) : null,
+                    onPressed: _page < _lastPage
+                        ? () => _changePage(_page + 1)
+                        : null,
                     icon: const AppIcon(name: AppIconName.arrowRight),
                   ),
                 ],
@@ -497,30 +559,59 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   }
 
   Widget _recordCard(Map<String, dynamic> item, bool canManage) {
-    final isStudentView = _section == 'students' || _section == 'monitoring-students' || _section == 'placements';
-    final isTeacherView = _section == 'teachers' || _section == 'monitoring-teachers' || _section == 'assignments';
+    final isStudentView =
+        _section == 'students' ||
+        _section == 'monitoring-students' ||
+        _section == 'placements';
+    final isTeacherView =
+        _section == 'teachers' ||
+        _section == 'monitoring-teachers' ||
+        _section == 'assignments';
     final isClass = _section == 'classes';
     final isYear = _section == 'academic-years';
     final active = item['is_active'] == true || item['is_active'] == 1;
     final id = item['id'];
-    final detailPath = isStudentView ? 'students/$id' : isTeacherView ? 'teachers/$id' : isClass ? 'classes/$id' : isYear ? 'academic-years/$id' : 'subjects';
+    final detailPath = _section == 'monitoring-students'
+        ? 'students/$id/monitoring'
+        : _section == 'monitoring-teachers'
+        ? 'teachers/$id/monitoring'
+        : isStudentView
+        ? 'students/$id'
+        : isTeacherView
+        ? 'teachers/$id'
+        : isClass
+        ? 'classes/$id'
+        : isYear
+        ? 'academic-years/$id'
+        : 'subjects';
     final school = _map(item['school']);
     final subtitle = isClass
         ? '${item['grade_level'] ?? ''} · ${item['academic_year'] ?? ''}'
         : isYear
-            ? '${item['start_date'] ?? 'Tanggal mulai belum diisi'} – ${item['end_date'] ?? 'Tanggal selesai belum diisi'}'
-            : item['email']?.toString() ?? school['name']?.toString() ?? item['code']?.toString() ?? '';
+        ? '${item['start_date'] ?? 'Tanggal mulai belum diisi'} – ${item['end_date'] ?? 'Tanggal selesai belum diisi'}'
+        : item['email']?.toString() ??
+              school['name']?.toString() ??
+              item['code']?.toString() ??
+              '';
     return Card(
       child: ListTile(
         minVerticalPadding: 10,
-        title: Text(item['name']?.toString() ?? item['title']?.toString() ?? 'Tanpa nama'),
-        subtitle: Text(subtitle.isEmpty ? 'Informasi belum tersedia' : subtitle),
+        title: Text(
+          item['name']?.toString() ?? item['title']?.toString() ?? 'Tanpa nama',
+        ),
+        subtitle: Text(
+          subtitle.isEmpty ? 'Informasi belum tersedia' : subtitle,
+        ),
         trailing: Wrap(
           spacing: 2,
           children: [
             if (isClass)
               IconButton(
-                tooltip: _section == 'classes' ? 'Kelola isi kelas' : _section == 'placements' ? 'Lihat penempatan' : 'Lihat penugasan',
+                tooltip: _section == 'classes'
+                    ? 'Kelola isi kelas'
+                    : _section == 'placements'
+                    ? 'Lihat penempatan'
+                    : 'Lihat penugasan',
                 onPressed: () => _openClass(id, item),
                 icon: const AppIcon(name: AppIconName.assignments),
               ),
@@ -536,17 +627,37 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 onPressed: () => _manageTeacherAssignment(item),
                 icon: const AppIcon(name: AppIconName.assignments),
               ),
-            if (canManage && ['students', 'teachers', 'classes', 'subjects', 'academic-years'].contains(_section))
+            if (canManage &&
+                [
+                  'students',
+                  'teachers',
+                  'classes',
+                  'subjects',
+                  'academic-years',
+                ].contains(_section))
               IconButton(
                 tooltip: 'Ubah ${_singular(_section)}',
                 onPressed: () => _editRecord(item),
                 icon: const AppIcon(name: AppIconName.settings),
               ),
-            if (canManage && ['students', 'teachers', 'classes', 'subjects', 'academic-years'].contains(_section))
+            if (canManage &&
+                [
+                  'students',
+                  'teachers',
+                  'classes',
+                  'subjects',
+                  'academic-years',
+                ].contains(_section))
               IconButton(
-                tooltip: active ? 'Nonaktifkan ${_singular(_section)}' : 'Aktifkan ${_singular(_section)}',
-                onPressed: _busy || (_section == 'classes' && !active) ? null : () => _toggle(item, active),
-                icon: AppIcon(name: active ? AppIconName.close : AppIconName.check),
+                tooltip: active
+                    ? 'Nonaktifkan ${_singular(_section)}'
+                    : 'Aktifkan ${_singular(_section)}',
+                onPressed: _busy || (_section == 'classes' && !active)
+                    ? null
+                    : () => _toggle(item, active),
+                icon: AppIcon(
+                  name: active ? AppIconName.close : AppIconName.check,
+                ),
               ),
             IconButton(
               tooltip: 'Lihat detail',
@@ -569,7 +680,13 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         detail = await _api.request('GET', path);
       }
       if (!mounted) return;
-      final memberships = _dataRows(detail['student_classes'] ?? detail['teaching_classes']);
+      final monitoredUser = _map(detail['user']);
+      final profile = monitoredUser.isEmpty ? detail : monitoredUser;
+      final memberships = _dataRows(
+        detail['classes'] ??
+            detail['student_classes'] ??
+            detail['teaching_classes'],
+      );
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -581,22 +698,108 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(detail['name']?.toString() ?? 'Detail', style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  detail['name']?.toString() ?? 'Detail',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 12),
-                _detailRow('Email', detail['email']),
-                _detailRow('Sekolah', _map(detail['school'])['name']),
-                _detailRow('Status', detail['is_active'] == false ? 'Nonaktif' : 'Aktif'),
-                if (detail['academic_year'] != null) _detailRow('Tahun ajaran', detail['academic_year']),
-                if (detail['grade_level'] != null) _detailRow('Tingkat', detail['grade_level']),
+                _detailRow('Email', profile['email']),
+                _detailRow('Sekolah', _map(profile['school'])['name']),
+                _detailRow(
+                  'Status',
+                  profile['is_active'] == false ? 'Nonaktif' : 'Aktif',
+                ),
+                if (detail['learning'] is Map) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Progres belajar',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  _detailRow(
+                    'Materi selesai',
+                    '${detail['learning']['materials_completed'] ?? 0} dari ${detail['learning']['materials_total'] ?? 0}',
+                  ),
+                  _detailRow(
+                    'Akses terakhir',
+                    '${detail['learning']['last_accessed_at'] ?? 'Belum ada akses'}',
+                  ),
+                  ..._dataRows(detail['learning']['recent_materials']).map(
+                    (record) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(record['title']?.toString() ?? 'Materi'),
+                      subtitle: Text(
+                        '${record['completed'] == true ? 'Selesai' : 'Belum selesai'} · ${record['content_type'] ?? ''}',
+                      ),
+                    ),
+                  ),
+                ],
+                if (detail['evaluations'] is Map) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Evaluasi',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  _detailRow(
+                    'Dikerjakan',
+                    '${detail['evaluations']['attempted'] ?? 0} dari ${detail['evaluations']['total'] ?? 0}',
+                  ),
+                  ..._dataRows(detail['evaluations']['records']).map(
+                    (record) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(record['title']?.toString() ?? 'Evaluasi'),
+                      subtitle: Text(
+                        '${record['status'] ?? 'Belum dimulai'}${record['score'] != null ? ' · Nilai terbit: ${record['score']}' : ''}',
+                      ),
+                    ),
+                  ),
+                ],
+                if (detail['materials'] is Map) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Aktivitas Guru',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  _detailRow(
+                    'Materi',
+                    '${detail['materials']['total'] ?? 0} total · ${detail['materials']['published'] ?? 0} terbit · ${detail['materials']['draft'] ?? 0} draft',
+                  ),
+                  ..._dataRows(detail['materials']['recent']).map(
+                    (record) => ListTile(
+                      title: Text(record['title']?.toString() ?? 'Materi'),
+                      subtitle: Text('${record['status'] ?? ''}'),
+                    ),
+                  ),
+                  _detailRow(
+                    'Evaluasi',
+                    '${detail['evaluations']?['total'] ?? 0} total · ${detail['evaluations']?['submitted_attempts'] ?? 0} pengumpulan',
+                  ),
+                  _detailRow(
+                    'Penilaian',
+                    '${detail['grading']?['graded_answers'] ?? 0} jawaban dinilai · ${detail['grading']?['pending_short_answers'] ?? 0} menunggu penilaian',
+                  ),
+                ],
+                if (profile['academic_year'] != null)
+                  _detailRow('Tahun ajaran', profile['academic_year']),
+                if (profile['grade_level'] != null)
+                  _detailRow('Tingkat', profile['grade_level']),
                 if (memberships.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  Text('Kelas dan tahun ajaran', style: Theme.of(context).textTheme.titleMedium),
-                  ...memberships.map((classroom) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const AppIcon(name: AppIconName.classGroup),
-                    title: Text(classroom['name']?.toString() ?? 'Kelas'),
-                    subtitle: Text(classroom['pivot']?['academic_year']?.toString() ?? classroom['academic_year']?.toString() ?? ''),
-                  )),
+                  Text(
+                    'Kelas dan tahun ajaran',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  ...memberships.map(
+                    (classroom) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const AppIcon(name: AppIconName.classGroup),
+                      title: Text(classroom['name']?.toString() ?? 'Kelas'),
+                      subtitle: Text(
+                        classroom['pivot']?['academic_year']?.toString() ??
+                            classroom['academic_year']?.toString() ??
+                            '',
+                      ),
+                    ),
+                  ),
                 ],
                 if (['students', 'teachers'].contains(_section))
                   Padding(
@@ -640,11 +843,28 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(detail['name']?.toString() ?? item['name']?.toString() ?? 'Kelas', style: Theme.of(context).textTheme.headlineSmall),
-                Text('${detail['grade_level'] ?? ''} · ${detail['academic_year'] ?? ''}'),
-                _assignmentSection('Siswa ditempatkan', results[0], 'students', id),
+                Text(
+                  detail['name']?.toString() ??
+                      item['name']?.toString() ??
+                      'Kelas',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text(
+                  '${detail['grade_level'] ?? ''} · ${detail['academic_year'] ?? ''}',
+                ),
+                _assignmentSection(
+                  'Siswa ditempatkan',
+                  results[0],
+                  'students',
+                  id,
+                ),
                 _assignmentSection('Guru pengampu', results[1], 'teachers', id),
-                _assignmentSection('Mata pelajaran', results[2], 'subjects', id),
+                _assignmentSection(
+                  'Mata pelajaran',
+                  results[2],
+                  'subjects',
+                  id,
+                ),
               ],
             ),
           ),
@@ -659,26 +879,44 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     }
   }
 
-  Widget _assignmentSection(String title, Map<String, dynamic> response, String kind, Object classId) {
+  Widget _assignmentSection(
+    String title,
+    Map<String, dynamic> response,
+    String kind,
+    Object classId,
+  ) {
     final rows = _dataRows(response['data'] ?? response['items']);
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$title (${rows.length})', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '$title (${rows.length})',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           if (rows.isEmpty) const _InfoPanel('Belum ada data penugasan.'),
           ...rows.map((row) {
             final person = _map(row['user']);
             final subject = _map(row['subject']);
             return ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(person['name']?.toString() ?? subject['name']?.toString() ?? 'Data'),
-              subtitle: Text(person['email']?.toString() ?? subject['code']?.toString() ?? ''),
+              title: Text(
+                person['name']?.toString() ??
+                    subject['name']?.toString() ??
+                    'Data',
+              ),
+              subtitle: Text(
+                person['email']?.toString() ??
+                    subject['code']?.toString() ??
+                    '',
+              ),
               trailing: kind == 'students'
                   ? null
                   : IconButton(
-                      tooltip: kind == 'teachers' ? 'Akhiri penugasan' : 'Lepas mata pelajaran',
+                      tooltip: kind == 'teachers'
+                          ? 'Akhiri penugasan'
+                          : 'Lepas mata pelajaran',
                       onPressed: () => _removeClassMapping(classId, row, kind),
                       icon: const AppIcon(name: AppIconName.close),
                     ),
@@ -687,9 +925,21 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
-              onPressed: _busy ? null : () => _addAssignment(classId, kind, detailSchoolId: _openSchoolId),
+              onPressed: _busy
+                  ? null
+                  : () => _addAssignment(
+                      classId,
+                      kind,
+                      detailSchoolId: _openSchoolId,
+                    ),
               icon: const AppIcon(name: AppIconName.check),
-              label: Text(kind == 'students' ? 'Tempatkan siswa' : kind == 'teachers' ? 'Tugaskan guru' : 'Tambahkan mata pelajaran'),
+              label: Text(
+                kind == 'students'
+                    ? 'Tempatkan siswa'
+                    : kind == 'teachers'
+                    ? 'Tugaskan guru'
+                    : 'Tambahkan mata pelajaran',
+              ),
             ),
           ),
         ],
@@ -697,13 +947,20 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     );
   }
 
-  Future<void> _removeClassMapping(Object classId, Map<String, dynamic> record, String kind) async {
+  Future<void> _removeClassMapping(
+    Object classId,
+    Map<String, dynamic> record,
+    String kind,
+  ) async {
     final isTeacher = kind == 'teachers';
     final related = _map(record[isTeacher ? 'user' : 'subject']);
-    final title = related['name']?.toString() ?? (isTeacher ? 'guru' : 'mata pelajaran');
+    final title =
+        related['name']?.toString() ?? (isTeacher ? 'guru' : 'mata pelajaran');
     final confirmed = await _confirm(
       isTeacher ? 'Akhiri penugasan?' : 'Lepas mata pelajaran?',
-      isTeacher ? 'Penugasan $title akan diakhiri dan riwayatnya dipertahankan.' : 'Mata pelajaran $title akan dilepas dari kelas. Riwayat materi tetap tersimpan.',
+      isTeacher
+          ? 'Penugasan $title akan diakhiri dan riwayatnya dipertahankan.'
+          : 'Mata pelajaran $title akan dilepas dari kelas. Riwayat materi tetap tersimpan.',
     );
     if (!confirmed) return;
     try {
@@ -724,7 +981,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
 
   int? _openSchoolId;
 
-  Future<void> _addAssignment(Object classId, String kind, {int? detailSchoolId}) async {
+  Future<void> _addAssignment(
+    Object classId,
+    String kind, {
+    int? detailSchoolId,
+  }) async {
     final isStudent = kind == 'students';
     try {
       final endpoint = switch (kind) {
@@ -732,11 +993,15 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         'teachers' => 'teachers',
         _ => 'subjects',
       };
-      final people = await _api.request('GET', endpoint, query: {
-        'is_active': 1,
-        'page': 1,
-        if (detailSchoolId != null) 'school_id': detailSchoolId,
-      });
+      final people = await _api.request(
+        'GET',
+        endpoint,
+        query: {
+          'is_active': 1,
+          'page': 1,
+          ...?(detailSchoolId == null ? null : {'school_id': detailSchoolId}),
+        },
+      );
       final rows = _dataRows(people['data'] ?? people['items']);
       if (!mounted) return;
       if (rows.isEmpty) {
@@ -751,12 +1016,20 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              Padding(padding: const EdgeInsets.all(8), child: Text(isStudent ? 'Pilih siswa aktif' : 'Pilih guru aktif', style: Theme.of(context).textTheme.titleLarge)),
-              ...rows.map((person) => ListTile(
-                title: Text(person['name']?.toString() ?? 'Akun'),
-                subtitle: Text(person['email']?.toString() ?? ''),
-                onTap: () => Navigator.pop(context, person),
-              )),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  isStudent ? 'Pilih siswa aktif' : 'Pilih guru aktif',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ...rows.map(
+                (person) => ListTile(
+                  title: Text(person['name']?.toString() ?? 'Akun'),
+                  subtitle: Text(person['email']?.toString() ?? ''),
+                  onTap: () => Navigator.pop(context, person),
+                ),
+              ),
             ],
           ),
         ),
@@ -771,11 +1044,18 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         'POST',
         'classes/$classId/$kind',
         body: {
-          kind == 'students' ? 'student_id' : kind == 'teachers' ? 'teacher_id' : 'subject_id': selected['id'],
+          kind == 'students'
+                  ? 'student_id'
+                  : kind == 'teachers'
+                  ? 'teacher_id'
+                  : 'subject_id':
+              selected['id'],
         },
       );
       if (!mounted) return;
-      _showMessage(isStudent ? 'Penempatan tersimpan.' : 'Penugasan tersimpan.');
+      _showMessage(
+        isStudent ? 'Penempatan tersimpan.' : 'Penugasan tersimpan.',
+      );
       await _refresh();
     } on AdminSessionExpired {
       widget.onSessionInvalid();
@@ -785,8 +1065,12 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   }
 
   Future<void> _choosePlacementFilters() async {
-    final years = _dataRows((await _api.request('GET', 'academic-years', query: {'page': 1}))['data']);
-    final classes = _dataRows((await _api.request('GET', 'classes', query: {'page': 1}))['data']);
+    final years = _dataRows(
+      (await _api.request('GET', 'academic-years', query: {'page': 1}))['data'],
+    );
+    final classes = _dataRows(
+      (await _api.request('GET', 'classes', query: {'page': 1}))['data'],
+    );
     if (!mounted) return;
     final selected = await _filterDialog(
       title: 'Filter penempatan',
@@ -806,9 +1090,15 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   }
 
   Future<void> _chooseAssignmentFilters() async {
-    final years = _dataRows((await _api.request('GET', 'academic-years', query: {'page': 1}))['data']);
-    final classes = _dataRows((await _api.request('GET', 'classes', query: {'page': 1}))['data']);
-    final subjects = _dataRows((await _api.request('GET', 'subjects', query: {'page': 1}))['data']);
+    final years = _dataRows(
+      (await _api.request('GET', 'academic-years', query: {'page': 1}))['data'],
+    );
+    final classes = _dataRows(
+      (await _api.request('GET', 'classes', query: {'page': 1}))['data'],
+    );
+    final subjects = _dataRows(
+      (await _api.request('GET', 'subjects', query: {'page': 1}))['data'],
+    );
     if (!mounted) return;
     final selected = await _filterDialog(
       title: 'Filter penugasan',
@@ -849,31 +1139,84 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         builder: (context, setDialogState) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<String>(
-                initialValue: year,
-                decoration: const InputDecoration(labelText: 'Tahun ajaran'),
-                items: [const DropdownMenuItem(value: '', child: Text('Semua tahun')), ...yearOptions.map((item) => DropdownMenuItem(value: item['name']?.toString() ?? '', child: Text(item['name']?.toString() ?? 'Tahun ajaran')))],
-                onChanged: (value) => setDialogState(() => year = value ?? ''),
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: classroom,
-                decoration: const InputDecoration(labelText: 'Kelas'),
-                items: [const DropdownMenuItem(value: '', child: Text('Semua kelas')), ...classOptions.map((item) => DropdownMenuItem(value: item['id']?.toString() ?? '', child: Text(item['name']?.toString() ?? 'Kelas')))],
-                onChanged: (value) => setDialogState(() => classroom = value ?? ''),
-              ),
-              if (includeSubject)
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 DropdownButtonFormField<String>(
-                  initialValue: subject,
-                  decoration: const InputDecoration(labelText: 'Mata pelajaran'),
-                  items: [const DropdownMenuItem(value: '', child: Text('Semua mata pelajaran')), ...subjectOptions.map((item) => DropdownMenuItem(value: item['id']?.toString() ?? '', child: Text(item['name']?.toString() ?? 'Mata pelajaran')))],
-                  onChanged: (value) => setDialogState(() => subject = value ?? ''),
+                  initialValue: year,
+                  decoration: const InputDecoration(labelText: 'Tahun ajaran'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Semua tahun'),
+                    ),
+                    ...yearOptions.map(
+                      (item) => DropdownMenuItem(
+                        value: item['name']?.toString() ?? '',
+                        child: Text(item['name']?.toString() ?? 'Tahun ajaran'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => year = value ?? ''),
                 ),
-            ]),
+                DropdownButtonFormField<String>(
+                  initialValue: classroom,
+                  decoration: const InputDecoration(labelText: 'Kelas'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Semua kelas'),
+                    ),
+                    ...classOptions.map(
+                      (item) => DropdownMenuItem(
+                        value: item['id']?.toString() ?? '',
+                        child: Text(item['name']?.toString() ?? 'Kelas'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => classroom = value ?? ''),
+                ),
+                if (includeSubject)
+                  DropdownButtonFormField<String>(
+                    initialValue: subject,
+                    decoration: const InputDecoration(
+                      labelText: 'Mata pelajaran',
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Semua mata pelajaran'),
+                      ),
+                      ...subjectOptions.map(
+                        (item) => DropdownMenuItem(
+                          value: item['id']?.toString() ?? '',
+                          child: Text(
+                            item['name']?.toString() ?? 'Mata pelajaran',
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => subject = value ?? ''),
+                  ),
+              ],
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-            FilledButton(onPressed: () => Navigator.pop(context, {'year': year, 'class': classroom, 'subject': subject}), child: const Text('Terapkan')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, {
+                'year': year,
+                'class': classroom,
+                'subject': subject,
+              }),
+              child: const Text('Terapkan'),
+            ),
           ],
         ),
       ),
@@ -884,11 +1227,17 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     try {
       final detail = await _api.request('GET', 'students/${student['id']}');
       final schoolId = int.tryParse('${detail['school_id'] ?? ''}');
-      final classes = _dataRows((await _api.request('GET', 'classes', query: {
-        'page': 1,
-        if (schoolId != null) 'school_id': schoolId,
-        'is_active': 1,
-      }))['data']);
+      final classes = _dataRows(
+        (await _api.request(
+          'GET',
+          'classes',
+          query: {
+            'page': 1,
+            ...?(schoolId == null ? null : {'school_id': schoolId}),
+            'is_active': 1,
+          },
+        ))['data'],
+      );
       if (!mounted) return;
       if (classes.isEmpty) {
         _showMessage('Belum ada kelas aktif yang tersedia pada sekolah siswa.');
@@ -897,15 +1246,28 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       final selected = await showModalBottomSheet<Map<String, dynamic>>(
         context: context,
         showDragHandle: true,
-        builder: (context) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-          Text('Pilih kelas tujuan', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ...classes.map((item) => ListTile(
-            title: Text(item['name']?.toString() ?? 'Kelas'),
-            subtitle: Text('${item['academic_year'] ?? ''} · ${item['school']?['name'] ?? ''}'),
-            onTap: () => Navigator.pop(context, item),
-          )),
-        ])),
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Pilih kelas tujuan',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              ...classes.map(
+                (item) => ListTile(
+                  title: Text(item['name']?.toString() ?? 'Kelas'),
+                  subtitle: Text(
+                    '${item['academic_year'] ?? ''} · ${item['school']?['name'] ?? ''}',
+                  ),
+                  onTap: () => Navigator.pop(context, item),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
       if (selected == null) return;
       final ok = await _confirm(
@@ -913,7 +1275,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         'Jika siswa sudah memiliki kelas aktif pada tahun ajaran ini, server akan memindahkan penempatan dan mempertahankan riwayat kelas sebelumnya.',
       );
       if (!ok) return;
-      await _api.request('POST', 'students/${student['id']}/transfer-class', body: {'class_id': selected['id']});
+      await _api.request(
+        'POST',
+        'students/${student['id']}/transfer-class',
+        body: {'class_id': selected['id']},
+      );
       _showMessage('Penempatan siswa berhasil disimpan.');
       await _refresh();
     } on AdminSessionExpired {
@@ -927,41 +1293,80 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     try {
       final detail = await _api.request('GET', 'teachers/${teacher['id']}');
       final schoolId = int.tryParse('${detail['school_id'] ?? ''}');
-      final classes = _dataRows((await _api.request('GET', 'classes', query: {
-        'page': 1,
-        if (schoolId != null) 'school_id': schoolId,
-        'is_active': 1,
-      }))['data']);
+      final classes = _dataRows(
+        (await _api.request(
+          'GET',
+          'classes',
+          query: {
+            'page': 1,
+            ...?(schoolId == null ? null : {'school_id': schoolId}),
+            'is_active': 1,
+          },
+        ))['data'],
+      );
       if (!mounted) return;
       final activeClasses = _dataRows(detail['teaching_classes']);
-      final activeClassIds = activeClasses.map((item) => '${item['id']}').toSet();
+      final activeClassIds = activeClasses
+          .map((item) => '${item['id']}')
+          .toSet();
       final choices = [
-        ...activeClasses.map((item) => ('Akhiri penugasan · ${item['name']}', item, true)),
-        ...classes.where((item) => !activeClassIds.contains('${item['id']}')).map((item) => ('Tugaskan ke ${item['name']}', item, false)),
+        ...activeClasses.map(
+          (item) => ('Akhiri penugasan · ${item['name']}', item, true),
+        ),
+        ...classes
+            .where((item) => !activeClassIds.contains('${item['id']}'))
+            .map((item) => ('Tugaskan ke ${item['name']}', item, false)),
       ];
       if (choices.isEmpty) {
         _showMessage('Belum ada kelas yang dapat dikelola.');
         return;
       }
-      final choice = await showModalBottomSheet<(String, Map<String, dynamic>, bool)>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-          Text('Penugasan ${teacher['name'] ?? ''}', style: Theme.of(context).textTheme.titleLarge),
-          ...choices.map((option) => ListTile(title: Text(option.$1), subtitle: Text(option.$2['academic_year']?.toString() ?? ''), onTap: () => Navigator.pop(context, option))),
-        ])),
-      );
+      final choice =
+          await showModalBottomSheet<(String, Map<String, dynamic>, bool)>(
+            context: context,
+            showDragHandle: true,
+            builder: (context) => SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Penugasan ${teacher['name'] ?? ''}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  ...choices.map(
+                    (option) => ListTile(
+                      title: Text(option.$1),
+                      subtitle: Text(
+                        option.$2['academic_year']?.toString() ?? '',
+                      ),
+                      onTap: () => Navigator.pop(context, option),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
       if (choice == null) return;
       final removing = choice.$3;
       final ok = await _confirm(
         removing ? 'Akhiri penugasan?' : 'Tugaskan guru?',
-        removing ? 'Riwayat penugasan disimpan; akses guru ke kelas ini akan berakhir.' : 'Server memeriksa role, sekolah, status, tahun ajaran, dan duplikasi sebelum menyimpan.',
+        removing
+            ? 'Riwayat penugasan disimpan; akses guru ke kelas ini akan berakhir.'
+            : 'Server memeriksa role, sekolah, status, tahun ajaran, dan duplikasi sebelum menyimpan.',
       );
       if (!ok) return;
       if (removing) {
-        await _api.request('DELETE', 'classes/${choice.$2['id']}/teachers/${teacher['id']}');
+        await _api.request(
+          'DELETE',
+          'classes/${choice.$2['id']}/teachers/${teacher['id']}',
+        );
       } else {
-        await _api.request('POST', 'classes/${choice.$2['id']}/teachers', body: {'teacher_id': teacher['id']});
+        await _api.request(
+          'POST',
+          'classes/${choice.$2['id']}/teachers',
+          body: {'teacher_id': teacher['id']},
+        );
       }
       _showMessage('Penugasan guru diperbarui.');
       await _refresh();
@@ -976,20 +1381,28 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     final kind = _section == 'placements' || _section == 'assignments'
         ? ''
         : _section == 'monitoring-students' || _section == 'monitoring-teachers'
-            ? ''
-            : _section == 'academic-years'
-                ? 'year'
-                : _section == 'classes'
-                    ? 'class'
-                    : _section == 'subjects'
-                        ? 'subject'
-                        : _section == 'teachers'
-                            ? 'teacher'
-                            : 'student';
+        ? ''
+        : _section == 'academic-years'
+        ? 'year'
+        : _section == 'classes'
+        ? 'class'
+        : _section == 'subjects'
+        ? 'subject'
+        : _section == 'teachers'
+        ? 'teacher'
+        : 'student';
     if (kind.isEmpty) return;
     try {
-      final schools = _dataRows((await _api.request('GET', 'schools'))['items']);
-      final years = _dataRows((await _api.request('GET', 'academic-years', query: {'is_active': 1, 'page': 1}))['data']);
+      final schools = _dataRows(
+        (await _api.request('GET', 'schools'))['items'],
+      );
+      final years = _dataRows(
+        (await _api.request(
+          'GET',
+          'academic-years',
+          query: {'is_active': 1, 'page': 1},
+        ))['data'],
+      );
       if (!mounted) return;
       final fields = _formFields(kind, item, schools, years);
       final key = GlobalKey<FormState>();
@@ -999,14 +1412,20 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         if (field.selectItems != null || field.checkbox) {
           values[field.name] = field.initialValue;
         } else {
-          controllers[field.name] = TextEditingController(text: field.initialValue?.toString() ?? '');
+          controllers[field.name] = TextEditingController(
+            text: field.initialValue?.toString() ?? '',
+          );
         }
       }
       final saved = await showDialog<Map<String, Object?>>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: Text(item == null ? 'Tambah ${_singular(_section)}' : 'Ubah ${_singular(_section)}'),
+            title: Text(
+              item == null
+                  ? 'Tambah ${_singular(_section)}'
+                  : 'Ubah ${_singular(_section)}',
+            ),
             content: SizedBox(
               width: 440,
               child: SingleChildScrollView(
@@ -1021,8 +1440,21 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                           child: DropdownButtonFormField<Object?>(
                             initialValue: values[field.name],
                             decoration: InputDecoration(labelText: field.label),
-                            items: field.selectItems!.map((option) => DropdownMenuItem<Object?>(value: option['id'], child: Text(option['name']?.toString() ?? 'Pilih'))).toList(),
-                            validator: field.required ? (value) => value == null ? 'Pilih ${field.label.toLowerCase()}.' : null : null,
+                            items: field.selectItems!
+                                .map(
+                                  (option) => DropdownMenuItem<Object?>(
+                                    value: option['id'],
+                                    child: Text(
+                                      option['name']?.toString() ?? 'Pilih',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            validator: field.required
+                                ? (value) => value == null
+                                      ? 'Pilih ${field.label.toLowerCase()}.'
+                                      : null
+                                : null,
                             onChanged: (value) => values[field.name] = value,
                           ),
                         );
@@ -1032,20 +1464,39 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                           contentPadding: EdgeInsets.zero,
                           title: Text(field.label),
                           value: values[field.name] == true,
-                          onChanged: (value) => setDialogState(() => values[field.name] = value ?? false),
+                          onChanged: (value) => setDialogState(
+                            () => values[field.name] = value ?? false,
+                          ),
                         );
                       }
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: TextFormField(
                           controller: controllers[field.name],
-                          keyboardType: field.type == 'email' ? TextInputType.emailAddress : field.type == 'number' ? TextInputType.number : null,
+                          keyboardType: field.type == 'email'
+                              ? TextInputType.emailAddress
+                              : field.type == 'number'
+                              ? TextInputType.number
+                              : null,
                           obscureText: field.type == 'password',
                           decoration: InputDecoration(labelText: field.label),
                           validator: (value) {
-                            if (field.required && (value == null || value.trim().isEmpty)) return '${field.label} wajib diisi.';
-                            if (field.type == 'email' && value != null && value.isNotEmpty && !value.contains('@')) return 'Masukkan email yang valid.';
-                            if (field.type == 'password' && value != null && value.isNotEmpty && value.length < 8) return 'Gunakan minimal 8 karakter.';
+                            if (field.required &&
+                                (value == null || value.trim().isEmpty)) {
+                              return '${field.label} wajib diisi.';
+                            }
+                            if (field.type == 'email' &&
+                                value != null &&
+                                value.isNotEmpty &&
+                                !value.contains('@')) {
+                              return 'Masukkan email yang valid.';
+                            }
+                            if (field.type == 'password' &&
+                                value != null &&
+                                value.isNotEmpty &&
+                                value.length < 8) {
+                              return 'Gunakan minimal 8 karakter.';
+                            }
                             return null;
                           },
                         ),
@@ -1056,13 +1507,18 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Batal')),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
               FilledButton(
                 onPressed: () {
                   if (!key.currentState!.validate()) return;
                   for (final entry in controllers.entries) {
                     final value = entry.value.text.trim();
-                    if (value.isNotEmpty || item == null) values[entry.key] = value;
+                    if (value.isNotEmpty || item == null) {
+                      values[entry.key] = value;
+                    }
                   }
                   Navigator.pop(dialogContext, Map.of(values));
                 },
@@ -1078,8 +1534,12 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       }
       if (saved == null) return;
       if (kind == 'class') {
-        final selectedYear = years.where((year) => '${year['id']}' == '${saved['academic_year_id']}').toList();
-        final yearName = selectedYear.isEmpty ? null : selectedYear.first['name'];
+        final selectedYear = years
+            .where((year) => '${year['id']}' == '${saved['academic_year_id']}')
+            .toList();
+        final yearName = selectedYear.isEmpty
+            ? null
+            : selectedYear.first['name'];
         if (yearName != null) saved['academic_year'] = yearName;
       }
       final id = item?['id'];
@@ -1090,8 +1550,14 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         'subject' => 'subjects${id == null ? '' : '/$id'}',
         _ => 'academic-years${id == null ? '' : '/$id'}',
       };
-      final method = id == null ? 'POST' : (kind == 'student' || kind == 'teacher' || kind == 'class' ? 'PUT' : 'PATCH');
-      if (kind == 'class' && saved['academic_year_id'] != null) saved.remove('academic_year_id');
+      final method = id == null
+          ? 'POST'
+          : (kind == 'student' || kind == 'teacher' || kind == 'class'
+                ? 'PUT'
+                : 'PATCH');
+      if (kind == 'class' && saved['academic_year_id'] != null) {
+        saved.remove('academic_year_id');
+      }
       await _api.request(method, path, body: saved);
       if (!mounted) return;
       _showMessage('${_singular(_section)} berhasil disimpan.');
@@ -1103,38 +1569,156 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     }
   }
 
-  List<_AdminField> _formFields(String kind, Map<String, dynamic>? item, List<Map<String, dynamic>> schools, List<Map<String, dynamic>> years) {
+  List<_AdminField> _formFields(
+    String kind,
+    Map<String, dynamic>? item,
+    List<Map<String, dynamic>> schools,
+    List<Map<String, dynamic>> years,
+  ) {
     final fields = <_AdminField>[];
     final schoolValue = item?['school_id'];
-    fields.add(_AdminField('school_id', 'Sekolah', required: true, initialValue: schoolValue, selectItems: schools.map((school) => {'id': school['id'], 'name': school['name']}).toList()));
+    fields.add(
+      _AdminField(
+        'school_id',
+        'Sekolah',
+        required: true,
+        initialValue: schoolValue,
+        selectItems: schools
+            .map((school) => {'id': school['id'], 'name': school['name']})
+            .toList(),
+      ),
+    );
     if (kind == 'student' || kind == 'teacher') {
-      fields.add(_AdminField('name', 'Nama lengkap', required: true, initialValue: item?['name']));
-      fields.add(_AdminField('email', 'Email', type: 'email', required: true, initialValue: item?['email']));
-      fields.add(_AdminField('password', item == null ? 'Kata sandi sementara' : 'Kata sandi baru (opsional)', type: 'password', required: item == null));
+      fields.add(
+        _AdminField(
+          'name',
+          'Nama lengkap',
+          required: true,
+          initialValue: item?['name'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'email',
+          'Email',
+          type: 'email',
+          required: true,
+          initialValue: item?['email'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'password',
+          item == null ? 'Kata sandi sementara' : 'Kata sandi baru (opsional)',
+          type: 'password',
+          required: item == null,
+        ),
+      );
     } else if (kind == 'class') {
-      fields.add(_AdminField('name', 'Nama kelas', required: true, initialValue: item?['name']));
-      fields.add(_AdminField('grade_level', 'Tingkat', required: true, initialValue: item?['grade_level']));
-      final schoolYears = years.where((year) => year['school_id'] == schoolValue || schoolValue == null).toList();
-      fields.add(_AdminField('academic_year_id', 'Tahun ajaran aktif', required: true, initialValue: item?['academic_year_id'], selectItems: schoolYears.map((year) => {'id': year['id'], 'name': year['name']}).toList()));
-      fields.add(_AdminField('description', 'Keterangan', initialValue: item?['description']));
+      fields.add(
+        _AdminField(
+          'name',
+          'Nama kelas',
+          required: true,
+          initialValue: item?['name'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'grade_level',
+          'Tingkat',
+          required: true,
+          initialValue: item?['grade_level'],
+        ),
+      );
+      final schoolYears = years
+          .where(
+            (year) => year['school_id'] == schoolValue || schoolValue == null,
+          )
+          .toList();
+      fields.add(
+        _AdminField(
+          'academic_year_id',
+          'Tahun ajaran aktif',
+          required: true,
+          initialValue: item?['academic_year_id'],
+          selectItems: schoolYears
+              .map((year) => {'id': year['id'], 'name': year['name']})
+              .toList(),
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'description',
+          'Keterangan',
+          initialValue: item?['description'],
+        ),
+      );
     } else if (kind == 'subject') {
-      fields.add(_AdminField('code', 'Kode mata pelajaran', required: true, initialValue: item?['code']));
-      fields.add(_AdminField('name', 'Nama mata pelajaran', required: true, initialValue: item?['name']));
-      fields.add(_AdminField('description', 'Keterangan', initialValue: item?['description']));
+      fields.add(
+        _AdminField(
+          'code',
+          'Kode mata pelajaran',
+          required: true,
+          initialValue: item?['code'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'name',
+          'Nama mata pelajaran',
+          required: true,
+          initialValue: item?['name'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'description',
+          'Keterangan',
+          initialValue: item?['description'],
+        ),
+      );
     } else {
-      fields.add(_AdminField('name', 'Nama tahun ajaran', required: true, initialValue: item?['name']));
-      fields.add(_AdminField('start_date', 'Tanggal mulai (YYYY-MM-DD)', initialValue: item?['start_date']));
-      fields.add(_AdminField('end_date', 'Tanggal selesai (YYYY-MM-DD)', initialValue: item?['end_date']));
+      fields.add(
+        _AdminField(
+          'name',
+          'Nama tahun ajaran',
+          required: true,
+          initialValue: item?['name'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'start_date',
+          'Tanggal mulai (YYYY-MM-DD)',
+          initialValue: item?['start_date'],
+        ),
+      );
+      fields.add(
+        _AdminField(
+          'end_date',
+          'Tanggal selesai (YYYY-MM-DD)',
+          initialValue: item?['end_date'],
+        ),
+      );
       // Activating a year changes broad academic context; that control stays in the Website workflow until re-authentication safeguards exist.
     }
     return fields;
   }
 
   Future<void> _toggle(Map<String, dynamic> item, bool active) async {
-    final kind = _section == 'students' ? 'siswa' : _section == 'teachers' ? 'guru' : _section == 'subjects' ? 'mata pelajaran' : 'tahun ajaran';
+    final kind = _section == 'students'
+        ? 'siswa'
+        : _section == 'teachers'
+        ? 'guru'
+        : _section == 'subjects'
+        ? 'mata pelajaran'
+        : 'tahun ajaran';
     final approved = await _confirm(
       active ? 'Nonaktifkan $kind?' : 'Aktifkan kembali $kind?',
-      active ? 'Akses sesi akun akan dicabut oleh server bila didukung kebijakan akun.' : 'Status akan diperbarui setelah dikonfirmasi server.',
+      active
+          ? 'Akses sesi akun akan dicabut oleh server bila didukung kebijakan akun.'
+          : 'Status akan diperbarui setelah dikonfirmasi server.',
     );
     if (!approved) return;
     setState(() => _busy = true);
@@ -1144,14 +1728,14 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       final path = _section == 'students'
           ? 'students/$id/${active ? 'deactivate' : 'activate'}'
           : _section == 'teachers'
-              ? 'teachers/$id/${active ? 'deactivate' : 'activate'}'
-              : _section == 'subjects'
-                  ? 'subjects/$id/${active ? 'deactivate' : 'activate'}'
-                      : _section == 'classes'
-                          ? 'classes/$id'
-                  : active
-                      ? 'academic-years/$id/deactivate'
-                      : 'academic-years/$id/activate';
+          ? 'teachers/$id/${active ? 'deactivate' : 'activate'}'
+          : _section == 'subjects'
+          ? 'subjects/$id/${active ? 'deactivate' : 'activate'}'
+          : _section == 'classes'
+          ? 'classes/$id'
+          : active
+          ? 'academic-years/$id/deactivate'
+          : 'academic-years/$id/activate';
       if (_section == 'academic-years' && item['is_current'] == true) {
         _showMessage('Tahun ajaran berjalan tidak dapat dinonaktifkan.');
         return;
@@ -1168,22 +1752,101 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     }
   }
 
+  Future<void> _editProfile() async {
+    final controller = TextEditingController(
+      text: _updatedProfileName ?? widget.user['name']?.toString() ?? '',
+    );
+    final formKey = GlobalKey<FormState>();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ubah nama profil'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 255,
+            decoration: const InputDecoration(
+              labelText: 'Nama yang ditampilkan',
+            ),
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'Nama wajib diisi.'
+                : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(dialogContext, controller.text.trim());
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _api.request('PATCH', 'profile', body: {'name': name});
+      setState(() => _updatedProfileName = name);
+      _showMessage('Nama profil diperbarui.');
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _profile(Map<String, dynamic> data) {
     final profile = _map(data['user'] ?? data);
     final school = _map(profile['school']);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Profil administrator', style: Theme.of(context).textTheme.headlineMedium),
+        Text(
+          'Profil administrator',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
         const SizedBox(height: 14),
-        Card(child: Column(children: [
-          _detailRow('Nama', profile['name'] ?? widget.user['name']),
-          _detailRow('Email', profile['email'] ?? widget.user['email']),
-          _detailRow('Sekolah', school['name'] ?? 'Tidak tersedia dari API'),
-          _detailRow('Role', 'Administrator'),
-        ])),
+        Card(
+          child: Column(
+            children: [
+              _detailRow(
+                'Nama',
+                _updatedProfileName ?? profile['name'] ?? widget.user['name'],
+              ),
+              _detailRow('Email', profile['email'] ?? widget.user['email']),
+              _detailRow(
+                'Sekolah',
+                school['name'] ?? 'Tidak tersedia dari API',
+              ),
+              _detailRow('Role', 'Administrator'),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
-        const _InfoPanel('Pengubahan profil dan kata sandi Admin belum tersedia melalui API khusus. Pengalihan Admin, MFA, dan pemulihan akun tetap ditahan untuk Batch 6.'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : _editProfile,
+            icon: const AppIcon(name: AppIconName.settings),
+            label: const Text('Ubah nama'),
+          ),
+        ),
+        const _InfoPanel(
+          'Hanya nama yang dapat diubah di sini. Email, kata sandi, MFA, pengalihan Admin, dan pemulihan akun memerlukan alur keamanan khusus.',
+        ),
       ],
     );
   }
@@ -1194,40 +1857,69 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const AppIcon(name: AppIconName.cloudOff, color: AksesKelasColors.warning),
+          const AppIcon(
+            name: AppIconName.cloudOff,
+            color: AksesKelasColors.warning,
+          ),
           const SizedBox(height: 12),
-          const Text('Data administrator belum dapat dimuat', textAlign: TextAlign.center),
+          const Text(
+            'Data administrator belum dapat dimuat',
+            textAlign: TextAlign.center,
+          ),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: _refresh, icon: const AppIcon(name: AppIconName.refresh), label: const Text('Coba lagi')),
+          OutlinedButton.icon(
+            onPressed: _refresh,
+            icon: const AppIcon(name: AppIconName.refresh),
+            label: const Text('Coba lagi'),
+          ),
         ],
       ),
     ),
   );
 
-  Future<bool> _confirm(String title, String body) async => await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lanjutkan')),
-      ],
-    ),
-  ) ?? false;
+  Future<bool> _confirm(String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Lanjutkan'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   void _showMessage(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(message),
-      backgroundColor: error ? AksesKelasColors.errorText : null,
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: error ? AksesKelasColors.errorText : null,
+      ),
+    );
   }
 
   Widget _detailRow(String label, Object? value) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
-    child: Row(children: [SizedBox(width: 100, child: Text(label)), Expanded(child: Text(value?.toString().isNotEmpty == true ? value.toString() : '—'))]),
+    child: Row(
+      children: [
+        SizedBox(width: 100, child: Text(label)),
+        Expanded(
+          child: Text(
+            value?.toString().isNotEmpty == true ? value.toString() : '—',
+          ),
+        ),
+      ],
+    ),
   );
 
   String _singular(String section) => switch (section) {
@@ -1241,18 +1933,29 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
 }
 
 class _AdminField {
-  const _AdminField(this.name, this.label, {this.type = 'text', this.required = false, this.checkbox = false, this.initialValue, this.selectItems});
+  const _AdminField(
+    this.name,
+    this.label, {
+    this.type = 'text',
+    this.required = false,
+    this.initialValue,
+    this.selectItems,
+  });
   final String name;
   final String label;
   final String type;
   final bool required;
-  final bool checkbox;
+  final bool checkbox = false;
   final Object? initialValue;
   final List<Map<String, Object?>>? selectItems;
 }
 
 class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.label, required this.value, required this.note});
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.note,
+  });
   final String label;
   final String value;
   final String note;
@@ -1262,12 +1965,21 @@ class _MetricTile extends StatelessWidget {
     margin: EdgeInsets.zero,
     child: Padding(
       padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 6),
-        Text(value, style: Theme.of(context).textTheme.headlineSmall),
-        Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 6),
+          Text(value, style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -1290,9 +2002,17 @@ class _NavGroupLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 16, 12, 6),
-    child: Align(alignment: Alignment.centerLeft, child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AksesKelasColors.mutedOf(context)))),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: AksesKelasColors.mutedOf(context)),
+      ),
+    ),
   );
 }
 
-Map<String, dynamic> _map(Object? value) => value is Map<String, dynamic> ? value : const {};
+Map<String, dynamic> _map(Object? value) =>
+    value is Map<String, dynamic> ? value : const {};
 List<Map<String, dynamic>> _dataRows(Object? value) => adminRows(value);

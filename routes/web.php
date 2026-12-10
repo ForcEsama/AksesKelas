@@ -34,7 +34,7 @@ Route::middleware(['auth', 'active', 'role:admin'])
     ->group(function () {
         Route::get('/', [AdminPageController::class, 'show'])->name('dashboard');
         Route::get('/{section}', [AdminPageController::class, 'show'])
-            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers'])
+            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers', 'profile'])
             ->name('section');
     });
 Route::middleware(['auth', 'active'])->group(function () {

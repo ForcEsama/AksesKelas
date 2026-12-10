@@ -322,7 +322,7 @@ class StudentMyClassApiTest extends TestCase
             ->assertStatus(409);
     }
 
-    public function test_admin_academic_year_api_creates_updates_activates_and_deactivates(): void
+    public function test_admin_academic_year_api_blocks_current_year_mutation_until_step_up_is_available(): void
     {
         $admin = $this->makeUser($this->schoolId, 'admin', 'academic-admin@example.test');
 
@@ -337,14 +337,20 @@ class StudentMyClassApiTest extends TestCase
                 'name' => '2027/2028',
                 'is_current' => true,
             ])
+            ->assertForbidden();
+
+        $created = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/admin/academic-years', [
+                'school_id' => $this->schoolId,
+                'name' => '2027/2028',
+            ])
             ->assertCreated()
-            ->assertJsonPath('data.is_current', true)
             ->assertJsonPath('data.is_active', true);
 
         $yearId = $created->json('data.id');
         $this->assertDatabaseHas('academic_years', [
             'id' => $this->currentYearId,
-            'is_current' => false,
+            'is_current' => true,
         ]);
 
         $this->actingAs($admin, 'sanctum')
@@ -360,8 +366,12 @@ class StudentMyClassApiTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson('/api/admin/academic-years/'.$yearId, ['is_current' => false])
-            ->assertOk()
-            ->assertJsonPath('data.is_current', false);
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('academic_years', [
+            'id' => $this->currentYearId,
+            'is_current' => true,
+        ]);
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson('/api/admin/academic-years/'.$yearId.'/deactivate')
@@ -572,6 +582,141 @@ class StudentMyClassApiTest extends TestCase
             ->assertJsonPath('data.data.0.id', $teacher->id);
 
         $this->assertNotSame($student->id, $foreign->id);
+    }
+
+    public function test_admin_monitoring_returns_current_class_summaries_and_profile_name_edit_only(): void
+    {
+        $this->createMonitoringTables();
+        $admin = $this->makeUser($this->schoolId, 'admin', 'monitoring-admin@example.test');
+        $student = $this->makeUser($this->schoolId, 'student', 'monitored-student@example.test');
+        $teacher = $this->makeUser($this->schoolId, 'teacher', 'monitored-teacher@example.test');
+        $classId = $this->makeClass($this->schoolId, $this->currentYearId, 'VII Monitoring', '2026/2027');
+        $this->makeMembership($student, $classId, $this->currentYearId, '2026/2027');
+        DB::table('class_members')->insert([
+            'class_id' => $classId,
+            'school_id' => $this->schoolId,
+            'user_id' => $teacher->id,
+            'academic_year_id' => $this->currentYearId,
+            'academic_year' => '2026/2027',
+            'member_role' => 'teacher',
+            'is_active' => true,
+            'joined_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->makeSubject($this->schoolId, 'MON', 'Monitoring', $classId);
+        $mappingId = (int) DB::table('class_subjects')->where('class_id', $classId)->value('id');
+        $materialId = DB::table('learning_materials')->insertGetId([
+            'school_id' => $this->schoolId,
+            'class_subject_id' => $mappingId,
+            'created_by' => $teacher->id,
+            'title' => 'Materi pecahan',
+            'content_type' => 'text',
+            'body' => 'Isi materi privat tidak boleh masuk ke ringkasan.',
+            'status' => 'published',
+            'published_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('student_material_progress')->insert([
+            'user_id' => $student->id,
+            'learning_material_id' => $materialId,
+            'is_completed' => true,
+            'completed_at' => now(),
+            'last_accessed_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $evaluationId = DB::table('evaluations')->insertGetId([
+            'school_id' => $this->schoolId,
+            'class_subject_id' => $mappingId,
+            'created_by' => $teacher->id,
+            'title' => 'Evaluasi pecahan',
+            'status' => 'published',
+            'published_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $attemptId = DB::table('evaluation_attempts')->insertGetId([
+            'evaluation_id' => $evaluationId,
+            'school_id' => $this->schoolId,
+            'student_id' => $student->id,
+            'status' => 'submitted',
+            'started_at' => now(),
+            'submitted_at' => now(),
+            'results_published_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $gradedQuestionId = DB::table('evaluation_questions')->insertGetId([
+            'evaluation_id' => $evaluationId,
+            'school_id' => $this->schoolId,
+            'type' => 'multiple_choice',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $pendingQuestionId = DB::table('evaluation_questions')->insertGetId([
+            'evaluation_id' => $evaluationId,
+            'school_id' => $this->schoolId,
+            'type' => 'short_answer',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        foreach ([[$gradedQuestionId, '2.00', $teacher->id], [$pendingQuestionId, null, null]] as [$questionId, $points, $graderId]) {
+            DB::table('evaluation_answers')->insert([
+                'attempt_id' => $attemptId,
+                'evaluation_id' => $evaluationId,
+                'school_id' => $this->schoolId,
+                'question_id' => $questionId,
+                'answer_text' => 'Jawaban privat',
+                'points_awarded' => $points,
+                'teacher_feedback' => 'Feedback privat',
+                'graded_by' => $graderId,
+                'graded_at' => $graderId ? now() : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/students/'.$student->id.'/monitoring')
+            ->assertOk()
+            ->assertJsonPath('data.user.id', $student->id)
+            ->assertJsonPath('data.classes.0.name', 'VII Monitoring')
+            ->assertJsonPath('data.learning.materials_total', 1)
+            ->assertJsonPath('data.learning.materials_completed', 1)
+            ->assertJsonPath('data.learning.recent_materials.0.title', 'Materi pecahan')
+            ->assertJsonPath('data.evaluations.total', 1)
+            ->assertJsonPath('data.evaluations.records.0.status', 'submitted')
+            ->assertJsonPath('data.evaluations.records.0.score', null)
+            ->assertJsonMissingPath('data.answers')
+            ->assertDontSee('Jawaban privat')
+            ->assertDontSee('Feedback privat');
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/teachers/'.$teacher->id.'/monitoring')
+            ->assertOk()
+            ->assertJsonPath('data.user.id', $teacher->id)
+            ->assertJsonPath('data.classes.0.name', 'VII Monitoring')
+            ->assertJsonPath('data.materials.published', 1)
+            ->assertJsonPath('data.evaluations.submitted_attempts', 1)
+            ->assertJsonPath('data.grading.graded_answers', 1)
+            ->assertJsonPath('data.grading.pending_short_answers', 1)
+            ->assertJsonMissingPath('data.grading.feedback');
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/admin/profile', ['name' => 'Administrator Baru', 'email' => 'changed@example.test'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Administrator Baru')
+            ->assertJsonPath('data.email', $admin->email);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $admin->id,
+            'name' => 'Administrator Baru',
+            'email' => $admin->email,
+        ]);
     }
 
     public function test_deactivation_and_reactivation_revoke_tokens_and_website_sessions(): void
@@ -860,6 +1005,12 @@ class StudentMyClassApiTest extends TestCase
     {
         Schema::disableForeignKeyConstraints();
         foreach ([
+            'evaluation_answers',
+            'evaluation_questions',
+            'evaluation_attempts',
+            'evaluations',
+            'student_material_progress',
+            'learning_materials',
             'accessibility_preferences',
             'class_subjects',
             'sessions',
@@ -876,5 +1027,75 @@ class StudentMyClassApiTest extends TestCase
             Schema::dropIfExists($table);
         }
         Schema::enableForeignKeyConstraints();
+    }
+
+    private function createMonitoringTables(): void
+    {
+        Schema::create('learning_materials', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('school_id');
+            $table->unsignedBigInteger('class_subject_id');
+            $table->unsignedBigInteger('created_by');
+            $table->string('title');
+            $table->string('content_type');
+            $table->longText('body')->nullable();
+            $table->string('status');
+            $table->timestamp('published_at')->nullable();
+            $table->timestamp('deleted_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('student_material_progress', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('learning_material_id');
+            $table->boolean('is_completed');
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamp('last_accessed_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('evaluations', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('school_id');
+            $table->unsignedBigInteger('class_subject_id');
+            $table->unsignedBigInteger('created_by');
+            $table->string('title')->nullable();
+            $table->string('status');
+            $table->timestamp('published_at')->nullable();
+            $table->timestamp('updated_at')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+        Schema::create('evaluation_attempts', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('evaluation_id');
+            $table->unsignedBigInteger('school_id');
+            $table->unsignedBigInteger('student_id');
+            $table->string('status');
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('submitted_at')->nullable();
+            $table->timestamp('results_published_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('evaluation_questions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('evaluation_id');
+            $table->unsignedBigInteger('school_id');
+            $table->string('type');
+            $table->boolean('is_active');
+            $table->timestamp('deleted_at')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('evaluation_answers', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('attempt_id');
+            $table->unsignedBigInteger('evaluation_id');
+            $table->unsignedBigInteger('school_id');
+            $table->unsignedBigInteger('question_id');
+            $table->longText('answer_text')->nullable();
+            $table->decimal('points_awarded', 8, 2)->nullable();
+            $table->text('teacher_feedback')->nullable();
+            $table->unsignedBigInteger('graded_by')->nullable();
+            $table->timestamp('graded_at')->nullable();
+            $table->timestamps();
+        });
     }
 }

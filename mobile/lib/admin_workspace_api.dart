@@ -35,20 +35,29 @@ class AdminWorkspaceApi {
     Map<String, Object?>? query,
     Map<String, Object?>? body,
   }) async {
-    final uri = Uri.parse(path.startsWith('/') ? '$_root$path' : '$_root/admin/$path').replace(
-      queryParameters: query == null
-          ? null
-          : query.map((key, value) => MapEntry(key, '$value')),
-    );
+    final uri =
+        Uri.parse(
+          path.startsWith('/') ? '$_root$path' : '$_root/admin/$path',
+        ).replace(
+          queryParameters: query?.map((key, value) => MapEntry(key, '$value')),
+        );
     final headers = {
       'Accept': 'application/json',
       'Authorization': 'Bearer $token',
       if (body != null) 'Content-Type': 'application/json',
     };
     final response = switch (method) {
-      'POST' => await _client.post(uri, headers: headers, body: jsonEncode(body)),
+      'POST' => await _client.post(
+        uri,
+        headers: headers,
+        body: jsonEncode(body),
+      ),
       'PUT' => await _client.put(uri, headers: headers, body: jsonEncode(body)),
-      'PATCH' => await _client.patch(uri, headers: headers, body: jsonEncode(body)),
+      'PATCH' => await _client.patch(
+        uri,
+        headers: headers,
+        body: jsonEncode(body),
+      ),
       'DELETE' => await _client.delete(uri, headers: headers),
       _ => await _client.get(uri, headers: headers),
     };
@@ -65,7 +74,9 @@ class AdminWorkspaceApi {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final errors = decoded['errors'];
       final fieldMessage = errors is Map
-          ? errors.values.expand((value) => value is List ? value : [value]).firstOrNull
+          ? errors.values
+                .expand((value) => value is List ? value : [value])
+                .firstOrNull
           : null;
       throw AdminApiException(
         response.statusCode,
@@ -88,6 +99,5 @@ extension _FirstOrNull<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
 }
 
-List<Map<String, dynamic>> adminRows(Object? value) => value is List
-    ? value.whereType<Map<String, dynamic>>().toList()
-    : const [];
+List<Map<String, dynamic>> adminRows(Object? value) =>
+    value is List ? value.whereType<Map<String, dynamic>>().toList() : const [];

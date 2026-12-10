@@ -38,6 +38,9 @@ class AcademicYearController extends Controller
     public function store(StoreAcademicYearRequest $request): JsonResponse
     {
         $data = $request->validated();
+        if (($data['is_current'] ?? false) && ! config('admin_security.allow_current_academic_year_switch', false)) {
+            return ApiResponse::error('Perubahan tahun ajaran berjalan dinonaktifkan sampai verifikasi keamanan tersedia.', 403);
+        }
         $school = School::query()->whereKey($data['school_id'])->where('is_active', true)->first();
 
         if (! $school) {
@@ -82,6 +85,9 @@ class AcademicYearController extends Controller
     public function update(UpdateAcademicYearRequest $request, AcademicYear $academicYear): JsonResponse
     {
         $data = $request->validated();
+        if (array_key_exists('is_current', $data) && ! config('admin_security.allow_current_academic_year_switch', false)) {
+            return ApiResponse::error('Perubahan tahun ajaran berjalan dinonaktifkan sampai verifikasi keamanan tersedia.', 403);
+        }
 
         if (
             isset($data['name'])
