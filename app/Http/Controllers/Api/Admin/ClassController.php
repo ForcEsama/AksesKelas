@@ -13,11 +13,14 @@ class ClassController extends Controller
     public function index(Request $request)
     {
         $validated = $request->validate([
+            'school_id' => ['sometimes', 'integer', 'exists:schools,id'],
             'academic_year' => [
                 'nullable',
                 'string',
                 'regex:/^\d{4}\/\d{4}$/',
             ],
+            'is_active' => ['sometimes', 'boolean'],
+            'search' => ['sometimes', 'string', 'max:120'],
         ]);
 
         $classes = ClassRoom::with('school:id,name')
@@ -30,6 +33,12 @@ class ClassController extends Controller
                     );
                 }
             )
+            ->when(isset($validated['school_id']), fn ($query) => $query->where('school_id', $validated['school_id']))
+            ->when(isset($validated['is_active']), fn ($query) => $query->where('is_active', $validated['is_active']))
+            ->when(isset($validated['search']), fn ($query) => $query->where(function ($search) use ($validated): void {
+                $search->where('name', 'like', '%'.$validated['search'].'%')
+                    ->orWhere('grade_level', 'like', '%'.$validated['search'].'%');
+            }))
             ->orderBy('name')
             ->paginate(15);
 

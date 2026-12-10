@@ -242,7 +242,7 @@ if (!root) return;
         const status = document.querySelector('#admin-status-filter')?.value;
         const query = document.querySelector('#admin-search')?.value.trim();
         if (status != null && status !== '' && ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section)) params.set('is_active', status);
-        if (query && section === 'subjects') params.set('search', query);
+        if (query && ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section)) params.set('search', query);
         return `${config.endpoint}${params.size ? `?${params}` : ''}`;
     }
 
@@ -305,11 +305,18 @@ if (!root) return;
 
         const params = new URLSearchParams(state.currentUrl?.split('?')[1] ?? '');
         const searchInput = document.querySelector('#admin-search');
-        if (searchInput && section === 'subjects') searchInput.value = params.get('search') ?? '';
+        if (searchInput && ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section)) searchInput.value = params.get('search') ?? '';
         const statusInput = document.querySelector('#admin-status-filter');
         if (statusInput) statusInput.value = params.get('is_active') ?? '';
 
+        let searchTimer;
         document.querySelector('#admin-search')?.addEventListener('input', (event) => {
+            const serverSearch = ['students', 'teachers', 'subjects', 'monitoring-students', 'monitoring-teachers'].includes(section);
+            if (serverSearch) {
+                window.clearTimeout(searchTimer);
+                searchTimer = window.setTimeout(() => loadListing(), 250);
+                return;
+            }
             const query = event.target.value.trim().toLocaleLowerCase('id-ID');
             document.querySelectorAll('#admin-table-body tr').forEach((row) => { row.hidden = !row.dataset.search.includes(query); });
         });

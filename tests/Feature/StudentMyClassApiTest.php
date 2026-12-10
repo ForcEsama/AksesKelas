@@ -469,6 +469,7 @@ class StudentMyClassApiTest extends TestCase
         $student = $this->makeUser($this->schoolId, 'student', 'dashboard-student@example.test');
         $currentClass = $this->makeClass($this->schoolId, $this->currentYearId, 'VII Current', '2026/2027');
         $oldClass = $this->makeClass($this->schoolId, $this->oldYearId, 'VI Old', '2025/2026');
+        $this->makeSubject($this->schoolId, 'IPA', 'Ilmu Pengetahuan Alam', $currentClass);
         $this->makeMembership($student, $currentClass, $this->currentYearId, '2026/2027');
         $this->makeMembership($student, $oldClass, $this->oldYearId, '2025/2026');
         foreach ([[$teacher, $currentClass, $this->currentYearId, '2026/2027'], [$teacher, $oldClass, $this->oldYearId, '2025/2026']] as [$user, $classId, $yearId, $yearName]) {
@@ -512,7 +513,65 @@ class StudentMyClassApiTest extends TestCase
             ->assertJsonPath('data.schools.total', 2)
             ->assertJsonPath('data.students.total', 1)
             ->assertJsonPath('data.teachers.total', 1)
-            ->assertJsonPath('data.classes.total', 2);
+            ->assertJsonPath('data.classes.total', 2)
+            ->assertJsonPath('data.subjects.total', 1)
+            ->assertJsonPath('data.student_placements.placed', 1)
+            ->assertJsonPath('data.student_placements.unassigned', 0)
+            ->assertJsonPath('data.teacher_assignments.assigned', 1)
+            ->assertJsonPath('data.teacher_assignments.unassigned', 0);
+    }
+
+    public function test_admin_user_lists_filter_server_side_without_cross_school_records(): void
+    {
+        $admin = $this->makeUser($this->schoolId, 'admin', 'filter-admin@example.test');
+        $student = $this->makeUser($this->schoolId, 'student', 'find-me@example.test');
+        $unassigned = $this->makeUser($this->schoolId, 'student', 'unassigned@example.test');
+        $foreign = $this->makeUser($this->otherSchoolId, 'student', 'foreign@example.test');
+        $teacher = $this->makeUser($this->schoolId, 'teacher', 'assigned@example.test');
+        $classId = $this->makeClass($this->schoolId, $this->currentYearId, 'VII Filter', '2026/2027');
+        $otherClassId = $this->makeClass($this->schoolId, $this->currentYearId, 'VII Filter B', '2026/2027');
+        $this->makeMembership($student, $classId, $this->currentYearId, '2026/2027');
+        DB::table('class_members')->insert([
+            'class_id' => $classId,
+            'school_id' => $this->schoolId,
+            'user_id' => $teacher->id,
+            'academic_year_id' => $this->currentYearId,
+            'academic_year' => '2026/2027',
+            'member_role' => 'teacher',
+            'is_active' => true,
+            'joined_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->makeSubject($this->schoolId, 'BIO', 'Biologi', $classId);
+        $subjectId = (int) DB::table('subjects')->where('code', 'BIO')->value('id');
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/students?placement=assigned&class_id='.$classId.'&academic_year=2026%2F2027')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $student->id);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/students?placement=unassigned&search=unassigned%40example.test')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $unassigned->id);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/students?placement=unassigned&class_id='.$otherClassId.'&academic_year=2026%2F2027')
+            ->assertOk()
+            ->assertJsonCount(3, 'data.data')
+            ->assertJsonFragment(['id' => $student->id])
+            ->assertJsonFragment(['id' => $unassigned->id]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/admin/teachers?class_id='.$classId.'&subject_id='.$subjectId.'&academic_year=2026%2F2027&search=assigned%40example.test')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $teacher->id);
+
+        $this->assertNotSame($student->id, $foreign->id);
     }
 
     public function test_deactivation_and_reactivation_revoke_tokens_and_website_sessions(): void

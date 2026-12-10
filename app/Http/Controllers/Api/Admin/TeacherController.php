@@ -29,6 +29,10 @@ class TeacherController extends Controller
         $validated = $request->validate([
             'school_id' => ['nullable', 'integer', 'exists:schools,id'],
             'is_active' => ['nullable', 'boolean'],
+            'search' => ['sometimes', 'string', 'max:120'],
+            'class_id' => ['sometimes', 'integer', 'exists:classes,id'],
+            'subject_id' => ['sometimes', 'integer', 'exists:subjects,id'],
+            'academic_year' => ['sometimes', 'string', 'regex:/^\\d{4}\\/\\d{4}$/'],
         ]);
 
         $teachers = User::query()
@@ -48,6 +52,16 @@ class TeacherController extends Controller
                     $query->where('is_active', $validated['is_active']);
                 }
             )
+            ->when(isset($validated['search']), fn ($query) => $query->where(function ($search) use ($validated): void {
+                $search->where('name', 'like', '%'.$validated['search'].'%')
+                    ->orWhere('email', 'like', '%'.$validated['search'].'%');
+            }))
+            ->when(isset($validated['class_id']) || isset($validated['subject_id']) || isset($validated['academic_year']), fn ($query) => $query->whereHas('classMemberships', function ($membership) use ($validated): void {
+                $membership->where('member_role', 'teacher')->where('is_active', true)
+                    ->when(isset($validated['class_id']), fn ($membership) => $membership->where('class_id', $validated['class_id']))
+                    ->when(isset($validated['academic_year']), fn ($membership) => $membership->where('academic_year', $validated['academic_year']))
+                    ->when(isset($validated['subject_id']), fn ($membership) => $membership->whereHas('classroom.subjects', fn ($subjects) => $subjects->where('subjects.id', $validated['subject_id'])->where('class_subjects.is_active', true)));
+            }))
             ->orderBy('name')
             ->paginate(15);
 

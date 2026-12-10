@@ -22,6 +22,7 @@ import 'student_accessibility_state.dart';
 import 'student_evaluations_page.dart';
 import 'student_recommendations_page.dart';
 import 'teacher_workspace_page.dart';
+import 'admin_workspace_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -711,6 +712,16 @@ class _LoginPageState extends State<LoginPage> {
           apiBaseUrl: apiBaseUrl,
           token: token!,
           onLogout: signOut,
+          client: widget.client,
+        );
+      } else if (role == 'admin' && token != null) {
+        activeScreen = AdminWorkspacePage(
+          key: const ValueKey('admin-workspace'),
+          apiBaseUrl: apiBaseUrl,
+          token: token!,
+          user: authenticatedUser ?? const {},
+          onLogout: signOut,
+          onSessionInvalid: endSessionAfterAuthorizationFailure,
           client: widget.client,
         );
       } else {

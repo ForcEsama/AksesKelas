@@ -18,16 +18,35 @@ class StudentController extends Controller
 {
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'school_id' => ['sometimes', 'integer', 'exists:schools,id'],
+            'is_active' => ['sometimes', 'boolean'],
+            'search' => ['sometimes', 'string', 'max:120'],
+            'class_id' => ['sometimes', 'integer', 'exists:classes,id'],
+            'academic_year' => ['sometimes', 'string', 'regex:/^\\d{4}\\/\\d{4}$/'],
+            'placement' => ['sometimes', 'in:assigned,unassigned'],
+        ]);
+
         $students = User::whereHas('userRoles.role', function ($query) {
             $query->where('slug', 'student');
         })
             ->with(['school:id,name', 'userRoles.role:id,name,slug'])
-            ->when($request->filled('school_id'), function ($query) use ($request) {
-                $query->where('school_id', $request->school_id);
-            })
-            ->when($request->filled('is_active'), function ($query) use ($request) {
-                $query->where('is_active', $request->boolean('is_active'));
-            })
+            ->when(isset($filters['school_id']), fn ($query) => $query->where('school_id', $filters['school_id']))
+            ->when(isset($filters['is_active']), fn ($query) => $query->where('is_active', $filters['is_active']))
+            ->when(isset($filters['search']), fn ($query) => $query->where(function ($search) use ($filters): void {
+                $search->where('name', 'like', '%'.$filters['search'].'%')
+                    ->orWhere('email', 'like', '%'.$filters['search'].'%');
+            }))
+            ->when(($filters['placement'] ?? null) !== 'unassigned' && (isset($filters['class_id']) || isset($filters['academic_year']) || ($filters['placement'] ?? null) === 'assigned'), fn ($query) => $query->whereHas('classMemberships', function ($membership) use ($filters): void {
+                $membership->where('member_role', 'student')->where('is_active', true)
+                    ->when(isset($filters['class_id']), fn ($membership) => $membership->where('class_id', $filters['class_id']))
+                    ->when(isset($filters['academic_year']), fn ($membership) => $membership->where('academic_year', $filters['academic_year']));
+            }))
+            ->when(($filters['placement'] ?? null) === 'unassigned', fn ($query) => $query->whereDoesntHave('classMemberships', function ($membership) use ($filters): void {
+                $membership->where('member_role', 'student')->where('is_active', true)
+                    ->when(isset($filters['class_id']), fn ($membership) => $membership->where('class_id', $filters['class_id']))
+                    ->when(isset($filters['academic_year']), fn ($membership) => $membership->where('academic_year', $filters['academic_year']));
+            }))
             ->orderBy('name')
             ->paginate(15);
 
