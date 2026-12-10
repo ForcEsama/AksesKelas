@@ -18,8 +18,25 @@ class LearningMaterialAudioService
 
     public function isAllowedForExternalProcessing(LearningMaterial $material): bool
     {
+        $materialId = (int) $material->getKey();
+        $approvedFingerprint = config("learning_material_audio.edge.approved_content_fingerprints.{$materialId}");
+
         return (bool) config('learning_material_audio.edge.enabled')
-            && in_array((int) $material->getKey(), config('learning_material_audio.edge.allowed_material_ids', []), true);
+            && in_array($materialId, config('learning_material_audio.edge.allowed_material_ids', []), true)
+            && is_string($approvedFingerprint)
+            && hash_equals($approvedFingerprint, $this->contentFingerprint($material));
+    }
+
+    /**
+     * Fingerprints the text fields that were approved for external synthesis.
+     */
+    public function contentFingerprint(LearningMaterial $material): string
+    {
+        return hash('sha256', json_encode([
+            (string) $material->title,
+            (string) $material->description,
+            (string) $material->body,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
     /**

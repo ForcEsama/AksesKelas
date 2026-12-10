@@ -56,9 +56,13 @@ class StudentMaterialAudioTest extends TestCase
     public function test_explicitly_allowed_material_returns_private_audio_response(): void
     {
         [$student, $material] = $this->seedScenario();
+        $audioService = new LearningMaterialAudioService;
         config([
             'learning_material_audio.edge.enabled' => true,
             'learning_material_audio.edge.allowed_material_ids' => [$material->id],
+            'learning_material_audio.edge.approved_content_fingerprints' => [
+                $material->id => $audioService->contentFingerprint($material),
+            ],
         ]);
 
         $path = tempnam(sys_get_temp_dir(), 'akseskelas-tts-test-');
@@ -88,9 +92,13 @@ class StudentMaterialAudioTest extends TestCase
     public function test_selected_text_must_belong_to_authorized_material_before_external_processing(): void
     {
         [$student, $material] = $this->seedScenario();
+        $audioService = new LearningMaterialAudioService;
         config([
             'learning_material_audio.edge.enabled' => true,
             'learning_material_audio.edge.allowed_material_ids' => [$material->id],
+            'learning_material_audio.edge.approved_content_fingerprints' => [
+                $material->id => $audioService->contentFingerprint($material),
+            ],
         ]);
         $audioService = \Mockery::mock(LearningMaterialAudioService::class)->makePartial();
         $audioService->shouldNotReceive('resolveAudioFile');
@@ -100,6 +108,25 @@ class StudentMaterialAudioTest extends TestCase
             ->postJson("/api/student/materials/{$material->id}/audio", ['voice' => 'female', 'text' => 'teks yang bukan bagian dari materi'])
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Teks yang diminta tidak ditemukan pada materi ini.');
+    }
+
+    public function test_content_change_invalidates_external_processing_approval(): void
+    {
+        [$student, $material] = $this->seedScenario();
+        $audioService = new LearningMaterialAudioService;
+        config([
+            'learning_material_audio.edge.enabled' => true,
+            'learning_material_audio.edge.allowed_material_ids' => [$material->id],
+            'learning_material_audio.edge.approved_content_fingerprints' => [
+                $material->id => $audioService->contentFingerprint($material),
+            ],
+        ]);
+
+        $material->forceFill(['body' => 'Isi telah berubah.'])->save();
+
+        $this->actingAs($student, 'web')
+            ->get("/api/student/materials/{$material->id}/audio?voice=female")
+            ->assertStatus(503);
     }
 
     public function test_audio_generation_uses_the_configured_per_user_and_ip_rate_limit(): void
