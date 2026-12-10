@@ -47,8 +47,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('validates empty email and password locally', (tester) async {
@@ -116,7 +115,6 @@ void main() {
     await showLogin(tester, client: client, tokenStore: store);
     await enterCredentials(tester);
 
-    await tester.tap(find.text('Ingat saya'));
     await tester.ensureVisible(find.text('Masuk'));
     await tester.tap(find.text('Masuk'));
     await tester.pump();
@@ -190,8 +188,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pumpAndSettle();
 
     await expectLater(
       find.byKey(const ValueKey('login-preview')),

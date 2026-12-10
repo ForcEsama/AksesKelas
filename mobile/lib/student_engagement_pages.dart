@@ -494,8 +494,9 @@ class _StudentBookmarksPageState extends State<StudentBookmarksPage> {
         if (widget.onSessionInvalid != null) await widget.onSessionInvalid!();
         return;
       }
-      if (res.statusCode != 200)
+      if (res.statusCode != 200) {
         throw Exception('Bookmark belum dapat dimuat.');
+      }
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
@@ -671,8 +672,9 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
         if (widget.onSessionInvalid != null) await widget.onSessionInvalid!();
         return;
       }
-      if (res.statusCode != 200)
+      if (res.statusCode != 200) {
         throw Exception('Notifikasi belum dapat dimuat.');
+      }
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {

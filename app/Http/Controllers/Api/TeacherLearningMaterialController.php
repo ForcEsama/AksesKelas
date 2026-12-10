@@ -36,7 +36,7 @@ class TeacherLearningMaterialController extends Controller
     {
         Gate::authorize('view', $material);
 
-        return ApiResponse::success('Materi berhasil diambil.', $materials->payload($material));
+        return ApiResponse::success('Materi berhasil diambil.', $materials->payload($material, teacherId: (int) request()->user()->id));
     }
 
     public function update(

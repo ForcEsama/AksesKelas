@@ -2,6 +2,9 @@ package com.akseskelas.akseskelas_mobile
 
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +13,9 @@ import java.util.Locale
 import java.util.UUID
 
 class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
+    private val documentChannelName = "akseskelas/document_picker"
+    private var pendingDocumentResult: MethodChannel.Result? = null
+    private val documentRequestCode = 7412
     private val channelName = "akseskelas/local_speech"
     private var speech: TextToSpeech? = null
     private var speechReady = false
@@ -24,6 +30,17 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, documentChannelName).setMethodCallHandler { call, result ->
+            if (call.method != "pickDocument") { result.notImplemented(); return@setMethodCallHandler }
+            if (pendingDocumentResult != null) { result.error("PICKER_BUSY", "Pemilih dokumen sedang digunakan.", null); return@setMethodCallHandler }
+            pendingDocumentResult = result
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+            }
+            startActivityForResult(intent, documentRequestCode)
+        }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "akseskelas/local_speech_events")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { speechEvents = events }
@@ -58,6 +75,42 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    @Deprecated("Handled for the Flutter document picker method channel")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != documentRequestCode) return
+        val callback = pendingDocumentResult ?: return
+        pendingDocumentResult = null
+        if (resultCode != Activity.RESULT_OK || data?.data == null) { callback.success(null); return }
+        try {
+            val uri: Uri = data.data!!
+            val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 10 * 1024 * 1024) throw IllegalArgumentException("Dokumen melebihi batas 10 MB.")
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: throw IllegalArgumentException("Dokumen tidak dapat dibaca.")
+            val name = queryDisplayName(uri) ?: "dokumen"
+            callback.success(mapOf("name" to name, "mime" to (contentResolver.getType(uri) ?: "application/octet-stream"), "bytes" to bytes))
+        } catch (error: Exception) {
+            callback.error("DOCUMENT_READ_FAILED", error.message ?: "Dokumen tidak dapat dibaca.", null)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0)
+        }
+        return null
     }
 
     override fun onInit(status: Int) {

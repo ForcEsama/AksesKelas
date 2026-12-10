@@ -106,14 +106,9 @@
                         @endforeach
                     </ul>
                 </li>
-                <li><button class="teacher-nav-link teacher-nav-toggle flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-ak-muted hover:bg-ak-brand-soft hover:text-ak-brand" type="button" data-submenu-toggle aria-expanded="false" aria-controls="teacher-accessibility-submenu" aria-label="AI dan Aksesibilitas" title="AI & Aksesibilitas">
-                    <x-icon name="sparkles" class="size-5 shrink-0" /><span class="teacher-nav-label min-w-0 flex-1">AI &amp; Aksesibilitas</span><x-icon name="chevron-right" class="teacher-nav-label size-4 shrink-0" data-chevron />
-                </button>
-                    <ul class="teacher-submenu min-w-0 space-y-1 pl-11 pt-1" id="teacher-accessibility-submenu" hidden>
-                        <li class="min-w-0"><button class="teacher-nav-link flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-left text-sm text-ak-muted" type="button" disabled aria-disabled="true" aria-label="Penyederhanaan Materi, segera hadir"><x-icon name="sparkles" class="size-4 shrink-0" /><span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Penyederhanaan Materi</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span></button></li>
-                        <li class="min-w-0"><button class="teacher-nav-link flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-left text-sm text-ak-muted" type="button" disabled aria-disabled="true" aria-label="Accessibility Checker, segera hadir"><x-icon name="accessibility" class="size-4 shrink-0" /><span class="teacher-submenu-label min-w-0 flex-1"><span class="block break-words">Accessibility Checker</span><span class="teacher-disabled-label block text-[11px]">Segera hadir</span></span></button></li>
-                    </ul>
-                </li>
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand {{ request()->routeIs('teacher.studio') ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('teacher.studio') }}" @if (request()->routeIs('teacher.studio')) aria-current="page" @endif aria-label="Studio Konten Inklusif" title="Studio Konten Inklusif">
+                    <x-icon name="sparkles" class="size-5 shrink-0" /><span class="teacher-nav-label">Studio Konten Inklusif</span>
+                </a></li>
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand {{ $onEvaluations ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('teacher.evaluations.index') }}" @if ($onEvaluations) aria-current="page" @endif aria-label="Evaluasi dan Penilaian" title="Evaluasi dan Penilaian">
                     <x-icon name="clipboard-list" class="size-5 shrink-0" /><span class="teacher-nav-label">Evaluasi &amp; Penilaian</span>
                 </a></li>

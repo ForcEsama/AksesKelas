@@ -20,6 +20,7 @@ import 'student_accessibility_settings_page.dart';
 import 'accessibility_preferences.dart';
 import 'student_accessibility_state.dart';
 import 'student_evaluations_page.dart';
+import 'teacher_studio_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -702,6 +703,14 @@ class _LoginPageState extends State<LoginPage> {
             accessibilityState: _accessibilityState,
             initialDeepLink: widget.initialDeepLink,
           ),
+        );
+      } else if (role == 'teacher' && token != null) {
+        activeScreen = TeacherStudioPage(
+          key: const ValueKey('teacher-studio'),
+          apiBaseUrl: apiBaseUrl,
+          token: token!,
+          onLogout: signOut,
+          client: widget.client,
         );
       } else {
         activeScreen = PopScope(

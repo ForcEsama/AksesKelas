@@ -1207,24 +1207,26 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
                 },
               ),
             if (question['type'] != 'short_answer')
-              for (final option in options)
-                RadioListTile<int>(
-                  contentPadding: EdgeInsets.zero,
-                  value: int.tryParse('${option['id']}') ?? 0,
-                  groupValue: int.tryParse('${answer['selected_option_id']}'),
-                  title: Text('${option['label'] ?? ''}'),
-                  onChanged: canEdit && id != null
-                      ? (value) {
-                          if (value != null) {
-                            question['answer'] = {'selected_option_id': value};
-                            setState(() {});
-                            _queueAnswer(question, {
-                              'selected_option_id': value,
-                            });
-                          }
-                        }
-                      : null,
+              RadioGroup<int>(
+                groupValue: int.tryParse('${answer['selected_option_id']}'),
+                onChanged: (value) {
+                  if (value == null || !canEdit || id == null) return;
+                  question['answer'] = {'selected_option_id': value};
+                  setState(() {});
+                  _queueAnswer(question, {'selected_option_id': value});
+                },
+                child: Column(
+                  children: [
+                    for (final option in options)
+                      RadioListTile<int>(
+                        contentPadding: EdgeInsets.zero,
+                        value: int.tryParse('${option['id']}') ?? 0,
+                        enabled: canEdit && id != null,
+                        title: Text('${option['label'] ?? ''}'),
+                      ),
+                  ],
                 ),
+              ),
           ],
         ),
       ),

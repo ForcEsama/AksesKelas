@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\TeacherClassController;
 use App\Http\Controllers\Api\TeacherDashboardController;
 use App\Http\Controllers\Api\TeacherEngagementController;
 use App\Http\Controllers\Api\TeacherEvaluationController;
+use App\Http\Controllers\Api\TeacherInclusiveStudioController;
 use App\Http\Controllers\Api\TeacherLearningMaterialController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
@@ -177,6 +178,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             // Daftar kelas yang ditugaskan kepada Guru
             Route::get('/classes', [TeacherClassController::class, 'index']);
+            Route::get('/material-mappings', [TeacherClassController::class, 'materialMappings']);
             Route::get('/student-progress', [TeacherEngagementController::class, 'studentProgress']);
             Route::get('/notifications', [TeacherEngagementController::class, 'notifications']);
             Route::post('/notifications/read', [TeacherEngagementController::class, 'markNotificationsRead']);
@@ -206,6 +208,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             Route::get('/materials', [TeacherLearningMaterialController::class, 'index']);
             Route::post('/materials', [TeacherLearningMaterialController::class, 'store']);
+            Route::post('/materials/extract', [TeacherInclusiveStudioController::class, 'extract'])->middleware('throttle:5,1');
+            Route::post('/materials/{material}/simplification', [TeacherInclusiveStudioController::class, 'generate'])->middleware('throttle:5,1');
+            Route::post('/materials/{material}/simplification/{revision}/save', [TeacherInclusiveStudioController::class, 'save']);
+            Route::post('/materials/{material}/simplification/{revision}/approve', [TeacherInclusiveStudioController::class, 'approve']);
+            Route::post('/materials/{material}/accessibility-check', [TeacherInclusiveStudioController::class, 'accessibility']);
             Route::get('/materials/{material}', [TeacherLearningMaterialController::class, 'show']);
             Route::patch('/materials/{material}', [TeacherLearningMaterialController::class, 'update']);
             Route::post('/materials/{material}/publish', [TeacherLearningMaterialController::class, 'publish']);

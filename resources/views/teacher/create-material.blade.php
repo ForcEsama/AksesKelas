@@ -56,6 +56,11 @@
                 <label class="mb-2 block text-sm font-semibold text-ak-navy" for="body">Isi materi <span aria-hidden="true">*</span></label>
                 <textarea class="min-h-48 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 py-2.5 text-sm leading-6 text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="body" name="body" maxlength="200000" aria-required="true" aria-describedby="error-body"></textarea>
                 <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-body" data-field-error="body"></p>
+                <div class="mt-4 border-t border-ak-line pt-4">
+                    <label class="mb-2 block text-sm font-semibold text-ak-navy" for="studio-document">Ekstrak teks dari PDF/DOCX (opsional)</label>
+                    <div class="flex flex-col gap-3 sm:flex-row"><input id="studio-document" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="min-h-11 w-full rounded-lg border border-ak-line bg-ak-surface px-3 py-2 text-sm"><button class="min-h-11 rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" id="studio-extract" type="button">Ekstrak ke isi draft</button></div>
+                    <p class="mt-2 text-sm text-ak-muted" id="studio-extract-status" role="status" aria-live="polite">Dokumen diproses lokal oleh server. PDF scan membutuhkan OCR dan tidak akan ditebak.</p>
+                </div>
             </div>
 
             <div class="hidden" data-format-fields="link">
@@ -89,6 +94,9 @@
     const endpoint = @json(url('/api/teacher/materials'));
     const materialsUrl = @json(route('teacher.materials', ['classId' => $classId]));
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const extractionInput = document.getElementById('studio-document');
+    const extractionButton = document.getElementById('studio-extract');
+    const extractionStatus = document.getElementById('studio-extract-status');
     const createdDraftKey = `akseskelas:teacher-material-created:${@json((string) $classId)}`;
     const fieldErrors = [...document.querySelectorAll('[data-field-error]')];
     const requiredInputs = [form.elements.class_subject_id, form.elements.title, format, body, externalUrl];
@@ -152,6 +160,22 @@
     };
 
     format.addEventListener('change', updateFormatFields);
+    extractionButton.addEventListener('click', async () => {
+        const file = extractionInput.files?.[0];
+        if (!file) { extractionStatus.textContent = 'Pilih file PDF atau DOCX terlebih dahulu.'; return; }
+        extractionButton.disabled = true;
+        extractionStatus.textContent = 'Mengekstrak teks…';
+        const payload = new FormData(); payload.append('document', file);
+        try {
+            const response = await fetch(`${endpoint}/extract`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken }, body: payload });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.message || `Ekstraksi gagal (${response.status}).`);
+            body.value = result.data.text || '';
+            format.value = 'text'; updateFormatFields(); body.dispatchEvent(new Event('input', { bubbles: true }));
+            extractionStatus.textContent = result.data.truncated ? 'Sebagian teks dimasukkan sesuai batas. Periksa sebelum menyimpan draft.' : 'Teks dimasukkan ke isi draft. Tinjau dan koreksi sebelum menyimpan.';
+        } catch (error) { extractionStatus.textContent = error.message || 'Ekstraksi gagal. Isi draft Anda tidak berubah.'; }
+        finally { extractionButton.disabled = false; }
+    });
     form.addEventListener('input', (event) => {
         const name = event.target?.name;
         const field = fieldErrors.find((candidate) => candidate.dataset.fieldError === name);

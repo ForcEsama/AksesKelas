@@ -16,6 +16,7 @@ use App\Http\Controllers\TeacherDashboardPageController;
 use App\Http\Controllers\TeacherEditMaterialPageController;
 use App\Http\Controllers\TeacherEngagementPageController;
 use App\Http\Controllers\TeacherEvaluationsPageController;
+use App\Http\Controllers\TeacherInclusiveStudioPageController;
 use App\Http\Controllers\TeacherMaterialsPageController;
 use App\Http\Controllers\TeacherSubjectsPageController;
 use App\Http\Middleware\ThrottleLoginAttempts;
@@ -45,6 +46,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/mata-pelajaran', TeacherSubjectsPageController::class)
         ->middleware('role:teacher')
         ->name('teacher.subjects');
+    Route::get('/guru/studio-konten', TeacherInclusiveStudioPageController::class)
+        ->middleware('role:teacher')
+        ->name('teacher.studio');
     Route::get('/guru/evaluasi', [TeacherEvaluationsPageController::class, 'index'])
         ->middleware('role:teacher')
         ->name('teacher.evaluations.index');

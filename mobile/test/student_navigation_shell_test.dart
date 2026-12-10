@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:akseskelas_mobile/student_navigation_bar.dart';
 import 'package:akseskelas_mobile/student_navigation_shell.dart';
+import 'package:akseskelas_mobile/student_my_class_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -128,7 +129,12 @@ void main() {
           0,
         );
 
-        await tester.tap(find.text('Kelas Saya').first);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(StudentNavigationBar),
+            matching: find.text('Kelas Saya'),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(
           requestedPaths.where((p) => p.endsWith('/student/my-class')).length,
@@ -170,8 +176,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Kelas Saya').first);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(StudentNavigationBar),
+          matching: find.text('Kelas Saya'),
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(
+        requestedPaths.where((p) => p.endsWith('/student/my-class')).length,
+        1,
+      );
+      expect(find.text('VIII-A'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Matematika'),
+        250,
+        scrollable: find.descendant(
+          of: find.byType(StudentMyClassPage),
+          matching: find.byType(Scrollable),
+        ),
+      );
       expect(find.text('Matematika'), findsOneWidget);
 
       await tester.binding.handlePopRoute();

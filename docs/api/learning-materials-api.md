@@ -52,6 +52,12 @@ Semua route berikut memerlukan `auth:sanctum`, akun aktif, dan role `teacher`.
 | POST | `/api/teacher/materials/{material}/archive` | Arsipkan materi. Materi archived tidak dapat dipublikasikan ulang. |
 | POST | `/api/teacher/materials/{material}/attachments` | Upload multipart dengan field `file`; PDF/image/video saja. |
 | DELETE | `/api/teacher/materials/{material}/attachments/{attachment}` | Soft-delete lampiran yang terkait dengan materi tersebut. |
+| GET | `/api/teacher/material-mappings` | Kelas dan mata pelajaran aktif yang memang ditugaskan kepada Guru untuk pemilihan materi. |
+| POST | `/api/teacher/materials/extract` | Ekstrak teks `document` PDF/DOCX (maksimum konfigurasi 10 MiB); file diproses sementara dan tidak disimpan. PDF scan tanpa OCR menghasilkan 422. |
+| POST | `/api/teacher/materials/{material}/simplification` | Buat revisi AI. Memerlukan `external_processing_approved: true`, konfigurasi provider aktif, materi teks milik Guru, dan throttle 5/menit. Hasil tetap draft. |
+| POST | `/api/teacher/materials/{material}/simplification/{revision}/save` | Simpan hasil tinjauan melalui `simplified_body`; hanya pembuat revisi dan sumber yang masih cocok. |
+| POST | `/api/teacher/materials/{material}/simplification/{revision}/approve` | Persetujuan eksplisit Guru terhadap revisi tertentu; tidak memublikasikan materi secara otomatis. |
+| POST | `/api/teacher/materials/{material}/accessibility-check` | Pemeriksaan deterministik, mengembalikan daftar temuan dan daftar pemeriksaan manusia. Bukan sertifikasi WCAG. |
 
 Teacher dapat melihat metadata materi yang berada dalam kelas kewenangannya. Operasi update, publish, archive, dan attachment hanya untuk materi miliknya.
 
@@ -89,6 +95,14 @@ Tidak ada `user_id`, `class_id`, atau `school_id` yang dapat mengubah identitas 
 ```
 
 Metadata attachment hanya mengirim ID, nama asli, MIME, dan ukuran. `disk` dan `file_path` tidak dikirim. Link eksternal dikembalikan sebagai URL HTTP/HTTPS yang disimpan dan tidak dipanggil oleh backend.
+
+Respons materi Guru dapat menyertakan `inclusive_content` untuk revisi terkini. Respons Siswa hanya menambahkan `simplified_body` jika sumber belum berubah, versi telah disetujui Guru, dan materi berstatus `published`. Materi asli (`body`) selalu dipertahankan. Perubahan pada body membuat revisi lama tidak berlaku melalui pemeriksaan SHA-256 sumber.
+
+### Inclusive Content Studio
+
+Penyederhanaan eksternal dikonfigurasi terpisah dari Edge TTS melalui `INCLUSIVE_STUDIO_AI_ENABLED`, `INCLUSIVE_STUDIO_AI_ENDPOINT`, `INCLUSIVE_STUDIO_AI_API_KEY`, `INCLUSIVE_STUDIO_AI_MODEL`, `INCLUSIVE_STUDIO_AI_TIMEOUT`, `INCLUSIVE_STUDIO_AI_MAX_CHARACTERS`, dan `INCLUSIVE_STUDIO_AI_RPM`. Default provider nonaktif; kredensial hanya dibaca server. Persetujuan checkbox berlaku per request, hanya teks body satu materi yang dikirim, dan tidak mengubah allowlist TTS. Gunakan endpoint provider yang dipercaya dan sesuai kontrak chat-completions JSON. Respons yang tidak valid atau provider gagal tidak mengganti materi.
+
+Dokumen PDF diekstrak melalui `pdftotext` lokal (`PDFTOTEXT_BINARY`); DOCX dibaca dari `word/document.xml` tanpa menjalankan konten. Keduanya melewati validasi MIME/ekstensi, ukuran dan pembatas output, lalu dihapus bersama request. PDF hasil scan tidak mendapat OCR otomatis. Pemeriksaan aksesibilitas mencakup panjang paragraf/kalimat, isi kosong, label tautan sederhana, serta pengingat alt text/caption lampiran; kontras dokumen, ketepatan konten, dan WCAG tetap memerlukan tinjauan manusia.
 
 ## Publikasi dan error
 

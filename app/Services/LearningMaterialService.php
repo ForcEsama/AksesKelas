@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -43,7 +44,7 @@ class LearningMaterialService
             $query->where('status', $filters['status']);
         }
 
-        return $this->paginate($query, $filters);
+        return $this->paginate($query, $filters, teacherId: (int) $teacher->id);
     }
 
     public function studentList(User $student, array $filters): LengthAwarePaginator
@@ -71,7 +72,7 @@ class LearningMaterialService
             $query->whereRaw('1 = 0');
         }
 
-        return $this->paginate($query, $filters);
+        return $this->paginate($query, $filters, forStudent: true);
     }
 
     public function create(User $teacher, array $data): LearningMaterial
@@ -255,11 +256,11 @@ class LearningMaterialService
         return $response;
     }
 
-    public function payload(LearningMaterial $material): array
+    public function payload(LearningMaterial $material, bool $forStudent = false, ?int $teacherId = null): array
     {
         $material->loadMissing(['classSubject.subject:id,code,name', 'attachments' => fn (Relation $query): Relation => $query->orderBy('id')]);
 
-        return [
+        $payload = [
             'id' => $material->id,
             'title' => $material->title,
             'description' => $material->description,
@@ -280,12 +281,39 @@ class LearningMaterialService
                 'file_size' => $file->file_size,
             ])->values()->all(),
         ];
+
+        $revision = null;
+        if (Schema::hasTable('learning_material_revisions')) {
+            $revisionQuery = $material->revisions();
+            if ($forStudent) {
+                $revisionQuery->where('review_status', 'approved')
+                    ->where('source_hash', hash('sha256', (string) $material->body));
+            }
+            $revision = $revisionQuery->first();
+        }
+        if ($revision && hash_equals($revision->source_hash, hash('sha256', (string) $material->body))) {
+            if ($forStudent) {
+                if ($revision->review_status === 'approved' && $material->status === 'published') {
+                    $payload['simplified_body'] = $revision->simplified_body;
+                }
+            } elseif ($teacherId !== null && (int) $revision->generated_by === $teacherId) {
+                $payload['inclusive_content'] = [
+                    'revision_id' => $revision->id,
+                    'revision' => $revision->revision,
+                    'simplified_body' => $revision->simplified_body,
+                    'review_status' => $revision->review_status,
+                    'approved_at' => $revision->approved_at?->toISOString(),
+                ];
+            }
+        }
+
+        return $payload;
     }
 
-    private function paginate(Builder $query, array $filters): LengthAwarePaginator
+    private function paginate(Builder $query, array $filters, bool $forStudent = false, ?int $teacherId = null): LengthAwarePaginator
     {
         $page = $query->paginate((int) ($filters['per_page'] ?? 15));
-        $page->getCollection()->transform(fn (LearningMaterial $material): array => $this->payload($material));
+        $page->getCollection()->transform(fn (LearningMaterial $material): array => $this->payload($material, $forStudent, $teacherId));
 
         return $page;
     }

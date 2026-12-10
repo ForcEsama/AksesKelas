@@ -93,6 +93,25 @@
         </form>
     </div>
 
+    <section id="inclusive-studio" class="mx-auto mb-10 w-full max-w-4xl space-y-5 px-4 sm:px-7 lg:px-10" aria-labelledby="studio-title">
+        <div class="border-t border-ak-line pt-6"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">Studio Konten Inklusif</p><h2 class="mt-1 text-xl font-semibold text-ak-navy" id="studio-title">Tinjau versi sederhana</h2><p class="mt-2 text-sm leading-6 text-ak-muted">Konten asli tetap tersimpan. Persetujuan simplifikasi terpisah dari publikasi materi.</p></div>
+        <div id="studio-actions" class="hidden space-y-4 rounded-xl border border-ak-line bg-ak-surface p-5">
+            <label class="flex gap-3 text-sm leading-6 text-ak-ink"><input id="studio-external-consent" class="mt-1 size-4" type="checkbox"><span>Saya mengizinkan isi materi ini dikirim ke penyedia AI eksternal untuk satu permintaan simplifikasi. Teks asli tidak akan ditimpa.</span></label>
+            <button id="studio-generate" class="min-h-11 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white disabled:opacity-50" type="button">Buat versi AI untuk ditinjau</button>
+            <div id="studio-comparison" class="hidden grid gap-5 lg:grid-cols-2">
+                <div><h3 class="mb-2 font-semibold text-ak-navy">Asli</h3><pre id="studio-original" class="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-ak-paper p-4 text-sm leading-6"></pre></div>
+                <div><label for="studio-simplified" class="mb-2 block font-semibold text-ak-navy">Hasil simplifikasi — dapat diedit</label><textarea id="studio-simplified" class="min-h-64 w-full rounded-lg border border-ak-line p-3 text-sm leading-6" maxlength="200000"></textarea></div>
+            </div>
+            <article id="studio-student-preview" class="hidden border-t border-ak-line pt-4" aria-label="Pratinjau isi untuk Siswa"><h3 class="font-semibold text-ak-navy">Pratinjau baca Siswa · Mode Sederhana</h3><p class="mt-1 text-xs text-ak-muted">Konten akan tersedia setelah Guru menyetujui versi dan materi terbit.</p><div id="studio-preview-body" class="mt-3 max-w-[65ch] whitespace-pre-wrap text-base leading-7 text-ak-ink"></div></article>
+            <p id="studio-status" class="text-sm" role="status" aria-live="polite"></p>
+            <div class="flex flex-wrap gap-3">
+                <button id="studio-check" class="min-h-11 rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand" type="button">Periksa aksesibilitas</button>
+                <button id="studio-save" class="hidden min-h-11 rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand" type="button">Simpan tinjauan</button>
+                <button id="studio-approve" class="hidden min-h-11 rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white" type="button">Setujui versi</button>
+            </div>
+        </div>
+    </section>
+
     <dialog id="material-lifecycle-dialog" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-ak-line bg-ak-surface p-0 text-ak-navy shadow-xl backdrop:bg-ak-navy/40" aria-labelledby="lifecycle-dialog-title" aria-describedby="lifecycle-dialog-description">
         <div class="space-y-4 p-6">
             <div>
@@ -119,6 +138,19 @@
     const materialsUrl = @json(route('teacher.materials', ['classId' => $classId]));
     const loginUrl = @json(route('login'));
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const studioActions = document.getElementById('studio-actions');
+    const studioConsent = document.getElementById('studio-external-consent');
+    const studioGenerate = document.getElementById('studio-generate');
+    const studioComparison = document.getElementById('studio-comparison');
+    const studioPreview = document.getElementById('studio-student-preview');
+    const studioPreviewBody = document.getElementById('studio-preview-body');
+    const studioOriginal = document.getElementById('studio-original');
+    const studioSimplified = document.getElementById('studio-simplified');
+    const studioStatus = document.getElementById('studio-status');
+    const studioSave = document.getElementById('studio-save');
+    const studioApprove = document.getElementById('studio-approve');
+    const studioCheck = document.getElementById('studio-check');
+    let studioRevisionId = null;
     const loadState = document.getElementById('material-load-state');
     const form = document.getElementById('teacher-edit-material-form');
     const message = document.getElementById('form-message');
@@ -299,6 +331,17 @@
         loadState.classList.add('hidden');
         form.classList.remove('hidden');
         form.removeAttribute('aria-busy');
+        studioActions.classList.toggle('hidden', original.content_type !== 'text' || original.status === 'archived');
+        const revision = material.inclusive_content;
+        studioRevisionId = revision?.revision_id ?? null;
+        studioOriginal.textContent = original.body;
+        studioSimplified.value = revision?.simplified_body ?? '';
+        studioComparison.classList.toggle('hidden', !studioRevisionId);
+        studioPreview.classList.toggle('hidden', !studioRevisionId);
+        studioPreviewBody.textContent = revision?.simplified_body ?? '';
+        studioSave.classList.toggle('hidden', !studioRevisionId || revision?.review_status === 'approved');
+        studioApprove.classList.toggle('hidden', !studioRevisionId || revision?.review_status === 'approved');
+        studioStatus.textContent = revision ? `Status tinjauan: ${revision.review_status}.` : 'Belum ada hasil simplifikasi yang disimpan.';
     };
 
     const isPublishableByCurrentData = () => {
@@ -633,6 +676,43 @@
         if (!changingStatus) pendingStatusAction = null;
     });
     lifecycleConfirm.addEventListener('click', submitLifecycleAction);
+
+    const studioRequest = async (path, payload = {}) => {
+        const response = await fetch(`${detailEndpoint}/${path}`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken }, body: JSON.stringify(payload) });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || `Permintaan Studio gagal (${response.status}).`);
+        return result.data;
+    };
+
+    studioGenerate.addEventListener('click', async () => {
+        if (!studioConsent.checked) { studioStatus.textContent = 'Setujui pemrosesan eksternal untuk permintaan ini terlebih dahulu.'; return; }
+        if (body.value !== original?.body) { studioStatus.textContent = 'Simpan perubahan konten asli sebelum meminta simplifikasi agar sumbernya jelas.'; return; }
+        studioGenerate.disabled = true; studioStatus.textContent = 'Meminta draft simplifikasi…';
+        try {
+            const revision = await studioRequest('simplification', { external_processing_approved: true });
+            studioRevisionId = revision.id; studioOriginal.textContent = original.body; studioSimplified.value = revision.simplified_body;
+            studioComparison.classList.remove('hidden'); studioSave.classList.remove('hidden'); studioApprove.classList.remove('hidden');
+            studioPreview.classList.remove('hidden'); studioPreviewBody.textContent = revision.simplified_body || '';
+            studioStatus.textContent = 'Draft AI siap. Tinjau dan edit sebelum menyimpan atau menyetujui.';
+            studioConsent.checked = false;
+        } catch (error) { studioStatus.textContent = error.message; }
+        finally { studioGenerate.disabled = false; }
+    });
+    studioSave.addEventListener('click', async () => {
+        if (!studioRevisionId) return;
+        try { const revision = await studioRequest(`simplification/${studioRevisionId}/save`, { simplified_body: studioSimplified.value }); studioStatus.textContent = `Tinjauan tersimpan (${revision.review_status}).`; }
+        catch (error) { studioStatus.textContent = error.message; }
+    });
+    studioSimplified.addEventListener('input', () => { studioPreviewBody.textContent = studioSimplified.value; });
+    studioApprove.addEventListener('click', async () => {
+        if (!studioRevisionId) return;
+        try { await studioRequest(`simplification/${studioRevisionId}/approve`); studioStatus.textContent = original.status === 'published' ? 'Versi disetujui. Siswa dapat melihatnya pada Mode Sederhana.' : 'Versi disetujui. Publikasikan materi melalui tombol Publikasikan di atas agar tersedia untuk Siswa.'; studioApprove.classList.add('hidden'); studioSave.classList.add('hidden'); }
+        catch (error) { studioStatus.textContent = error.message; }
+    });
+    studioCheck.addEventListener('click', async () => {
+        try { const result = await studioRequest('accessibility-check'); const findings = result.findings || []; studioStatus.textContent = findings.length ? `Pemeriksaan otomatis menemukan ${findings.length} hal: ${findings.map((item) => `${item.severity} — ${item.title}`).join('; ')}. Tinjauan manusia tetap diperlukan.` : 'Tidak ada temuan otomatis pada pemeriksaan ini. Ini bukan sertifikasi WCAG; tinjauan manusia tetap diperlukan.'; }
+        catch (error) { studioStatus.textContent = error.message; }
+    });
 
     loadMaterial();
 })();

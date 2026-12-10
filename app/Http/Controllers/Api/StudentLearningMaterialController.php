@@ -42,7 +42,7 @@ class StudentLearningMaterialController extends Controller
             return ApiResponse::error($exception->getMessage(), 409);
         }
 
-        $payload = $materials->payload($material);
+        $payload = $materials->payload($material, forStudent: true);
         $userId = $request->user()?->id;
 
         if ($userId !== null) {

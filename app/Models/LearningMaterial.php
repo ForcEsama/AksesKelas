@@ -49,4 +49,9 @@ class LearningMaterial extends Model
     {
         return $this->hasMany(LearningMaterialAttachment::class);
     }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(LearningMaterialRevision::class)->orderByDesc('revision');
+    }
 }

@@ -216,7 +216,11 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
       final preferences =
           StudentAccessibilityScope.maybeOf(context)?.preferences ??
           AccessibilityPreferences.defaults();
-      final hasSimplified = parsedBody?.hasSimplified ?? false;
+      final hasApprovedSimplification =
+          material['simplified_body'] is String &&
+          (material['simplified_body'] as String).trim().isNotEmpty;
+      final hasSimplified =
+          hasApprovedSimplification || (parsedBody?.hasSimplified ?? false);
       final hasVisual =
           parsedBody?.video != null ||
           (parsedBody?.hasVisualNotes ?? false) ||
@@ -698,7 +702,11 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         .toList();
     final parsed = _parsedBody;
     final video = parsed?.video;
-    final hasSimplified = parsed?.hasSimplified ?? false;
+    final approvedSimplification = material['simplified_body'] is String
+        ? (material['simplified_body'] as String).trim()
+        : '';
+    final hasSimplified =
+        approvedSimplification.isNotEmpty || (parsed?.hasSimplified ?? false);
     final hasVisual =
         video != null ||
         (parsed?.hasVisualNotes ?? false) ||
@@ -909,6 +917,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           contentType: contentType,
           attachments: attachments,
           audioSpeed: preferences.audioPlaybackSpeed,
+          simplifiedBody: approvedSimplification,
         ),
         const SizedBox(height: 24),
       ],
@@ -924,10 +933,25 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     required String contentType,
     required List<Map<String, dynamic>> attachments,
     required double audioSpeed,
+    required String simplifiedBody,
   }) {
+    final approvedSimplification = simplifiedBody;
     final sections = parsed?.sections;
 
     if (_activeMode == _MaterialLearningMode.simplified) {
+      if (approvedSimplification.isNotEmpty) {
+        return [
+          EditorialSectionBlock(
+            index: '01',
+            kicker: 'Versi disetujui Guru',
+            title: 'Mode Sederhana',
+            child: EditorialProseBlocks(
+              text: approvedSimplification,
+              onSelectedText: _captureSelectedText,
+            ),
+          ),
+        ];
+      }
       if (sections == null || !(parsed?.hasSimplified ?? false)) {
         return const [
           Padding(
@@ -1006,24 +1030,31 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
     }
 
     if (_activeMode == _MaterialLearningMode.audio) {
-      final readableSections = <String, String>{
-        if (sections != null)
-          for (final entry in sections.entries)
-            if (entry.key != 'VIDEO PEMBELAJARAN' &&
-                entry.value.trim().isNotEmpty)
-              entry.key.replaceAll('&', 'dan'): entry.value,
-        if (sections == null && body.trim().isNotEmpty) 'Isi materi': body,
-      };
-      final readableBody = sections == null
+      final readableSections = approvedSimplification.isNotEmpty
+          ? <String, String>{'Versi sederhana': approvedSimplification}
+          : <String, String>{
+              if (sections != null)
+                for (final entry in sections.entries)
+                  if (entry.key != 'VIDEO PEMBELAJARAN' &&
+                      entry.value.trim().isNotEmpty)
+                    entry.key.replaceAll('&', 'dan'): entry.value,
+              if (sections == null && body.trim().isNotEmpty)
+                'Isi materi': body,
+            };
+      final readableBody = approvedSimplification.isNotEmpty
+          ? approvedSimplification
+          : sections == null
           ? body
           : readableSections.entries
                 .map((entry) => '${entry.key}. ${entry.value}')
                 .join('\n\n');
-      final fullText =
-          [material['title']?.toString(), description, readableBody]
-              .whereType<String>()
-              .where((part) => part.trim().isNotEmpty)
-              .join('\n\n');
+      final spokenBody = approvedSimplification.isNotEmpty
+          ? approvedSimplification
+          : readableBody;
+      final fullText = [material['title']?.toString(), description, spokenBody]
+          .whereType<String>()
+          .where((part) => part.trim().isNotEmpty)
+          .join('\n\n');
       return [
         EditorialSectionBlock(
           index: '01',

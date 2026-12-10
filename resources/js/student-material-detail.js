@@ -382,12 +382,16 @@ if (!detailRoot) return;
 
     function renderModePanel(material, sections, video, activeMode, ttsSupported) {
         const attachments = Array.isArray(material.attachments) ? material.attachments : [];
-        const hasSimplified = Boolean(sections && sections['MODE SEDERHANA']);
+        const approvedSimplification = typeof material.simplified_body === 'string' ? material.simplified_body.trim() : '';
+        const hasSimplified = Boolean(approvedSimplification || (sections && sections['MODE SEDERHANA']));
         const hasVisualNotes = Boolean(sections && sections['SARAN VISUAL & MEDIA']);
 
         if (activeMode === 'simplified') {
             if (!hasSimplified) {
                 return `<section class="border-b border-ak-line py-9"><p class="text-sm leading-6 text-ak-muted">Versi ringkas (Mode Sederhana) belum tersedia untuk materi ini.</p></section>`;
+            }
+            if (approvedSimplification) {
+                return editorialRow('01', 'Versi disetujui Guru', 'Mode Sederhana', `<div class="materials-detail-text max-w-[65ch] space-y-5 text-base leading-8 text-ak-ink">${renderEditorialBlocks(approvedSimplification)}</div>`);
             }
             let idx = 1;
             let html = editorialRow(
@@ -486,7 +490,9 @@ if (!detailRoot) return;
     }
 
     function buildSpeechText(material, sections) {
-        const body = sections
+        const body = typeof material.simplified_body === 'string' && material.simplified_body.trim()
+            ? material.simplified_body
+            : sections
             ? Object.entries(sections)
                 .filter(([key]) => key !== 'VIDEO PEMBELAJARAN')
                 .map(([key, value]) => `${key.replaceAll('&', 'dan')}. ${value}`)
@@ -520,7 +526,7 @@ if (!detailRoot) return;
         const typeLabel = typeLabels[material.content_type] || 'Materi';
         const sections = material.content_type === 'text' ? parseStructuredBody(material.body) : null;
         const video = sections ? parseVideoSection(sections['VIDEO PEMBELAJARAN']) : null;
-        const hasSimplified = Boolean(sections && sections['MODE SEDERHANA']);
+        const hasSimplified = Boolean((typeof material.simplified_body === 'string' && material.simplified_body.trim()) || (sections && sections['MODE SEDERHANA']));
         const hasVisual = Boolean(video || (sections && sections['SARAN VISUAL & MEDIA']) || (Array.isArray(material.attachments) && material.attachments.length));
         const readableBodyAvailable = sections
             ? Object.entries(sections).some(([key, value]) => key !== 'VIDEO PEMBELAJARAN' && value.trim())

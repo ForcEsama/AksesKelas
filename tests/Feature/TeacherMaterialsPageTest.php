@@ -47,6 +47,26 @@ class TeacherMaterialsPageTest extends TestCase
         $this->assertContains('role:teacher', $middleware);
     }
 
+    public function test_inclusive_studio_page_is_teacher_only_and_handles_no_assignments(): void
+    {
+        $route = Route::getRoutes()->getByName('teacher.studio');
+        $this->assertNotNull($route);
+        $middleware = $route->gatherMiddleware();
+        $this->assertContains('auth', $middleware);
+        $this->assertContains('active', $middleware);
+        $this->assertContains('role:teacher', $middleware);
+        $this->get(route('teacher.studio'))->assertRedirect(route('login'));
+
+        $schoolId = $this->prepareTeacherScope();
+        $this->withoutMiddleware();
+        $this->actingAs(new User(['name' => 'Guru Uji', 'school_id' => $schoolId]), 'web');
+        $this->get(route('teacher.studio'))
+            ->assertOk()
+            ->assertSee('Studio Konten Inklusif')
+            ->assertSee('Belum ada penugasan kelas')
+            ->assertDontSee('Kelas contoh');
+    }
+
     public function test_teacher_materials_page_requires_authentication_active_account_and_teacher_role(): void
     {
         $route = Route::getRoutes()->getByName('teacher.materials');
@@ -102,9 +122,8 @@ class TeacherMaterialsPageTest extends TestCase
 
         foreach ([
             'UTAMA', 'Ringkasan', 'PEMBELAJARAN', 'Kelas Saya', 'Materi Pembelajaran',
-            'Semua Materi', 'Buat Materi', 'Draf', 'Materi Terbit', 'AI & Aksesibilitas',
-            'Penyederhanaan Materi', 'Accessibility Checker', 'Mata Pelajaran',
-            'Evaluasi & Penilaian', 'Perkembangan Siswa', 'Notifikasi', 'Profil', 'Segera hadir',
+            'Semua Materi', 'Buat Materi', 'Draf', 'Materi Terbit', 'Studio Konten Inklusif', 'Mata Pelajaran',
+            'Evaluasi & Penilaian', 'Perkembangan Siswa', 'Notifikasi', 'Profil',
         ] as $label) {
             $response->assertSee($label);
         }
@@ -113,13 +132,12 @@ class TeacherMaterialsPageTest extends TestCase
         $this->assertCount(1, $activeLinks[1]);
         $this->assertSame('Semua Materi', trim(html_entity_decode(strip_tags($activeLinks[1][0]))));
         $this->assertStringContainsString('aria-controls="teacher-materials-submenu"', $html);
-        $this->assertStringContainsString('aria-controls="teacher-accessibility-submenu"', $html);
+        $this->assertStringContainsString('href="'.route('teacher.studio').'"', $html);
         $this->assertStringContainsString('data-sidebar-collapse', $html);
         $this->assertStringContainsString('data-sidebar-open', $html);
         $this->assertStringNotContainsString('href="#"', $html);
         $this->assertStringContainsString('href="'.route('teacher.classes').'"', $html);
-        $this->assertSame(2, substr_count($html, 'type="button" disabled'));
-        $this->assertSame(2, substr_count($html, 'Segera hadir</span>'));
+        $this->assertStringNotContainsString('teacher-accessibility-submenu', $html);
         $logoutAction = 'action="'.route('logout').'"';
         $this->assertSame(1, substr_count($html, $logoutAction));
         $this->assertStringContainsString('method="POST" '.$logoutAction, $html);

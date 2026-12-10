@@ -67,6 +67,52 @@ class LearningMaterialsApiTest extends TestCase
             ->assertJsonPath('data.data.0.id', $material->id);
     }
 
+    public function test_approved_simplification_is_student_visible_only_for_unchanged_published_source(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'published');
+        $original = $material->body;
+
+        $this->actingAs($student, 'sanctum')->getJson('/api/student/materials/'.$material->id)
+            ->assertOk()->assertJsonPath('data.body', $original)->assertJsonMissingPath('data.simplified_body');
+
+        DB::table('learning_material_revisions')->insert([
+            'learning_material_id' => $material->id, 'revision' => 1, 'source_body' => $original,
+            'source_hash' => hash('sha256', $original), 'simplified_body' => 'Versi sederhana untuk murid.',
+            'review_status' => 'approved', 'generated_by' => $teacher->id, 'approved_by' => $teacher->id,
+            'approved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($student, 'sanctum')->getJson('/api/student/materials/'.$material->id)
+            ->assertOk()->assertJsonPath('data.body', $original)
+            ->assertJsonPath('data.simplified_body', 'Versi sederhana untuk murid.');
+
+        $material->update(['body' => 'Isi asli telah diubah.']);
+        $this->actingAs($student, 'sanctum')->getJson('/api/student/materials/'.$material->id)
+            ->assertOk()->assertJsonPath('data.body', 'Isi asli telah diubah.')
+            ->assertJsonMissingPath('data.simplified_body');
+    }
+
+    public function test_teacher_accessibility_checker_and_unconfigured_ai_return_honest_states(): void
+    {
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $material = $this->createMaterial($teacher, 'draft');
+
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/materials/'.$material->id.'/accessibility-check')
+            ->assertOk()->assertJsonPath('data.automated', true)->assertJsonPath('data.human_review_required.0', 'kontras warna pada dokumen');
+
+        config(['inclusive_studio.ai.enabled' => false]);
+        $this->actingAs($teacher, 'sanctum')->postJson('/api/teacher/materials/'.$material->id.'/simplification', [
+            'external_processing_approved' => true,
+        ])->assertServiceUnavailable();
+        $this->assertSame('Isi pembelajaran.', $material->fresh()->body);
+        $this->assertDatabaseCount('learning_material_revisions', 0);
+    }
+
     public function test_teacher_evaluation_api_scopes_list_to_active_mappings_and_supports_draft_creation(): void
     {
         $teacher = $this->makeUser('teacher', $this->schoolId);
@@ -1804,6 +1850,20 @@ class LearningMaterialsApiTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+        Schema::create('learning_material_revisions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('learning_material_id');
+            $table->unsignedInteger('revision')->default(1);
+            $table->longText('source_body');
+            $table->char('source_hash', 64);
+            $table->longText('simplified_body')->nullable();
+            $table->string('review_status', 24)->default('draft');
+            $table->unsignedBigInteger('generated_by')->nullable();
+            $table->unsignedBigInteger('approved_by')->nullable();
+            $table->timestamp('approved_at')->nullable();
+            $table->timestamps();
+            $table->unique(['learning_material_id', 'revision']);
+        });
         Schema::create('personal_access_tokens', function (Blueprint $table): void {
             $table->id();
             $table->morphs('tokenable');
@@ -1841,7 +1901,7 @@ class LearningMaterialsApiTest extends TestCase
         foreach ([
             'evaluation_answers', 'evaluation_attempts', 'evaluation_question_attachments',
             'evaluation_question_options', 'evaluation_questions', 'evaluations',
-            'learning_material_attachments', 'learning_materials', 'class_subjects', 'subjects',
+            'learning_material_revisions', 'learning_material_attachments', 'learning_materials', 'class_subjects', 'subjects',
             'class_members', 'classes', 'academic_years', 'user_roles', 'roles',
             'accessibility_preferences', 'users',
             'schools', 'personal_access_tokens',
