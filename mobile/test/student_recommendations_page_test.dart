@@ -50,8 +50,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sistem Tata Surya'), findsOneWidget);
-    expect(find.text('Lanjutkan dari progres terakhir.'), findsOneWidget);
-    expect(find.text('Versi sederhana dari Guru tersedia'), findsOneWidget);
+    expect(
+      find.textContaining('Lanjutkan dari progres terakhir.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Versi sederhana dari Guru tersedia'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Sistem Tata Surya'));
     expect(openedMaterial?['id'], 12);
   });

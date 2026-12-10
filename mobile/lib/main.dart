@@ -837,9 +837,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   bool loading = true;
   bool online = true;
 
-  Uri get dashboardUri => Uri.parse(
-    '${_apiRoot}/student/dashboard',
-  );
+  Uri get dashboardUri => Uri.parse('$_apiRoot/student/dashboard');
 
   Uri get illustrationUri {
     final root = widget.apiRoot
@@ -1018,20 +1016,27 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Future<void> _loadRecommendations() async {
     final client = widget.client ?? http.Client();
     try {
-      final response = await client.get(
-        Uri.parse('$_apiRoot/student/recommendations'),
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': 'Bearer ${widget.token}',
-        },
-      ).timeout(const Duration(seconds: 15));
+      final response = await client
+          .get(
+            Uri.parse('$_apiRoot/student/recommendations'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${widget.token}',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode == 401 && widget.onSessionInvalid != null) {
         await widget.onSessionInvalid!();
         return;
       }
       if (response.statusCode != 200) return;
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      if (mounted) setState(() => recommendationsData = body['data'] as Map<String, dynamic>? ?? {});
+      if (mounted) {
+        setState(
+          () =>
+              recommendationsData = body['data'] as Map<String, dynamic>? ?? {},
+        );
+      }
     } catch (_) {
       // Dashboard and material reading remain available when recommendations cannot load.
     } finally {
@@ -1040,15 +1045,20 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   void _openRecommendations() {
-    Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => StudentRecommendationsPage(
-        token: widget.token,
-        endpoint: Uri.parse('$_apiRoot/student/recommendations'),
-        onSessionInvalid: widget.onSessionInvalid,
-        client: widget.client,
-        onOpenMaterial: (material) => _openMaterial(material, dashboard?['class'] as Map<String, dynamic>?),
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => StudentRecommendationsPage(
+          token: widget.token,
+          endpoint: Uri.parse('$_apiRoot/student/recommendations'),
+          onSessionInvalid: widget.onSessionInvalid,
+          client: widget.client,
+          onOpenMaterial: (material) => _openMaterial(
+            material,
+            dashboard?['class'] as Map<String, dynamic>?,
+          ),
+        ),
       ),
-    ));
+    );
   }
 
   Future<void> loadDashboard() async {
@@ -1146,11 +1156,20 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
         (dashboard?['upcoming_tasks']?['items'] as List? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList();
-    final recommendationSections = recommendationsData?['sections'] as Map? ?? {};
+    final recommendationSections =
+        recommendationsData?['sections'] as Map? ?? {};
     final recommendations = <Map<String, dynamic>>[];
     final recommendationIds = <Object?>{};
-    for (final key in const ['continue_learning', 'recently_published', 'recommended', 'simplified', 'bookmarked']) {
-      for (final item in (recommendationSections[key] as List? ?? []).whereType<Map<String, dynamic>>()) {
+    for (final key in const [
+      'continue_learning',
+      'recently_published',
+      'recommended',
+      'simplified',
+      'bookmarked',
+    ]) {
+      for (final item
+          in (recommendationSections[key] as List? ?? [])
+              .whereType<Map<String, dynamic>>()) {
         if (recommendationIds.add(item['id'])) recommendations.add(item);
         if (recommendations.length == 3) break;
       }
@@ -1328,7 +1347,9 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               const SizedBox(height: 22),
               _SectionTitle(
                 title: 'Rekomendasi Belajar',
-                trailing: recommendations.isEmpty ? 'Lihat semua' : '${recommendations.length} materi · Lihat semua',
+                trailing: recommendations.isEmpty
+                    ? 'Lihat semua'
+                    : '${recommendations.length} materi · Lihat semua',
               ),
               const SizedBox(height: 8),
               if (recommendations.isEmpty && recommendationsData == null)
@@ -1337,7 +1358,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                   text: 'Rekomendasi belum dapat dimuat. Tarik layar ke bawah untuk mencoba lagi.',
                 )
               else if (recommendations.isEmpty)
-                const _EmptyCard(icon: AppIconName.sparkles, text: 'Belum ada materi untuk disarankan pada kelas aktif Anda.')
+                const _EmptyCard(
+                  icon: AppIconName.sparkles,
+                  text: 'Belum ada materi untuk disarankan pada kelas aktif Anda.',
+                )
               else
                 _DashboardListCard(
                   items: [
@@ -1347,7 +1371,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                             (item['subject_name'] as String?) ??
                             'Mata pelajaran',
                         title: (item['title'] as String?) ?? 'Materi',
-                        badge: (item['reason'] as String?) ?? 'Materi kelas aktif',
+                        badge:
+                            (item['reason'] as String?) ?? 'Materi kelas aktif',
                         onTap: () => _openMaterial(item, classInfo),
                       ),
                   ],
