@@ -6,7 +6,7 @@ use App\Exceptions\SessionRevocationUnavailable;
 use App\Http\Controllers\Controller;
 use App\Models\School;
 use App\Models\User;
-use App\Services\AccountAccessRevoker;
+use App\Services\AdminAccountAccessService;
 use App\Services\RoleAssignmentService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -169,7 +169,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function destroy(User $student, AccountAccessRevoker $accessRevoker)
+    public function destroy(Request $request, User $student, AdminAccountAccessService $access)
     {
         if (! $student->hasRole('student')) {
             return response()->json([
@@ -177,28 +177,10 @@ class StudentController extends Controller
             ], 404);
         }
 
-        if (! $student->is_active) {
-            return response()->json([
-                'message' => 'Akun Siswa sudah tidak aktif.',
-            ], 422);
-        }
-
-        try {
-            DB::transaction(function () use ($student, $accessRevoker): void {
-                $locked = User::query()->lockForUpdate()->findOrFail($student->id);
-                $locked->update(['is_active' => false]);
-                $accessRevoker->revoke($locked);
-            });
-        } catch (SessionRevocationUnavailable $exception) {
-            return ApiResponse::error($exception->getMessage(), 409);
-        }
-
-        return response()->json([
-            'message' => 'Akun Siswa berhasil dinonaktifkan.',
-        ]);
+        return $this->changeAccess($request, $student, false, $access);
     }
 
-    public function activate(User $student, AccountAccessRevoker $accessRevoker)
+    public function activate(Request $request, User $student, AdminAccountAccessService $access)
     {
         if (! $student->hasRole('student')) {
             return response()->json([
@@ -206,25 +188,23 @@ class StudentController extends Controller
             ], 404);
         }
 
-        if ($student->is_active) {
-            return response()->json([
-                'message' => 'Akun Siswa sudah aktif.',
-            ], 422);
-        }
+        return $this->changeAccess($request, $student, true, $access);
+    }
+
+    private function changeAccess(Request $request, User $student, bool $active, AdminAccountAccessService $access)
+    {
+        $data = $request->validate([
+            'reason_code' => ['required', 'string', 'in:POLICY_REVIEW,REQUESTED_REACTIVATION'],
+            'confirmed' => ['required', 'accepted'],
+            'step_up_grant' => ['required', 'string', 'size:64'],
+        ]);
 
         try {
-            DB::transaction(function () use ($student, $accessRevoker): void {
-                $locked = User::query()->lockForUpdate()->findOrFail($student->id);
-                $accessRevoker->revoke($locked);
-                $locked->update(['is_active' => true]);
-            });
+            $updated = $access->change($request, $student, 'student', $active, $data['reason_code'], $data['step_up_grant']);
         } catch (SessionRevocationUnavailable $exception) {
             return ApiResponse::error($exception->getMessage(), 409);
         }
 
-        return response()->json([
-            'message' => 'Akun Siswa berhasil diaktifkan.',
-            'data' => $student->fresh(),
-        ]);
+        return ApiResponse::success($active ? 'Akun Siswa berhasil diaktifkan.' : 'Akun Siswa berhasil dinonaktifkan.', $updated);
     }
 }

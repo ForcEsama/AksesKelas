@@ -719,7 +719,7 @@ class StudentMyClassApiTest extends TestCase
         ]);
     }
 
-    public function test_deactivation_and_reactivation_revoke_tokens_and_website_sessions(): void
+    public function test_deactivation_and_reactivation_reject_legacy_calls_without_step_up(): void
     {
         config([
             'session.driver' => 'database',
@@ -740,11 +740,13 @@ class StudentMyClassApiTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson('/api/admin/students/'.$student->id.'/deactivate')
-            ->assertOk();
+            ->assertStatus(503);
 
-        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $student->id]);
-        $this->assertDatabaseMissing('sessions', ['user_id' => $student->id]);
+        $this->assertTrue((bool) $student->fresh()->is_active);
+        $this->assertDatabaseHas('personal_access_tokens', ['tokenable_id' => $student->id]);
+        $this->assertDatabaseHas('sessions', ['user_id' => $student->id]);
 
+        DB::table('users')->where('id', $student->id)->update(['is_active' => false]);
         $student->createToken('stale-test-only-token');
         DB::table('sessions')->insert([
             'id' => Str::random(40),
@@ -755,10 +757,11 @@ class StudentMyClassApiTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson('/api/admin/students/'.$student->id.'/activate')
-            ->assertOk();
+            ->assertStatus(503);
 
-        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $student->id]);
-        $this->assertDatabaseMissing('sessions', ['user_id' => $student->id]);
+        $this->assertFalse((bool) $student->fresh()->is_active);
+        $this->assertSame(2, DB::table('personal_access_tokens')->where('tokenable_id', $student->id)->count());
+        $this->assertSame(2, DB::table('sessions')->where('user_id', $student->id)->count());
     }
 
     private function createTestTables(): void

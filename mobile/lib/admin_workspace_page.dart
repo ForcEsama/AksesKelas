@@ -935,6 +935,13 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                   name: active ? AppIconName.close : AppIconName.check,
                 ),
               ),
+            if (canManage && isYear && item['is_current'] != true)
+              TextButton(
+                onPressed: _busy || !active
+                    ? null
+                    : () => _switchAcademicYear(item),
+                child: const Text('Jadikan berjalan'),
+              ),
             IconButton(
               tooltip: 'Lihat detail',
               onPressed: () => _openDetail(detailPath, item),
@@ -1990,6 +1997,10 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         : _section == 'subjects'
         ? 'mata pelajaran'
         : 'tahun ajaran';
+    if (_section == 'students' || _section == 'teachers') {
+      await _changeUserAccess(item, active);
+      return;
+    }
     final approved = await _confirm(
       active ? 'Nonaktifkan $kind?' : 'Aktifkan kembali $kind?',
       active
@@ -2024,6 +2035,256 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     } catch (error) {
       _showMessage(error.toString(), error: true);
     } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changeUserAccess(
+    Map<String, dynamic> item,
+    bool wasActive,
+  ) async {
+    final passwordController = TextEditingController();
+    final codeController = TextEditingController();
+    var confirmed = false;
+    final active = !wasActive;
+    final reasonCode = wasActive ? 'POLICY_REVIEW' : 'REQUESTED_REACTIVATION';
+    try {
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(active ? 'Aktifkan kembali akun' : 'Nonaktifkan akun'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Token dan sesi Website yang didukung akan dicabut bersama perubahan status.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: const InputDecoration(
+                      labelText: 'Kata sandi saat ini',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codeController,
+                    keyboardType: TextInputType.number,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    decoration: const InputDecoration(
+                      labelText: 'Kode authenticator terbaru',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: confirmed,
+                    title: const Text(
+                      'Saya mengonfirmasi perubahan akses akun ini.',
+                    ),
+                    onChanged: (value) =>
+                        setDialogState(() => confirmed = value ?? false),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: confirmed
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
+                child: const Text('Verifikasi dan ubah akses'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (approved != true) return;
+      if (passwordController.text.isEmpty || codeController.text.length < 6) {
+        _showMessage(
+          'Masukkan kata sandi dan kode authenticator yang valid.',
+          error: true,
+        );
+        return;
+      }
+      setState(() => _busy = true);
+      final role = _section == 'students' ? 'student' : 'teacher';
+      final parameters = {'confirmed': true, 'reason_code': reasonCode};
+      final grantResponse = await _api.request(
+        'POST',
+        'security/step-up',
+        body: {
+          'action': 'user_access.${active ? 'activate' : 'deactivate'}',
+          'target_type': 'user',
+          'target_id': '${item['id']}',
+          'parameters': parameters,
+          'reason': reasonCode,
+          'password': passwordController.text,
+          'code': codeController.text,
+        },
+      );
+      passwordController.clear();
+      codeController.clear();
+      final grant = _map(grantResponse['data'])['grant'];
+      await _api.request(
+        'PATCH',
+        '$role/${item['id']}/${active ? 'activate' : 'deactivate'}',
+        body: {...parameters, 'step_up_grant': grant},
+      );
+      _showMessage('Status akun berhasil diperbarui.');
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      passwordController.clear();
+      codeController.clear();
+      passwordController.dispose();
+      codeController.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _switchAcademicYear(Map<String, dynamic> item) async {
+    final id = item['id'];
+    final passwordController = TextEditingController();
+    final codeController = TextEditingController();
+    var reasonCode = 'NEW_ACADEMIC_PERIOD';
+    try {
+      final previewResponse = await _api.request(
+        'GET',
+        'academic-years/$id/switch-preview',
+      );
+      final preview = _map(previewResponse['data']);
+      final current = _map(preview['current']);
+      final target = _map(preview['target']);
+      if (!mounted) return;
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Ganti tahun ajaran berjalan'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tahun berjalan: ${current['name'] ?? 'Belum ditetapkan'} · ${current['classes'] ?? 0} kelas · ${current['memberships'] ?? 0} keanggotaan',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tahun tujuan: ${target['name'] ?? item['name']} · ${target['classes'] ?? 0} kelas · ${target['memberships'] ?? 0} keanggotaan',
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: reasonCode,
+                    decoration: const InputDecoration(
+                      labelText: 'Alasan perubahan',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'NEW_ACADEMIC_PERIOD',
+                        child: Text('Memasuki periode akademik baru'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'CORRECT_SELECTION',
+                        child: Text('Memperbaiki pilihan tahun berjalan'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => reasonCode = value ?? reasonCode),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passwordController,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: const InputDecoration(
+                      labelText: 'Kata sandi saat ini',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codeController,
+                    keyboardType: TextInputType.number,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    decoration: const InputDecoration(
+                      labelText: 'Kode authenticator terbaru',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Riwayat kelas dan keanggotaan tetap dipertahankan.',
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Verifikasi dan ganti'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (approved != true) return;
+      if (passwordController.text.isEmpty || codeController.text.length < 6) {
+        _showMessage(
+          'Masukkan kata sandi dan kode authenticator yang valid.',
+          error: true,
+        );
+        return;
+      }
+
+      setState(() => _busy = true);
+      final parameters = {'confirmed': true, 'reason_code': reasonCode};
+      final grantResponse = await _api.request(
+        'POST',
+        'security/step-up',
+        body: {
+          'action': 'academic_year.switch',
+          'target_type': 'academic_year',
+          'target_id': '$id',
+          'parameters': parameters,
+          'reason': reasonCode,
+          'password': passwordController.text,
+          'code': codeController.text,
+        },
+      );
+      passwordController.clear();
+      codeController.clear();
+      final grant = _map(grantResponse['data'])['grant'];
+      await _api.request(
+        'POST',
+        'academic-years/$id/switch',
+        body: {...parameters, 'step_up_grant': grant},
+      );
+      _showMessage('Tahun ajaran berjalan berhasil diperbarui.');
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      passwordController.clear();
+      codeController.clear();
+      passwordController.dispose();
+      codeController.dispose();
       if (mounted) setState(() => _busy = false);
     }
   }

@@ -77,6 +77,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/academic-years', [AcademicYearController::class, 'store']);
             Route::get('/academic-years/{academicYear}', [AcademicYearController::class, 'show']);
             Route::patch('/academic-years/{academicYear}', [AcademicYearController::class, 'update']);
+            Route::get('/academic-years/{academicYear}/switch-preview', [AcademicYearController::class, 'switchPreview']);
+            Route::post('/academic-years/{academicYear}/switch', [AcademicYearController::class, 'switchCurrent'])->middleware('throttle:5,1');
             Route::patch('/academic-years/{academicYear}/activate', [AcademicYearController::class, 'activate']);
             Route::patch('/academic-years/{academicYear}/deactivate', [AcademicYearController::class, 'deactivate']);
 

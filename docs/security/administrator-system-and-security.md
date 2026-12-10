@@ -8,7 +8,7 @@
 - `POST /api/admin/security/step-up` and `POST /admin/security/step-up` require the current password and a fresh, non-replayed TOTP code. They issue a five-minute random grant bound to the current credential, action, target, and canonicalized parameter hash. The server-side consumer is single-use and should be called inside the same outer database transaction as the protected mutation.
 - Website enrollment uses a locally rendered QR. Android receives the same challenge contract and can enter the enrollment secret manually. Neither client persists challenge data or MFA codes in ordinary preferences.
 - The read-only security overview, own-account session/token inventory, and paginated audit list use server data. Audit metadata is allowlisted; free-form reasons are discarded unless they are short reason codes. Ordinary application interfaces have no audit edit/delete operation.
-- Existing Administrator profile editing remains name-only. Academic-year switching remains server-side fail-closed (`config/admin_security.php` is false and current-year create/update attempts are rejected).
+- Existing Administrator profile editing remains name-only. Protected academic-year switching and Student/Teacher activation/deactivation are now connected to the step-up grant consumer, but they remain operationally unavailable on the main database until its pending security migration is safely deployed and an Administrator completes MFA enrollment.
 
 ## Routes and client sections
 
@@ -18,11 +18,13 @@
 - Website sections: `/admin/security`, `/admin/audit-log`, `/admin/sessions`.
 - Flutter exposes matching security overview, audit list, and own sessions sections; login handles the MFA challenge before storing an Administrator token.
 
-## Explicitly unavailable; not implemented as working security operations
+## Implemented protected operations and remaining unavailable workflows
 
-The step-up grant foundation is not yet wired to mutation workflows. Therefore MFA/recovery-code replacement, session/token revocation, system configuration changes, User Access Control mutations, academic-year switching, emergency content restrictions, emergency notification publication/cancellation, and Administrator transfer remain unavailable. Their visible sections explain the blocker and do not submit mutations. Do not treat confirmation dialogs or navigation as authorization.
+- Student/Teacher activation and deactivation consume a credential-bound, single-use step-up grant inside the status transaction, revoke Sanctum tokens and supported database sessions, and write an audit event. If the configured session store cannot be revoked atomically, the operation fails closed. Existing Student/Teacher create/update endpoints still need equivalent step-up coverage before this area can be considered complete.
+- Academic-year switching has a dedicated preview and mutation endpoint. The mutation consumes the grant inside a transaction, locks the school and target year, preserves academic records, and records an audit event. Ordinary create/update endpoints reject attempts to set `is_current` regardless of the legacy config flag.
+- System configuration mutations, emergency content restriction/restoration, emergency notification draft/publication/cancellation, independent session/token revocation, password change, MFA authenticator replacement, recovery-code regeneration, and Administrator transfer are not implemented as working operations. Existing read-only sections do not count as completion.
 
-Recovery-code regeneration and authenticator replacement need an owner-approved recovery/identity policy. Administrator recipient eligibility and post-transfer role policy are also unresolved. Emergency content enforcement must be applied consistently to material, attachment, audio, simplified-content, recommendation, and evaluation access before controls can be enabled.
+Recovery-code regeneration and authenticator replacement still need an owner-approved recovery/identity policy. Administrator recipient eligibility and post-transfer role policy are unresolved. Emergency content enforcement must be applied consistently to material, attachment, audio, simplified-content, recommendation, and evaluation access before controls can be enabled. Notification recipient scope and read/cancel behavior must be defined before sending or withdrawing notifications.
 
 ## Database and deployment gate
 
@@ -36,7 +38,7 @@ No real Administrator was enrolled or automatically activated. After the backup 
 
 ## Verification boundaries
 
-- Targeted Laravel tests use SQLite `:memory:` and cover enrollment-before-token, verified API token access, denial of unverified tokens, challenge replay denial, fail-closed behavior when the security schema is absent, and step-up action binding and one-time consumption.
+- Targeted Laravel tests use SQLite `:memory:` and cover enrollment-before-token, verified API token access, denial of unverified tokens, challenge replay denial, fail-closed behavior when the security schema is absent, step-up action binding and one-time consumption, protected year switching, and protected Student/Teacher deactivation and revocation.
 - Website/Android live MFA enrollment, real sole-Administrator activation, recovery use, and security runtime acceptance have not been run.
-- No main database query or write, migration, seeder, account edit, session revocation, emergency action, transfer, or push is part of this checkpoint.
+- The latest focused main-database inspection was read-only: runtime identity resolved to `akseskelas_db` / MySQL 8.4.3 / `root@localhost`, and the aggregate active Administrator assignment count was 1. No user identity or account data was displayed. The security migration remains pending; no main-database write, seeder, account edit, session revocation, emergency action, transfer, or push was performed.
 - Application-level audit rows are append-only through the exposed interfaces; this is not a cryptographic tamper-proof log.

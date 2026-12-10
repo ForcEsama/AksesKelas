@@ -36,10 +36,10 @@ class AdminMfaAuthenticationTest extends TestCase
     protected function tearDown(): void
     {
         foreach ([
-            'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events',
+            'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events', 'sessions',
             'admin_step_up_grants', 'admin_verified_credentials', 'admin_auth_challenges',
             'admin_mfa_recovery_codes', 'admin_mfa_factors', 'personal_access_tokens',
-            'user_roles', 'roles', 'schools', 'users',
+            'user_roles', 'roles', 'class_members', 'classes', 'academic_years', 'schools', 'users',
         ] as $table) {
             Schema::dropIfExists($table);
         }
@@ -222,6 +222,196 @@ class AdminMfaAuthenticationTest extends TestCase
         }
     }
 
+    public function test_academic_year_switch_requires_step_up_and_audits_atomic_transition(): void
+    {
+        $admin = $this->admin();
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Uji', 'code' => 'TEST01', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $currentId = DB::table('academic_years')->insertGetId([
+            'school_id' => $schoolId, 'name' => '2025/2026', 'is_current' => true, 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $targetId = DB::table('academic_years')->insertGetId([
+            'school_id' => $schoolId, 'name' => '2026/2027', 'is_current' => false, 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('classes')->insert([
+            ['academic_year_id' => $currentId], ['academic_year_id' => $targetId],
+        ]);
+        DB::table('class_members')->insert([
+            ['academic_year_id' => $currentId], ['academic_year_id' => $targetId],
+        ]);
+
+        $issuedToken = $admin->createToken('Admin Android');
+        $token = $issuedToken->accessToken;
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $token->id);
+
+        $client = $this->withToken($issuedToken->plainTextToken);
+        $client->getJson("/api/admin/academic-years/{$targetId}/switch-preview")
+            ->assertOk()
+            ->assertJsonPath('data.current.id', $currentId)
+            ->assertJsonPath('data.current.classes', 1)
+            ->assertJsonPath('data.target.memberships', 1);
+
+        config(['admin_security.allow_current_academic_year_switch' => true]);
+        $client->patchJson("/api/admin/academic-years/{$targetId}", ['is_current' => true])->assertForbidden();
+        $client->postJson('/api/admin/academic-years', [
+            'school_id' => $schoolId, 'name' => '2027/2028', 'is_current' => true,
+        ])->assertForbidden();
+
+        $client->postJson("/api/admin/academic-years/{$targetId}/switch", [
+            'reason_code' => 'NEW_ACADEMIC_PERIOD', 'confirmed' => true, 'step_up_grant' => str_repeat('x', 64),
+        ])->assertForbidden();
+        $this->assertTrue((bool) DB::table('academic_years')->where('id', $currentId)->value('is_current'));
+        $this->assertFalse((bool) DB::table('academic_years')->where('id', $targetId)->value('is_current'));
+
+        $parameters = ['confirmed' => true, 'reason_code' => 'NEW_ACADEMIC_PERIOD'];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'academic_year.switch',
+            'target_type' => 'academic_year',
+            'target_id' => (string) $targetId,
+            'parameters' => $parameters,
+            'reason' => 'NEW_ACADEMIC_PERIOD',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->postJson("/api/admin/academic-years/{$targetId}/switch", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertOk()->assertJsonPath('data.id', $targetId)->assertJsonPath('data.is_current', true);
+
+        $this->assertFalse((bool) DB::table('academic_years')->where('id', $currentId)->value('is_current'));
+        $this->assertSame(1, DB::table('academic_years')->where('school_id', $schoolId)->where('is_current', true)->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.academic_year.switched')->where('target_id', (string) $targetId)->where('outcome', 'success')->count());
+        $client->postJson("/api/admin/academic-years/{$targetId}/switch", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertForbidden();
+    }
+
+    public function test_student_deactivation_uses_single_use_step_up_and_revokes_access_atomically(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        $admin = $this->admin();
+        $studentRole = Role::query()->create(['name' => 'Siswa', 'slug' => 'student']);
+        $student = User::factory()->create(['is_active' => true]);
+        $student->userRoles()->create(['role_id' => $studentRole->id]);
+        $studentToken = $student->createToken('Siswa Android')->accessToken;
+        DB::table('sessions')->insert([
+            'id' => 'student-session', 'user_id' => $student->id, 'payload' => '', 'last_activity' => now()->timestamp,
+        ]);
+
+        $issuedToken = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issuedToken->accessToken->id);
+        $client = $this->withToken($issuedToken->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'POLICY_REVIEW'];
+
+        $client->patchJson("/api/admin/students/{$student->id}/deactivate", [
+            ...$parameters, 'step_up_grant' => str_repeat('x', 64),
+        ])->assertForbidden();
+        $this->assertTrue((bool) $student->fresh()->is_active);
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $student->id)->count());
+        $this->assertSame(1, $student->tokens()->count());
+
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'user_access.deactivate',
+            'target_type' => 'user',
+            'target_id' => (string) $student->id,
+            'parameters' => $parameters,
+            'reason' => 'POLICY_REVIEW',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->patchJson("/api/admin/students/{$student->id}/deactivate", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertOk()->assertJsonPath('data.is_active', false);
+
+        $this->assertSame(0, $student->tokens()->count());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $student->id)->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'user_access.deactivate')->where('target_id', (string) $student->id)->where('outcome', 'success')->count());
+        $client->patchJson("/api/admin/students/{$student->id}/deactivate", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertForbidden();
+    }
+
+    public function test_teacher_deactivation_uses_single_use_step_up_and_revokes_access_atomically(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        $admin = $this->admin();
+        $teacherRole = Role::query()->create(['name' => 'Guru', 'slug' => 'teacher']);
+        $teacher = User::factory()->create(['is_active' => true]);
+        $teacher->userRoles()->create(['role_id' => $teacherRole->id]);
+        $teacher->createToken('Guru Android');
+        DB::table('sessions')->insert([
+            'id' => 'teacher-session', 'user_id' => $teacher->id, 'payload' => '', 'last_activity' => now()->timestamp,
+        ]);
+
+        $issuedToken = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issuedToken->accessToken->id);
+        $client = $this->withToken($issuedToken->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'POLICY_REVIEW'];
+
+        $client->patchJson("/api/admin/teachers/{$teacher->id}/deactivate", [
+            ...$parameters, 'step_up_grant' => str_repeat('x', 64),
+        ])->assertForbidden();
+        $this->assertTrue((bool) $teacher->fresh()->is_active);
+        $this->assertSame(1, $teacher->tokens()->count());
+        $this->assertSame(1, DB::table('sessions')->where('user_id', $teacher->id)->count());
+
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'user_access.deactivate',
+            'target_type' => 'user',
+            'target_id' => (string) $teacher->id,
+            'parameters' => $parameters,
+            'reason' => 'POLICY_REVIEW',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->patchJson("/api/admin/teachers/{$teacher->id}/deactivate", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertOk()->assertJsonPath('data.is_active', false);
+        $this->assertSame(0, $teacher->tokens()->count());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $teacher->id)->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'user_access.deactivate')->where('target_id', (string) $teacher->id)->where('outcome', 'success')->count());
+    }
+
     private function admin(): User
     {
         $role = Role::query()->create(['name' => 'Administrator', 'slug' => 'admin']);
@@ -265,6 +455,24 @@ class AdminMfaAuthenticationTest extends TestCase
             $table->string('code');
             $table->boolean('is_active')->default(true);
             $table->timestamps();
+        });
+        Schema::create('academic_years', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('school_id');
+            $table->string('name');
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+            $table->boolean('is_current')->default(false);
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+        Schema::create('classes', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('academic_year_id');
+        });
+        Schema::create('class_members', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('academic_year_id');
         });
         Schema::create('personal_access_tokens', function (Blueprint $table): void {
             $table->id();

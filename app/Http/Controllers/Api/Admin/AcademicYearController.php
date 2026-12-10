@@ -7,11 +7,13 @@ use App\Http\Requests\Admin\StoreAcademicYearRequest;
 use App\Http\Requests\Admin\UpdateAcademicYearRequest;
 use App\Models\AcademicYear;
 use App\Models\School;
+use App\Services\AcademicYearSwitchService;
 use App\Support\ApiResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AcademicYearController extends Controller
 {
@@ -38,8 +40,8 @@ class AcademicYearController extends Controller
     public function store(StoreAcademicYearRequest $request): JsonResponse
     {
         $data = $request->validated();
-        if (($data['is_current'] ?? false) && ! config('admin_security.allow_current_academic_year_switch', false)) {
-            return ApiResponse::error('Perubahan tahun ajaran berjalan dinonaktifkan sampai verifikasi keamanan tersedia.', 403);
+        if ($data['is_current'] ?? false) {
+            return ApiResponse::error('Tahun ajaran berjalan hanya dapat diubah melalui alur switching terverifikasi.', 403);
         }
         $school = School::query()->whereKey($data['school_id'])->where('is_active', true)->first();
 
@@ -82,11 +84,43 @@ class AcademicYearController extends Controller
         );
     }
 
+    public function switchPreview(AcademicYear $academicYear, AcademicYearSwitchService $switcher): JsonResponse
+    {
+        return ApiResponse::success('Dampak pergantian tahun ajaran berhasil dihitung.', $switcher->impact($academicYear));
+    }
+
+    public function switchCurrent(Request $request, AcademicYear $academicYear, AcademicYearSwitchService $switcher): JsonResponse
+    {
+        $data = $request->validate([
+            'reason_code' => ['required', 'string', 'in:NEW_ACADEMIC_PERIOD,CORRECT_SELECTION'],
+            'confirmed' => ['required', 'accepted'],
+            'step_up_grant' => ['required', 'string', 'size:64'],
+        ]);
+        $parameters = ['confirmed' => true, 'reason_code' => $data['reason_code']];
+        $token = $request->user()->currentAccessToken();
+        $credentialType = $token instanceof PersonalAccessToken ? 'api_token' : 'web_session';
+        $credentialIdentifier = $token instanceof PersonalAccessToken
+            ? (string) $token->getKey()
+            : (string) $request->session()->getId();
+
+        $year = $switcher->switch(
+            $request->user(),
+            (int) $academicYear->getKey(),
+            $data['reason_code'],
+            $data['step_up_grant'],
+            $parameters,
+            $credentialType,
+            $credentialIdentifier,
+        );
+
+        return ApiResponse::success('Tahun ajaran berjalan berhasil diperbarui.', $year);
+    }
+
     public function update(UpdateAcademicYearRequest $request, AcademicYear $academicYear): JsonResponse
     {
         $data = $request->validated();
-        if (array_key_exists('is_current', $data) && ! config('admin_security.allow_current_academic_year_switch', false)) {
-            return ApiResponse::error('Perubahan tahun ajaran berjalan dinonaktifkan sampai verifikasi keamanan tersedia.', 403);
+        if (array_key_exists('is_current', $data)) {
+            return ApiResponse::error('Tahun ajaran berjalan hanya dapat diubah melalui alur switching terverifikasi.', 403);
         }
 
         if (

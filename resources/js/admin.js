@@ -12,6 +12,9 @@ if (!root) return;
     const feedback = document.querySelector('#admin-feedback');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
     const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null };
+    dialog.addEventListener('close', () => {
+        dialogContent.querySelectorAll('input[type="password"], input[autocomplete="one-time-code"]').forEach((field) => { field.value = ''; });
+    });
     const adminTailwindClasses = {
         'admin-feedback': 'mb-5 rounded-lg border p-4 text-sm leading-6',
         'admin-state': 'rounded-xl border p-6',
@@ -349,7 +352,7 @@ if (!root) return;
         if (section === 'subjects') {
             return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.code)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
         }
-        return `<td><strong>${escapeHtml(item.name)}</strong></td><td>${escapeHtml(school)}</td><td>${formatDate(item.start_date)} – ${formatDate(item.end_date)}</td><td>${item.is_current ? statusPill(true, 'Berjalan') : statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}" ${item.is_current ? 'disabled' : ''}>${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
+        return `<td><strong>${escapeHtml(item.name)}</strong></td><td>${escapeHtml(school)}</td><td>${formatDate(item.start_date)} – ${formatDate(item.end_date)}</td><td>${item.is_current ? statusPill(true, 'Berjalan') : statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button>${item.is_current ? '' : `<button class="admin-link-button" data-action="switch-year" data-id="${item.id}" ${active ? '' : 'disabled'}>Jadikan berjalan</button>`}<button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}" ${item.is_current ? 'disabled' : ''}>${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
     }
 
     async function loadListing(pageUrl = null) {
@@ -389,7 +392,7 @@ if (!root) return;
         const pagination = meta?.last_page > 1 ? `<div class="admin-pagination"><span>Halaman ${meta.current_page} dari ${meta.last_page}, ${meta.total} data</span><div><button class="admin-button admin-button-secondary" data-page="${meta.current_page - 1}" ${meta.current_page <= 1 ? 'disabled' : ''}>Sebelumnya</button><button class="admin-button admin-button-secondary" data-page="${meta.current_page + 1}" ${meta.current_page >= meta.last_page ? 'disabled' : ''}>Berikutnya</button></div></div>` : '';
         view.innerHTML = `
             <div class="admin-list-toolbar">${search}${filter}</div>
-            ${section === 'academic-years' ? '<p class="admin-inline-note mb-4">Pergantian tahun ajaran berjalan ditahan sementara sampai verifikasi keamanan tambahan tersedia.</p>' : ''}
+            ${section === 'academic-years' ? '<p class="admin-inline-note mb-4">Pergantian memerlukan pratinjau dampak, kata sandi, dan kode authenticator terbaru.</p>' : ''}
             ${rows.length ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${headers.map((header) => `<th scope="col">${header}</th>`).join('')}</tr></thead><tbody id="admin-table-body">${rows.map((item) => `<tr data-search="${escapeHtml([item.name, item.email, item.code, item.school?.name, item.academic_year].filter(Boolean).join(' ').toLowerCase())}">${cellRow(item)}</tr>`).join('')}</tbody></table></div>${pagination}` : `<div class="admin-empty"><strong>Belum ada ${escapeHtml(config.plural)}</strong><p>${config.readOnly ? 'Belum ada akun untuk ditampilkan pada monitoring.' : 'Tambahkan data pertama untuk mulai mengelolanya.'}</p>${config.readOnly ? '' : `<button type="button" class="admin-button admin-button-primary" data-action="create">Tambah ${escapeHtml(config.singular)}</button>`}</div>`}`;
 
         const params = new URLSearchParams(state.currentUrl?.split('?')[1] ?? '');
@@ -512,6 +515,10 @@ if (!root) return;
         const id = button.dataset.id;
         const wasActive = button.dataset.active === 'true';
         const config = pageConfig[section];
+        if (section === 'students' || section === 'teachers') {
+            await openAccountAccessChange(id, config.type, wasActive);
+            return;
+        }
         const prompt = wasActive
             ? `Nonaktifkan ${config.singular} ini? Akses akun akan dicabut.`
             : `Aktifkan kembali ${config.singular} ini?`;
@@ -529,6 +536,107 @@ if (!root) return;
             await loadListing(state.pageUrl);
         } catch (error) {
             showFeedback(error.message, 'error');
+        }
+    }
+
+    async function openAccountAccessChange(id, type, wasActive) {
+        const roleLabel = type === 'student' ? 'siswa' : 'guru';
+        const action = wasActive ? 'user_access.deactivate' : 'user_access.activate';
+        const reasonCode = wasActive ? 'POLICY_REVIEW' : 'REQUESTED_REACTIVATION';
+        dialogContent.innerHTML = `
+            <div class="admin-dialog-heading"><p>Kontrol akses akun</p><h2 id="dialog-title">${wasActive ? 'Nonaktifkan' : 'Aktifkan kembali'} ${roleLabel}</h2><p>Semua token dan sesi website yang dapat dicabut akan dibatalkan bersama perubahan status.</p></div>
+            <form id="account-access-form" class="admin-form" data-id="${Number(id)}" data-role="${type}" data-active="${!wasActive}" data-action="${action}" data-reason="${reasonCode}">
+                <label class="admin-field"><span>Kata sandi saat ini</span><input name="password" type="password" autocomplete="current-password" required></label>
+                <label class="admin-field"><span>Kode authenticator terbaru</span><input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="32"></label>
+                <label class="admin-check-field"><input name="confirmed" type="checkbox" required><span>Saya mengonfirmasi perubahan akses akun ini.</span></label>
+                <div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Batal</button><button type="submit" class="admin-button admin-button-primary">Verifikasi dan ubah akses</button></div>
+            </form>`;
+        applyAdminTailwind(dialogContent);
+        dialog.showModal();
+        dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+    }
+
+    async function submitAccountAccessChange(form) {
+        const submit = form.querySelector('[type="submit"]');
+        const errorBox = form.querySelector('.admin-form-error');
+        const id = form.dataset.id;
+        const type = form.dataset.role;
+        const active = form.dataset.active === 'true';
+        const action = form.dataset.action;
+        const reasonCode = form.dataset.reason;
+        const parameters = { confirmed: true, reason_code: reasonCode };
+        const endpoint = `/api/admin/${type === 'student' ? 'students' : 'teachers'}/${id}/${active ? 'activate' : 'deactivate'}`;
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const grant = unwrap(await request('/admin/security/step-up', { method: 'POST', body: {
+                action, target_type: 'user', target_id: id, parameters, reason: reasonCode,
+                password: form.elements.password.value, code: form.elements.code.value,
+            } }));
+            form.elements.password.value = '';
+            form.elements.code.value = '';
+            await request(endpoint, { method: 'PATCH', body: { ...parameters, step_up_grant: grant.grant } });
+            dialog.close();
+            showFeedback(`Status ${type === 'student' ? 'siswa' : 'guru'} berhasil diperbarui.`);
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            form.elements.password.value = '';
+            form.elements.code.value = '';
+            submit.disabled = false;
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+        }
+    }
+
+    async function openAcademicYearSwitch(item) {
+        dialogContent.innerHTML = '<div class="admin-dialog-heading"><p>Perubahan berdampak luas</p><h2 id="dialog-title">Memuat dampak</h2></div><div class="admin-manager-loading" role="status">Menghitung kelas dan keanggotaan…</div>';
+        dialog.showModal();
+        try {
+            const preview = unwrap(await request(`/api/admin/academic-years/${item.id}/switch-preview`));
+            const current = preview.current;
+            dialogContent.innerHTML = `
+                <div class="admin-dialog-heading"><p>${escapeHtml(preview.school?.name ?? 'Sekolah')}</p><h2 id="dialog-title">Ganti tahun ajaran berjalan</h2><p>Riwayat kelas dan keanggotaan tetap dipertahankan.</p></div>
+                <dl class="admin-monitoring-profile"><div><dt>Tahun berjalan</dt><dd>${escapeHtml(current?.name ?? 'Belum ditetapkan')} · ${Number(current?.classes ?? 0)} kelas · ${Number(current?.memberships ?? 0)} keanggotaan</dd></div><div><dt>Tahun tujuan</dt><dd>${escapeHtml(preview.target.name)} · ${Number(preview.target.classes ?? 0)} kelas · ${Number(preview.target.memberships ?? 0)} keanggotaan</dd></div></dl>
+                <form id="academic-year-switch-form" class="admin-form" data-id="${Number(preview.target.id)}">
+                    <label class="admin-field"><span>Alasan perubahan</span><select name="reason_code" required><option value="NEW_ACADEMIC_PERIOD">Memasuki periode akademik baru</option><option value="CORRECT_SELECTION">Memperbaiki pilihan tahun berjalan</option></select></label>
+                    <label class="admin-field"><span>Kata sandi saat ini</span><input name="password" type="password" autocomplete="current-password" required></label>
+                    <label class="admin-field"><span>Kode authenticator terbaru</span><input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="32"></label>
+                    <label class="admin-check-field"><input name="confirmed" type="checkbox" required><span>Saya telah memeriksa dampak dan menyetujui pergantian ini.</span></label>
+                    <div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Batal</button><button type="submit" class="admin-button admin-button-primary">Verifikasi dan ganti</button></div>
+                </form>`;
+            applyAdminTailwind(dialogContent);
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        } catch (error) {
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Tahun ajaran</p><h2 id="dialog-title">Pratinjau tidak tersedia</h2></div><div class="admin-state admin-state-error" role="alert"><p>${escapeHtml(error.message)}</p><button type="button" class="admin-button admin-button-secondary" data-close-dialog>Tutup</button></div>`;
+            dialogContent.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
+        }
+    }
+
+    async function submitAcademicYearSwitch(form) {
+        const submit = form.querySelector('[type="submit"]');
+        const errorBox = form.querySelector('.admin-form-error');
+        const reasonCode = form.elements.reason_code.value;
+        const parameters = { confirmed: true, reason_code: reasonCode };
+        const targetId = form.dataset.id;
+        submit.disabled = true;
+        submit.textContent = 'Memverifikasi…';
+        errorBox.hidden = true;
+        try {
+            const grant = unwrap(await request('/admin/security/step-up', { method: 'POST', body: {
+                action: 'academic_year.switch', target_type: 'academic_year', target_id: targetId,
+                parameters, reason: reasonCode, password: form.elements.password.value, code: form.elements.code.value,
+            } }));
+            form.elements.password.value = '';
+            form.elements.code.value = '';
+            await request(`/api/admin/academic-years/${targetId}/switch`, { method: 'POST', body: { ...parameters, step_up_grant: grant.grant } });
+            dialog.close();
+            showFeedback('Tahun ajaran berjalan berhasil diperbarui.');
+            await loadListing(state.pageUrl);
+        } catch (error) {
+            submit.disabled = false;
+            submit.textContent = 'Verifikasi dan ganti';
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
         }
     }
 
@@ -664,6 +772,7 @@ if (!root) return;
             dialogContent.dataset.schoolId = item.school_id;
         }
         if (action === 'monitor' && item && pageConfig[section]?.readOnly) await openMonitoringDetail(item);
+        if (action === 'switch-year' && item) await openAcademicYearSwitch(item);
     });
 
     dialogContent.addEventListener('submit', async (event) => {
@@ -673,6 +782,12 @@ if (!root) return;
         } else if (event.target.matches('.admin-assignment-form')) {
             event.preventDefault();
             await saveAssignment(event.target);
+        } else if (event.target.id === 'academic-year-switch-form') {
+            event.preventDefault();
+            await submitAcademicYearSwitch(event.target);
+        } else if (event.target.id === 'account-access-form') {
+            event.preventDefault();
+            await submitAccountAccessChange(event.target);
         }
     });
 
