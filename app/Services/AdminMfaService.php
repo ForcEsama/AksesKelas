@@ -28,6 +28,7 @@ class AdminMfaService
     /** Creates a short-lived password-authenticated challenge without issuing an access credential. */
     public function issueChallenge(User $user, string $channel): array
     {
+        $this->requireSecuritySchema();
         abort_unless($user->hasRole('admin') && $user->is_active, 403);
         abort_unless(in_array($channel, ['web', 'api'], true), 422);
 
@@ -66,6 +67,7 @@ class AdminMfaService
     /** Returns a local QR image and enrollment secret only to the password-authenticated challenge. */
     public function beginEnrollment(string $challengeId, string $channel): array
     {
+        $this->requireSecuritySchema();
         $challenge = $this->validChallenge($challengeId, $channel, 'enroll');
         $user = $challenge->user;
         abort_unless($user && $user->is_active && $user->hasRole('admin'), 403);
@@ -94,6 +96,7 @@ class AdminMfaService
     /** Consumes one challenge and verifies TOTP or a single-use recovery code atomically. */
     public function verifyChallenge(string $challengeId, string $code, string $channel): array
     {
+        $this->requireSecuritySchema();
         $rateKey = 'admin-mfa:'.hash('sha256', $challengeId).'|'.request()->ip();
         if (RateLimiter::tooManyAttempts($rateKey, 5)) {
             throw new TooManyRequestsHttpException(RateLimiter::availableIn($rateKey));
@@ -169,6 +172,7 @@ class AdminMfaService
 
     public function registerVerifiedCredential(User $user, string $type, string $identifier): void
     {
+        $this->requireSecuritySchema();
         $hash = self::credentialHash($type, $identifier);
         DB::transaction(function () use ($user, $type, $hash): void {
             DB::table('admin_verified_credentials')->updateOrInsert(
@@ -190,6 +194,24 @@ class AdminMfaService
         return hash('sha256', $type.':'.$identifier);
     }
 
+    /** Verify and consume a fresh TOTP step while the caller holds a transaction and factor lock. */
+    public function consumeFreshTotp(AdminMfaFactor $factor, string $code): bool
+    {
+        if (! $factor->enabled_at || ! $factor->secret_encrypted) {
+            return false;
+        }
+
+        $secret = Crypt::decryptString($factor->secret_encrypted);
+        $step = $this->matchedStep($secret, $code, $factor->last_totp_step);
+        if ($step === null) {
+            return false;
+        }
+
+        $factor->forceFill(['last_totp_step' => $step])->save();
+
+        return true;
+    }
+
     private function validChallenge(string $challengeId, string $channel, string $purpose): AdminAuthChallenge
     {
         $challenge = AdminAuthChallenge::query()
@@ -204,6 +226,11 @@ class AdminMfaService
         abort_unless($challenge && $challenge->failed_attempts < 5, 401, 'Verifikasi administrator kedaluwarsa atau tidak valid.');
 
         return $challenge;
+    }
+
+    private function requireSecuritySchema(): void
+    {
+        abort_unless(app(AdminSecurityReadiness::class)->isAvailable(), 503, 'Layanan keamanan administrator belum siap.');
     }
 
     private function verifyPendingSecret(?AdminMfaFactor $factor, string $code): bool

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\AdminMfaService;
+use App\Services\AdminSecurityReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,7 +22,7 @@ class WebAuthController extends Controller
         return view('auth.login');
     }
 
-    public function login(Request $request, AdminMfaService $mfa): RedirectResponse
+    public function login(Request $request, AdminMfaService $mfa, AdminSecurityReadiness $securityReadiness): RedirectResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -62,6 +63,16 @@ class WebAuthController extends Controller
         }
 
         if ($user->hasRole('admin')) {
+            if (! $securityReadiness->isAvailable()) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login')->withErrors([
+                    'credentials' => 'Login administrator sementara tidak tersedia karena skema keamanan belum siap.',
+                ])->onlyInput('email');
+            }
+
             $challenge = $mfa->issueChallenge($user, 'web');
             $remember = $request->boolean('remember');
             Auth::logout();

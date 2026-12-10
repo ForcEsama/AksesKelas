@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\AdminMfaService;
+use App\Services\AdminSecurityReadiness;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,8 +14,14 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AdminMfaWebController extends Controller
 {
-    public function show(Request $request, AdminMfaService $mfa): Response|RedirectResponse
+    public function show(Request $request, AdminMfaService $mfa, AdminSecurityReadiness $securityReadiness): Response|RedirectResponse
     {
+        if (! $securityReadiness->isAvailable()) {
+            return redirect()->route('login')->withErrors([
+                'credentials' => 'Layanan keamanan administrator belum siap. Silakan coba kembali nanti.',
+            ]);
+        }
+
         $challenge = $request->session()->get('admin_mfa_challenge');
         if (! is_string($challenge)) {
             return redirect()->route('login');
@@ -34,8 +41,16 @@ class AdminMfaWebController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function verify(Request $request, AdminMfaService $mfa): RedirectResponse|View
+    public function verify(Request $request, AdminMfaService $mfa, AdminSecurityReadiness $securityReadiness): RedirectResponse|View
     {
+        if (! $securityReadiness->isAvailable()) {
+            $request->session()->forget(['admin_mfa_challenge', 'admin_mfa_remember']);
+
+            return redirect()->route('login')->withErrors([
+                'credentials' => 'Layanan keamanan administrator belum siap. Silakan coba kembali nanti.',
+            ]);
+        }
+
         $data = $request->validate([
             'code' => ['required', 'string', 'min:6', 'max:32'],
         ]);

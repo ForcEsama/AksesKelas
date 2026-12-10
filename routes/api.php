@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Admin\MonitoringController as AdminMonitoringContro
 use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\SchoolLookupController;
 use App\Http\Controllers\Api\Admin\SecurityController as AdminSecurityController;
+use App\Http\Controllers\Api\Admin\StepUpController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\SubjectController;
@@ -68,6 +69,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/dashboard', AdminDashboardController::class);
             Route::patch('/profile', [AdminProfileController::class, 'update']);
             Route::get('/security/overview', [AdminSecurityController::class, 'overview']);
+            Route::post('/security/step-up', [StepUpController::class, 'issue'])->middleware('throttle:5,1');
             Route::get('/audit-events', [AdminSecurityController::class, 'auditIndex']);
             Route::get('/sessions', [AdminSecurityController::class, 'sessions']);
 
