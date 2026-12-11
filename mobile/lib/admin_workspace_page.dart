@@ -42,6 +42,9 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   String _assignmentYear = '';
   String _assignmentClass = '';
   String _assignmentSubject = '';
+  String _auditSearch = '';
+  String _auditOutcome = '';
+  String _auditScope = 'all';
   late Future<Map<String, dynamic>> _future;
   bool _busy = false;
   String? _updatedProfileName;
@@ -112,7 +115,16 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         return await _api.request('GET', 'security/overview');
       }
       if (_section == 'audit-log') {
-        return await _api.request('GET', 'audit-events');
+        return await _api.request(
+          'GET',
+          'audit-events',
+          query: {
+            'page': _page,
+            if (_auditSearch.trim().isNotEmpty) 'search': _auditSearch.trim(),
+            if (_auditOutcome.isNotEmpty) 'outcome': _auditOutcome,
+            if (_auditScope != 'all') 'scope': _auditScope,
+          },
+        );
       }
       if (_section == 'sessions') {
         return await _api.request('GET', 'sessions');
@@ -166,6 +178,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       _assignmentYear = '';
       _assignmentClass = '';
       _assignmentSubject = '';
+      if (section == 'audit-log') {
+        _auditSearch = '';
+        _auditOutcome = '';
+        _auditScope = 'all';
+      }
       _future = _load();
     });
   }
@@ -317,6 +334,378 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     );
   }
 
+  Future<Map<String, String>?> _collectSecurityCredentials({
+    required String title,
+    bool includeNewPassword = false,
+  }) async {
+    final password = TextEditingController();
+    final code = TextEditingController();
+    final replacement = TextEditingController();
+    final confirmation = TextEditingController();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: password,
+                obscureText: true,
+                autofillHints: const [AutofillHints.password],
+                decoration: const InputDecoration(
+                  labelText: 'Kata sandi saat ini',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: code,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: const InputDecoration(
+                  labelText: 'Kode authenticator terbaru',
+                ),
+              ),
+              if (includeNewPassword) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: replacement,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Kata sandi baru, minimal 12 karakter',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmation,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Ulangi kata sandi baru',
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (password.text.isEmpty || code.text.length < 6) return;
+              if (includeNewPassword &&
+                  (replacement.text.length < 12 ||
+                      replacement.text != confirmation.text)) {
+                return;
+              }
+              Navigator.pop(dialogContext, {
+                'password': password.text,
+                'code': code.text,
+                'new_password': replacement.text,
+                'new_password_confirmation': confirmation.text,
+              });
+            },
+            child: const Text('Lanjutkan'),
+          ),
+        ],
+      ),
+    );
+    password.clear();
+    code.clear();
+    replacement.clear();
+    confirmation.clear();
+    password.dispose();
+    code.dispose();
+    replacement.dispose();
+    confirmation.dispose();
+    return result;
+  }
+
+  Future<String?> _requestStepUpGrant({
+    required String action,
+    required String targetType,
+    required String targetId,
+    required String reasonCode,
+    String title = 'Verifikasi administrator',
+    Map<String, Object?>? parameters,
+  }) async {
+    final credentials = await _collectSecurityCredentials(title: title);
+    if (credentials == null) return null;
+    try {
+      final response = await _api.request(
+        'POST',
+        'security/step-up',
+        body: {
+          'action': action,
+          'target_type': targetType,
+          'target_id': targetId,
+          'parameters':
+              parameters ?? {'confirmed': true, 'reason_code': reasonCode},
+          'reason': reasonCode,
+          'password': credentials['password'],
+          'code': credentials['code'],
+        },
+      );
+      return _map(response)['grant']?.toString();
+    } finally {
+      credentials.clear();
+    }
+  }
+
+  Future<void> _showRecoveryCodes(List<dynamic> codes) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Simpan recovery codes'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            codes.map((code) => code.toString()).join('\n'),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Saya sudah menyimpan'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) widget.onSessionInvalid();
+  }
+
+  Future<void> _changeAdminPassword(Map<String, dynamic> data) async {
+    final credentials = await _collectSecurityCredentials(
+      title: 'Ubah kata sandi administrator',
+      includeNewPassword: true,
+    );
+    if (credentials == null) return;
+    setState(() => _busy = true);
+    try {
+      final grantResponse = await _api.request(
+        'POST',
+        'security/step-up',
+        body: {
+          'action': 'admin.password.change',
+          'target_type': 'user',
+          'target_id': '${data['account_id']}',
+          'parameters': {'confirmed': true, 'reason_code': 'PASSWORD_ROTATION'},
+          'reason': 'PASSWORD_ROTATION',
+          'password': credentials['password'],
+          'code': credentials['code'],
+        },
+      );
+      await _api.request(
+        'POST',
+        'security/password',
+        body: {
+          'step_up_grant': _map(grantResponse)['grant'],
+          'password': credentials['new_password'],
+          'password_confirmation': credentials['new_password_confirmation'],
+        },
+      );
+      widget.onSessionInvalid();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      credentials.clear();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _regenerateAdminRecoveryCodes(Map<String, dynamic> data) async {
+    final grant = await _requestStepUpGrant(
+      action: 'admin.mfa.recovery.regenerate',
+      targetType: 'admin_mfa_factor',
+      targetId: '${_map(data['mfa'])['factor_id']}',
+      reasonCode: 'RECOVERY_CODE_ROTATION',
+    );
+    if (grant == null) return;
+    setState(() => _busy = true);
+    try {
+      final response = await _api.request(
+        'POST',
+        'security/mfa/recovery-codes/regenerate',
+        body: {'step_up_grant': grant},
+      );
+      await _showRecoveryCodes(
+        (_map(response)['recovery_codes'] as List?) ?? const [],
+      );
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _replaceAdminAuthenticator(Map<String, dynamic> data) async {
+    final factorId = '${_map(data['mfa'])['factor_id']}';
+    final beginGrant = await _requestStepUpGrant(
+      action: 'admin.mfa.replace.begin',
+      targetType: 'admin_mfa_factor',
+      targetId: factorId,
+      reasonCode: 'AUTHENTICATOR_REPLACEMENT',
+    );
+    if (beginGrant == null) return;
+    setState(() => _busy = true);
+    String? pendingSecret;
+    try {
+      final pendingResponse = await _api.request(
+        'POST',
+        'security/mfa/replacement',
+        body: {'step_up_grant': beginGrant},
+      );
+      final pending = _map(pendingResponse);
+      pendingSecret = pending['secret']?.toString();
+      if (pendingSecret == null || !mounted) return;
+      final newCodeController = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Siapkan authenticator pengganti'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Masukkan kunci ini ke aplikasi authenticator. Authenticator lama tetap aktif sampai pengganti dikonfirmasi.',
+                ),
+                const SizedBox(height: 12),
+                SelectableText(pendingSecret!),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newCodeController,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  decoration: const InputDecoration(
+                    labelText: 'Kode dari authenticator baru',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                newCodeController.text.length >= 6,
+              ),
+              child: const Text('Konfirmasi'),
+            ),
+          ],
+        ),
+      );
+      final newCode = newCodeController.text;
+      newCodeController.clear();
+      newCodeController.dispose();
+      if (confirmed != true) return;
+      final confirmGrant = await _requestStepUpGrant(
+        action: 'admin.mfa.replace.confirm',
+        targetType: 'admin_mfa_factor',
+        targetId: factorId,
+        reasonCode: 'AUTHENTICATOR_REPLACEMENT',
+        title: 'Konfirmasi penggantian authenticator',
+      );
+      if (confirmGrant == null) return;
+      final confirmation = await _api.request(
+        'POST',
+        'security/mfa/replacement/confirm',
+        body: {'step_up_grant': confirmGrant, 'code': newCode},
+      );
+      await _showRecoveryCodes(
+        (_map(confirmation)['recovery_codes'] as List?) ?? const [],
+      );
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      pendingSecret = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _revokeAdminCredential(
+    String type,
+    String identifier, {
+    required bool others,
+    String? userId,
+  }) async {
+    final reason = 'SESSION_REVIEW';
+    final action = others
+        ? 'admin.session.revoke_others'
+        : userId != null
+        ? 'admin.user.session.revoke'
+        : 'admin.session.revoke';
+    final grant = await _requestStepUpGrant(
+      action: action,
+      targetType: others
+          ? 'user'
+          : userId != null
+          ? 'user_credential'
+          : type,
+      targetId: userId == null
+          ? identifier
+          : '$userId:${type == 'user_web_session' ? 'web' : 'api'}:$identifier',
+      reasonCode: reason,
+      title: 'Verifikasi pencabutan akses',
+    );
+    if (grant == null) return;
+    setState(() => _busy = true);
+    try {
+      if (others) {
+        await _api.request(
+          'POST',
+          'sessions/revoke-others',
+          body: {'step_up_grant': grant, 'confirmed': true},
+        );
+      } else if (userId != null) {
+        final path = type == 'user_web_session'
+            ? 'users/$userId/sessions/web/$identifier'
+            : 'users/$userId/sessions/tokens/$identifier';
+        await _api.request(
+          'DELETE',
+          path,
+          body: {'step_up_grant': grant, 'confirmed': true},
+        );
+      } else {
+        final path = type == 'web_session'
+            ? 'sessions/web/$identifier'
+            : 'sessions/tokens/$identifier';
+        await _api.request(
+          'DELETE',
+          path,
+          body: {'step_up_grant': grant, 'confirmed': true},
+        );
+      }
+      _showMessage(
+        others
+            ? 'Sesi dan token lain berhasil dicabut.'
+            : 'Akses yang dipilih berhasil dicabut.',
+      );
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _securityOverview(Map<String, dynamic> data) {
     final mfa = data['mfa'] is Map
         ? Map<String, dynamic>.from(data['mfa'] as Map)
@@ -335,6 +724,34 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               : 'Enrollment diperlukan',
           mfa['enabled'] == true ? AppIconName.check : AppIconName.shield,
         ),
+        if (mfa['enabled'] == true)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _changeAdminPassword(data),
+                    child: const Text('Ubah kata sandi'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _replaceAdminAuthenticator(data),
+                    child: const Text('Ganti authenticator'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _regenerateAdminRecoveryCodes(data),
+                    child: const Text('Buat ulang recovery codes'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         _securityCard(
           'Aksi berisiko tinggi',
           'Pengalihan tahun ajaran, kontrol darurat, pencabutan sesi, dan transfer tetap ditahan sampai verifikasi ulang terikat ke aksi tersedia.',
@@ -383,6 +800,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                   (event) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(event['action']?.toString() ?? 'Peristiwa'),
+                    onTap: () => _openAuditEvent('${event['id']}'),
                     subtitle: Text(
                       '${event['outcome'] ?? '-'} · ${event['created_at'] ?? '-'}',
                     ),
@@ -398,6 +816,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
 
   Widget _auditLog(Map<String, dynamic> data) {
     final events = _dataRows(data['data']);
+    final lastPage = (data['last_page'] as num?)?.toInt() ?? 1;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -415,6 +834,58 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 const Text(
                   'Metadata dibatasi pada field yang diizinkan server.',
                 ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: _auditSearch,
+                  decoration: const InputDecoration(
+                    labelText: 'Cari aksi, target, alasan, atau ID korelasi',
+                  ),
+                  onChanged: (value) => _auditSearch = value,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _auditOutcome,
+                  decoration: const InputDecoration(labelText: 'Hasil'),
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('Semua hasil')),
+                    DropdownMenuItem(value: 'success', child: Text('Berhasil')),
+                    DropdownMenuItem(value: 'denied', child: Text('Ditolak')),
+                    DropdownMenuItem(value: 'failed', child: Text('Gagal')),
+                    DropdownMenuItem(
+                      value: 'challenge_required',
+                      child: Text('Perlu verifikasi'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _auditOutcome = value ?? ''),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _auditScope,
+                  decoration: const InputDecoration(labelText: 'Cakupan'),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('Semua audit')),
+                    DropdownMenuItem(
+                      value: 'emergency',
+                      child: Text('Aktivitas darurat'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _auditScope = value ?? 'all'),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _page = 1;
+                            _future = _load();
+                          }),
+                    child: const Text('Terapkan filter'),
+                  ),
+                ),
                 if (events.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
@@ -424,11 +895,39 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                   (event) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(event['action']?.toString() ?? 'Peristiwa'),
+                    onTap: () => _openAuditEvent('${event['id']}'),
                     subtitle: Text(
                       '${event['actor_role'] ?? 'Sistem'} · ${event['outcome'] ?? '-'} · ${event['created_at'] ?? '-'}',
                     ),
                   ),
                 ),
+                if (lastPage > 1)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Halaman ${data['current_page'] ?? 1} dari $lastPage',
+                      ),
+                      TextButton(
+                        onPressed: _page <= 1
+                            ? null
+                            : () => setState(() {
+                                _page--;
+                                _future = _load();
+                              }),
+                        child: const Text('Sebelumnya'),
+                      ),
+                      TextButton(
+                        onPressed: _page >= lastPage
+                            ? null
+                            : () => setState(() {
+                                _page++;
+                                _future = _load();
+                              }),
+                        child: const Text('Berikutnya'),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -436,6 +935,57 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       ],
     );
   }
+
+  Future<void> _openAuditEvent(String id) async {
+    try {
+      final result = await _api.request('GET', 'audit-events/$id');
+      final event = _map(result);
+      final metadata = _map(event['metadata']);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(event['action']?.toString() ?? 'Detail log audit'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _detail('Waktu', event['created_at']),
+                _detail(
+                  'Aktor',
+                  '${event['actor_role'] ?? 'Sistem'} · ${event['actor_id'] ?? '-'}',
+                ),
+                _detail(
+                  'Target',
+                  '${event['target_type'] ?? '-'} ${event['target_id'] ?? ''}',
+                ),
+                _detail('Alasan', event['reason']),
+                _detail('Hasil', event['outcome']),
+                _detail('Correlation ID', event['correlation_id']),
+                _detail('Metadata aman', metadata.toString()),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    }
+  }
+
+  Widget _detail(String label, Object? value) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: SelectableText('$label: ${value ?? '-'}'),
+  );
 
   Widget _sessions(Map<String, dynamic> data) {
     final sessions = _dataRows(data['sessions']);
@@ -461,6 +1011,19 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 ...sessions.map(
                   (session) => ListTile(
                     title: const Text('Sesi akun ini'),
+                    trailing: session['is_current'] == true
+                        ? const Text('Perangkat ini')
+                        : IconButton(
+                            tooltip: 'Cabut sesi Website',
+                            onPressed: _busy
+                                ? null
+                                : () => _revokeAdminCredential(
+                                    'web_session',
+                                    '${session['reference']}',
+                                    others: false,
+                                  ),
+                            icon: const AppIcon(name: AppIconName.lock),
+                          ),
                     subtitle: Text(
                       'Aktivitas terakhir ${session['last_activity'] ?? '-'}',
                     ),
@@ -488,6 +1051,19 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 ...tokens.map(
                   (item) => ListTile(
                     title: Text(item['label']?.toString() ?? 'Akses API'),
+                    trailing: item['is_current'] == true
+                        ? const Text('Perangkat ini')
+                        : IconButton(
+                            tooltip: 'Cabut token API',
+                            onPressed: _busy
+                                ? null
+                                : () => _revokeAdminCredential(
+                                    'api_token',
+                                    '${item['id']}',
+                                    others: false,
+                                  ),
+                            icon: const AppIcon(name: AppIconName.lock),
+                          ),
                     subtitle: Text(
                       'Dibuat ${item['created_at'] ?? '-'} · digunakan ${item['last_used_at'] ?? 'belum tercatat'}',
                     ),
@@ -497,10 +1073,18 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.all(8),
-          child: Text(
-            'Pencabutan jarak jauh ditahan sampai verifikasi ulang terikat pada target tersedia.',
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: OutlinedButton.icon(
+            onPressed: _busy || data['account_id'] == null
+                ? null
+                : () => _revokeAdminCredential(
+                    'user',
+                    '${data['account_id']}',
+                    others: true,
+                  ),
+            icon: const AppIcon(name: AppIconName.lock),
+            label: const Text('Cabut sesi dan token lain'),
           ),
         ),
       ],
@@ -916,6 +1500,12 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 onPressed: () => _editRecord(item),
                 icon: const AppIcon(name: AppIconName.settings),
               ),
+            if (canManage && ['students', 'teachers'].contains(_section))
+              IconButton(
+                tooltip: 'Lihat dan cabut sesi akses',
+                onPressed: () => _openUserSessions(item),
+                icon: const AppIcon(name: AppIconName.lock),
+              ),
             if (canManage &&
                 [
                   'students',
@@ -952,6 +1542,104 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         onTap: () => _openDetail(detailPath, item),
       ),
     );
+  }
+
+  Future<void> _openUserSessions(Map<String, dynamic> user) async {
+    try {
+      final id = '${user['id']}';
+      final results = await Future.wait([
+        _api.request('GET', 'users/$id/sessions'),
+        _api.request('GET', 'users/$id/access-history'),
+      ]);
+      final response = results[0];
+      final history = _dataRows(results[1]['data']);
+      final sessions = _dataRows(response['sessions']);
+      final tokens = _dataRows(response['tokens']);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  'Sesi akses · ${user['name'] ?? 'Akun'}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              const ListTile(title: Text('Sesi Website')),
+              if (sessions.isEmpty)
+                const ListTile(title: Text('Tidak ada sesi Website.')),
+              ...sessions.map(
+                (session) => ListTile(
+                  title: const Text('Sesi Website'),
+                  subtitle: Text(
+                    'Aktivitas terakhir ${session['last_activity'] ?? '-'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Cabut sesi Website',
+                    onPressed: () async {
+                      Navigator.pop(sheetContext);
+                      await _revokeAdminCredential(
+                        'user_web_session',
+                        '${session['reference']}',
+                        others: false,
+                        userId: id,
+                      );
+                    },
+                    icon: const AppIcon(name: AppIconName.lock),
+                  ),
+                ),
+              ),
+              const ListTile(title: Text('Token API')),
+              if (tokens.isEmpty)
+                const ListTile(title: Text('Tidak ada token API.')),
+              ...tokens.map(
+                (token) => ListTile(
+                  title: Text(token['label']?.toString() ?? 'Token API'),
+                  subtitle: Text('Dibuat ${token['created_at'] ?? '-'}'),
+                  trailing: IconButton(
+                    tooltip: 'Cabut token API',
+                    onPressed: () async {
+                      Navigator.pop(sheetContext);
+                      await _revokeAdminCredential(
+                        'user_api_token',
+                        '${token['id']}',
+                        others: false,
+                        userId: id,
+                      );
+                    },
+                    icon: const AppIcon(name: AppIconName.lock),
+                  ),
+                ),
+              ),
+              const ListTile(title: Text('Riwayat perubahan akses')),
+              if (history.isEmpty)
+                const ListTile(
+                  title: Text('Belum ada perubahan akses tercatat.'),
+                ),
+              ...history.map(
+                (event) => ListTile(
+                  title: Text(event['action']?.toString() ?? 'Perubahan akses'),
+                  subtitle: Text(
+                    '${event['outcome'] ?? '-'} · ${event['reason'] ?? _map(event['metadata'])['reason_code'] ?? 'Tanpa alasan tercatat'} · ${event['created_at'] ?? '-'}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    }
   }
 
   Future<void> _openDetail(String path, Map<String, dynamic> item) async {
@@ -1840,6 +2528,30 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 : 'PATCH');
       if (kind == 'class' && saved['academic_year_id'] != null) {
         saved.remove('academic_year_id');
+      }
+      if (kind == 'student' || kind == 'teacher') {
+        final fields = saved.keys.toList()..sort();
+        final creating = item == null;
+        final reason = creating ? 'ACCOUNT_CREATION' : 'ACCOUNT_DETAILS_CHANGE';
+        final parameters = <String, Object?>{
+          'confirmed': true,
+          'reason_code': reason,
+          'role': kind,
+          'fields': fields,
+          if (creating) 'school_id': '${saved['school_id']}',
+        };
+        final grant = await _requestStepUpGrant(
+          action: creating ? 'admin.user.create' : 'admin.user.update',
+          targetType: creating ? 'user_creation' : 'user',
+          targetId: creating ? 'new' : '${item['id']}',
+          reasonCode: reason,
+          title: creating
+              ? 'Verifikasi pembuatan akun'
+              : 'Verifikasi perubahan akun',
+          parameters: parameters,
+        );
+        if (grant == null) return;
+        saved['step_up_grant'] = grant;
       }
       await _api.request(method, path, body: saved);
       if (!mounted) return;

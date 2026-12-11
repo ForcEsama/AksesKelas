@@ -412,6 +412,372 @@ class AdminMfaAuthenticationTest extends TestCase
         $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'user_access.deactivate')->where('target_id', (string) $teacher->id)->where('outcome', 'success')->count());
     }
 
+    public function test_password_change_requires_step_up_and_revokes_all_access_credentials(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        DB::table('sessions')->insert(['id' => 'admin-session', 'user_id' => $admin->id, 'payload' => '', 'last_activity' => now()->timestamp]);
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create(['user_id' => $admin->id, 'secret_encrypted' => Crypt::encryptString($secret), 'enabled_at' => now()]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'PASSWORD_ROTATION'];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.password.change', 'target_type' => 'user', 'target_id' => (string) $admin->id,
+            'parameters' => $parameters, 'reason' => 'PASSWORD_ROTATION', 'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->postJson('/api/admin/security/password', [
+            'step_up_grant' => $grant, 'password' => 'new-secure-admin-password', 'password_confirmation' => 'new-secure-admin-password',
+        ])->assertOk()->assertJsonPath('data.reauthentication_required', true);
+
+        $this->assertTrue(Hash::check('new-secure-admin-password', $admin->fresh()->password));
+        $this->assertSame(0, $admin->tokens()->count());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $admin->id)->count());
+        $this->assertSame(0, DB::table('admin_verified_credentials')->where('user_id', $admin->id)->whereNull('revoked_at')->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.password.changed')->where('outcome', 'success')->count());
+    }
+
+    public function test_recovery_code_regeneration_replaces_hashes_once_and_revokes_sessions(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        DB::table('sessions')->insert(['id' => 'admin-session', 'user_id' => $admin->id, 'payload' => '', 'last_activity' => now()->timestamp]);
+        $secret = app(Google2FA::class)->generateSecretKey();
+        $factor = AdminMfaFactor::query()->create(['user_id' => $admin->id, 'secret_encrypted' => Crypt::encryptString($secret), 'enabled_at' => now()]);
+        $oldRecoveryHash = Hash::make('AAAAAAAAAAAAAAAA');
+        $factor->recoveryCodes()->create(['code_hash' => $oldRecoveryHash]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'RECOVERY_CODE_ROTATION'];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.mfa.recovery.regenerate', 'target_type' => 'admin_mfa_factor', 'target_id' => (string) $factor->id,
+            'parameters' => $parameters, 'reason' => 'RECOVERY_CODE_ROTATION', 'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $response = $client->postJson('/api/admin/security/mfa/recovery-codes/regenerate', ['step_up_grant' => $grant])->assertOk();
+        $codes = $response->json('data.recovery_codes');
+        $this->assertCount(10, $codes);
+        $this->assertSame(10, $factor->recoveryCodes()->count());
+        $this->assertFalse($factor->recoveryCodes()->where('code_hash', $oldRecoveryHash)->exists());
+        foreach ($codes as $code) {
+            $normalized = str_replace('-', '', $code);
+            $this->assertTrue($factor->recoveryCodes()->get()->contains(fn ($row) => Hash::check($normalized, $row->code_hash)));
+        }
+        $this->assertSame(0, $admin->tokens()->count());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $admin->id)->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.mfa.recovery_codes_regenerated')->where('outcome', 'success')->count());
+    }
+
+    public function test_teacher_account_update_requires_bound_step_up_and_records_audit(): void
+    {
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Uji', 'code' => 'SUJI', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $teacherRole = Role::query()->create(['name' => 'Guru', 'slug' => 'teacher']);
+        $teacher = User::factory()->create(['school_id' => $schoolId, 'is_active' => true]);
+        $teacher->userRoles()->create(['role_id' => $teacherRole->id]);
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $parameters = [
+            'confirmed' => true,
+            'reason_code' => 'ACCOUNT_DETAILS_CHANGE',
+            'role' => 'teacher',
+            'fields' => ['email', 'name', 'school_id'],
+        ];
+
+        $client->putJson("/api/admin/teachers/{$teacher->id}", [
+            'school_id' => $schoolId,
+            'name' => 'Nama Guru Baru',
+            'email' => $teacher->email,
+            'step_up_grant' => str_repeat('x', 64),
+        ])->assertForbidden();
+        $this->assertNotSame('Nama Guru Baru', $teacher->fresh()->name);
+
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.user.update',
+            'target_type' => 'user',
+            'target_id' => (string) $teacher->id,
+            'parameters' => $parameters,
+            'reason' => 'ACCOUNT_DETAILS_CHANGE',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->putJson("/api/admin/teachers/{$teacher->id}", [
+            'school_id' => $schoolId,
+            'name' => 'Nama Guru Baru',
+            'email' => $teacher->email,
+            'step_up_grant' => $grant,
+        ])->assertOk()->assertJsonPath('data.name', 'Nama Guru Baru');
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.user.updated')->where('target_id', (string) $teacher->id)->count());
+        $client->putJson("/api/admin/teachers/{$teacher->id}", [
+            'school_id' => $schoolId,
+            'name' => 'Nama Lain',
+            'email' => $teacher->email,
+            'step_up_grant' => $grant,
+        ])->assertForbidden();
+        $this->assertSame('Nama Guru Baru', $teacher->fresh()->name);
+    }
+
+    public function test_admin_can_revoke_one_other_api_token_with_bound_step_up(): void
+    {
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $target = $admin->createToken('Perangkat lama');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'SESSION_REVIEW'];
+        $client->deleteJson("/api/admin/sessions/tokens/{$issued->accessToken->id}", [
+            ...$parameters,
+            'step_up_grant' => str_repeat('x', 64),
+        ])->assertStatus(409);
+        $this->assertDatabaseHas('personal_access_tokens', ['id' => $issued->accessToken->id]);
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.session.revoke',
+            'target_type' => 'api_token',
+            'target_id' => (string) $target->accessToken->id,
+            'parameters' => $parameters,
+            'reason' => 'SESSION_REVIEW',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->deleteJson("/api/admin/sessions/tokens/{$target->accessToken->id}", [
+            ...$parameters, 'step_up_grant' => $grant,
+        ])->assertOk();
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $target->accessToken->id]);
+        $this->assertDatabaseHas('personal_access_tokens', ['id' => $issued->accessToken->id]);
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.session.token_revoked')->count());
+    }
+
+    public function test_authenticator_replacement_keeps_old_factor_until_new_factor_is_confirmed(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $oldSecret = app(Google2FA::class)->generateSecretKey();
+        $factor = AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($oldSecret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $parameters = ['confirmed' => true, 'reason_code' => 'AUTHENTICATOR_REPLACEMENT'];
+
+        $beginGrant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.mfa.replace.begin',
+            'target_type' => 'admin_mfa_factor',
+            'target_id' => (string) $factor->id,
+            'parameters' => $parameters,
+            'reason' => 'AUTHENTICATOR_REPLACEMENT',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($oldSecret),
+        ])->assertOk()->json('data.grant');
+
+        $pending = $client->postJson('/api/admin/security/mfa/replacement', [
+            'step_up_grant' => $beginGrant,
+        ])->assertOk()->json('data');
+        $this->assertSame($oldSecret, Crypt::decryptString($factor->fresh()->secret_encrypted));
+        $this->assertNotSame($oldSecret, $pending['secret']);
+
+        // Advance the fixture's replay floor; the production verifier still checks the current TOTP window.
+        $factor->refresh()->forceFill(['last_totp_step' => max(0, (int) $factor->last_totp_step - 1)])->save();
+        $confirmGrant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.mfa.replace.confirm',
+            'target_type' => 'admin_mfa_factor',
+            'target_id' => (string) $factor->id,
+            'parameters' => $parameters,
+            'reason' => 'AUTHENTICATOR_REPLACEMENT',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($oldSecret),
+        ])->assertOk()->json('data.grant');
+
+        $replacementCode = app(Google2FA::class)->getCurrentOtp($pending['secret']);
+        $client->postJson('/api/admin/security/mfa/replacement/confirm', [
+            'step_up_grant' => $confirmGrant,
+            'code' => $replacementCode,
+        ])->assertOk()->assertJsonCount(10, 'data.recovery_codes');
+
+        $this->assertSame($pending['secret'], Crypt::decryptString($factor->fresh()->secret_encrypted));
+        $this->assertNull($factor->fresh()->pending_secret_encrypted);
+        $this->assertSame(10, $factor->recoveryCodes()->count());
+        $this->assertSame(0, $admin->tokens()->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.mfa.replaced')->count());
+    }
+
+    public function test_audit_search_and_detail_return_only_allowlisted_metadata(): void
+    {
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $event = app(AdminAuditLogger::class)->record(
+            $admin,
+            'admin.user.updated',
+            'success',
+            'user',
+            42,
+            metadata: ['reason_code' => 'ACCOUNT_DETAILS_CHANGE', 'secret' => 'must-not-be-returned'],
+        );
+
+        $client = $this->withToken($issued->plainTextToken);
+        $client->getJson('/api/admin/audit-events?search=admin.user.updated&scope=all')
+            ->assertOk()
+            ->assertJsonFragment(['action' => 'admin.user.updated']);
+        $client->getJson("/api/admin/audit-events/{$event->id}")
+            ->assertOk()
+            ->assertJsonPath('data.metadata.reason_code', 'ACCOUNT_DETAILS_CHANGE')
+            ->assertJsonMissingPath('data.metadata.secret');
+    }
+
+    public function test_admin_profile_edit_is_name_only_and_audited(): void
+    {
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+
+        $client->patchJson('/api/admin/profile', ['name' => 'Nama Admin Baru'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Nama Admin Baru');
+        $client->patchJson('/api/admin/profile', [
+            'name' => 'Nama yang Tidak Boleh Tersimpan',
+            'email' => 'changed@example.test',
+        ])->assertUnprocessable();
+
+        $this->assertSame('Nama Admin Baru', $admin->fresh()->name);
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.profile.updated')->count());
+    }
+
+    public function test_teacher_creation_requires_action_bound_step_up(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        Schema::create('user_role_histories', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->unsignedBigInteger('old_role_id')->nullable();
+            $table->unsignedBigInteger('new_role_id');
+            $table->unsignedBigInteger('changed_by')->nullable();
+            $table->timestamp('changed_at');
+            $table->string('reason');
+            $table->timestamp('created_at')->nullable();
+        });
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Uji', 'code' => 'SUJ02', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Role::query()->create(['name' => 'Guru', 'slug' => 'teacher']);
+        $admin = $this->admin();
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create([
+            'user_id' => $admin->id,
+            'secret_encrypted' => Crypt::encryptString($secret),
+            'enabled_at' => now(),
+        ]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $payload = [
+            'school_id' => $schoolId,
+            'name' => 'Guru Baru',
+            'email' => 'guru.baru@example.test',
+            'password' => 'teacher-test-password',
+        ];
+        $client->postJson('/api/admin/teachers', $payload + ['step_up_grant' => str_repeat('x', 64)])
+            ->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'guru.baru@example.test']);
+
+        $parameters = [
+            'confirmed' => true,
+            'reason_code' => 'ACCOUNT_CREATION',
+            'role' => 'teacher',
+            'school_id' => (string) $schoolId,
+            'fields' => ['email', 'name', 'password', 'school_id'],
+        ];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.user.create',
+            'target_type' => 'user_creation',
+            'target_id' => 'new',
+            'parameters' => $parameters,
+            'reason' => 'ACCOUNT_CREATION',
+            'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $created = $client->postJson('/api/admin/teachers', $payload + ['step_up_grant' => $grant])
+            ->assertCreated()
+            ->assertJsonPath('data.name', 'Guru Baru');
+        $this->assertDatabaseHas('user_roles', ['user_id' => $created->json('data.id'), 'role_id' => Role::query()->where('slug', 'teacher')->value('id')]);
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.user.created')->count());
+        $client->getJson('/api/admin/users/'.$created->json('data.id').'/access-history')
+            ->assertOk()
+            ->assertJsonFragment(['action' => 'admin.user.created']);
+    }
+
     private function admin(): User
     {
         $role = Role::query()->create(['name' => 'Administrator', 'slug' => 'admin']);
@@ -472,6 +838,10 @@ class AdminMfaAuthenticationTest extends TestCase
         });
         Schema::create('class_members', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->unsignedBigInteger('class_id')->nullable();
+            $table->string('member_role')->nullable();
+            $table->boolean('is_active')->default(false);
             $table->unsignedBigInteger('academic_year_id');
         });
         Schema::create('personal_access_tokens', function (Blueprint $table): void {

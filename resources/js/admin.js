@@ -14,6 +14,11 @@ if (!root) return;
     const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null };
     dialog.addEventListener('close', () => {
         dialogContent.querySelectorAll('input[type="password"], input[autocomplete="one-time-code"]').forEach((field) => { field.value = ''; });
+        const needsLogin = dialogContent.dataset.reauthenticate === 'true';
+        if (dialogContent.dataset.sensitive === 'true') dialogContent.replaceChildren();
+        dialogContent.dataset.sensitive = 'false';
+        dialogContent.dataset.reauthenticate = 'false';
+        if (needsLogin) window.location.assign('/login');
     });
     const adminTailwindClasses = {
         'admin-feedback': 'mb-5 rounded-lg border p-4 text-sm leading-6',
@@ -176,6 +181,158 @@ if (!root) return;
         return `<span class="admin-status ${active ? 'is-active' : 'is-inactive'}">${escapeHtml(text)}</span>`;
     }
 
+    async function issueSecurityGrant(action, targetType, targetId, parameters, password, code) {
+        const payload = unwrap(await request('/api/admin/security/step-up', {
+            method: 'POST',
+            body: { action, target_type: targetType, target_id: String(targetId), parameters, reason: parameters.reason_code, password, code },
+        }));
+        return payload.grant;
+    }
+
+    function openSensitiveDialog(title, body) {
+        dialogContent.dataset.sensitive = 'true';
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Keamanan akun administrator</p><h2 id="dialog-title">${escapeHtml(title)}</h2><p>Gunakan kredensial terkini. Data sensitif tidak disimpan setelah dialog ditutup.</p></div>${body}`;
+        applyAdminTailwind(dialogContent);
+        dialog.showModal();
+    }
+
+    function renderOneTimeRecoveryCodes(codes, note) {
+        dialogContent.dataset.sensitive = 'true';
+        dialogContent.dataset.reauthenticate = 'true';
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Recovery codes baru</p><h2 id="dialog-title">Simpan sekarang</h2><p>${escapeHtml(note)} Kode hanya ditampilkan pada layar ini.</p></div><div class="mx-5 grid grid-cols-1 gap-2 rounded-lg bg-ak-paper p-4 font-mono text-sm sm:mx-7 sm:grid-cols-2">${codes.map((code) => `<code class="select-all">${escapeHtml(code)}</code>`).join('')}</div><div class="admin-dialog-actions mx-5 mb-5 sm:mx-7"><button type="button" class="admin-button admin-button-primary" data-security-close>Saya sudah menyimpan kode</button></div>`;
+        applyAdminTailwind(dialogContent);
+    }
+
+    async function openAdminSecurityAction(action) {
+        const security = unwrap(await request('/api/admin/security/overview'));
+        const factorId = security.mfa?.factor_id;
+        const isPassword = action === 'password';
+        const reason = action === 'password' ? 'PASSWORD_ROTATION' : action === 'mfa' ? 'AUTHENTICATOR_REPLACEMENT' : 'RECOVERY_CODE_ROTATION';
+        openSensitiveDialog(action === 'password' ? 'Ubah kata sandi' : action === 'mfa' ? 'Ganti authenticator' : 'Buat ulang recovery codes', `<form class="admin-form admin-security-form" data-security-action="${action}"><label class="admin-field"><span>Kata sandi saat ini</span><input name="current_password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator saat ini</span><input name="current_code" inputmode="numeric" autocomplete="one-time-code" required></label>${isPassword ? '<label class="admin-field"><span>Kata sandi baru</span><input name="new_password" type="password" autocomplete="new-password" minlength="12" required></label><label class="admin-field"><span>Ulangi kata sandi baru</span><input name="new_password_confirmation" type="password" autocomplete="new-password" minlength="12" required></label>' : ''}<div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button admin-button-primary" type="submit">Verifikasi</button></div><input type="hidden" name="reason_code" value="${reason}"><input type="hidden" name="factor_id" value="${escapeHtml(factorId ?? '')}"><input type="hidden" name="account_id" value="${escapeHtml(security.account_id ?? '')}"></form>`);
+    }
+
+    async function submitAdminSecurityForm(form) {
+        const action = form.dataset.securityAction;
+        const password = form.elements.current_password.value;
+        const code = form.elements.current_code.value;
+        const reason = form.elements.reason_code.value;
+        const parameters = { confirmed: true, reason_code: reason };
+        const targetType = action === 'password' ? 'user' : 'admin_mfa_factor';
+        const targetId = action === 'password' ? form.elements.account_id.value : form.elements.factor_id.value;
+        const submit = form.querySelector('[type="submit"]');
+        const errorBox = form.querySelector('[role="alert"]');
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            let grant = await issueSecurityGrant(action === 'password' ? 'admin.password.change' : action === 'mfa' ? 'admin.mfa.replace.begin' : 'admin.mfa.recovery.regenerate', targetType, targetId, parameters, password, code);
+            form.elements.current_password.value = '';
+            form.elements.current_code.value = '';
+            if (action === 'password') {
+                await request('/api/admin/security/password', { method: 'POST', body: { step_up_grant: grant, password: form.elements.new_password.value, password_confirmation: form.elements.new_password_confirmation.value } });
+                dialog.close();
+                window.location.assign('/login');
+                return;
+            }
+            if (action === 'recovery') {
+                const result = unwrap(await request('/api/admin/security/mfa/recovery-codes/regenerate', { method: 'POST', body: { step_up_grant: grant } }));
+                renderOneTimeRecoveryCodes(result.recovery_codes ?? [], 'Authenticator lama tetap aktif.');
+                return;
+            }
+            const pending = unwrap(await request('/api/admin/security/mfa/replacement', { method: 'POST', body: { step_up_grant: grant } }));
+            const qr = btoa(unescape(encodeURIComponent(pending.qr_svg ?? '')));
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Authenticator pengganti</p><h2 id="dialog-title">Konfirmasi authenticator</h2><p>Batas konfirmasi: ${escapeHtml(pending.expires_at ?? '')}. Authenticator lama tetap aktif sampai verifikasi berhasil.</p></div><div class="mx-5 grid justify-items-center gap-3 sm:mx-7"><img width="240" height="240" alt="QR code authenticator pengganti" src="data:image/svg+xml;base64,${qr}"><p class="text-sm">Kunci manual: <code class="select-all break-all">${escapeHtml(pending.secret)}</code></p></div><form class="admin-form admin-security-form" data-security-action="mfa-confirm"><label class="admin-field"><span>Kata sandi saat ini</span><input name="current_password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator lama</span><input name="old_code" inputmode="numeric" autocomplete="one-time-code" required></label><label class="admin-field"><span>Kode authenticator pengganti</span><input name="new_code" inputmode="numeric" autocomplete="one-time-code" required></label><label class="admin-check-field"><input name="confirmed" type="checkbox" required><span>Saya sudah menyimpan authenticator pengganti.</span></label><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button admin-button-primary" type="submit">Aktifkan pengganti</button></div><input type="hidden" name="factor_id" value="${escapeHtml(targetId)}"></form>`;
+            applyAdminTailwind(dialogContent);
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        }
+    }
+
+    async function submitAuthenticatorReplacement(form) {
+        const password = form.elements.current_password.value;
+        const oldCode = form.elements.old_code.value;
+        const newCode = form.elements.new_code.value;
+        const parameters = { confirmed: true, reason_code: 'AUTHENTICATOR_REPLACEMENT' };
+        const errorBox = form.querySelector('[role="alert"]');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const grant = await issueSecurityGrant('admin.mfa.replace.confirm', 'admin_mfa_factor', form.elements.factor_id.value, parameters, password, oldCode);
+            form.elements.current_password.value = '';
+            form.elements.old_code.value = '';
+            const result = unwrap(await request('/api/admin/security/mfa/replacement/confirm', { method: 'POST', body: { step_up_grant: grant, code: newCode } }));
+            renderOneTimeRecoveryCodes(result.recovery_codes ?? [], 'Authenticator baru aktif. Simpan kode sebelum masuk kembali.');
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        }
+    }
+
+    async function revokeAdminCredential(button) {
+        const type = button.dataset.revokeType;
+        const identifier = button.dataset.revokeId;
+        const body = `<form class="admin-form admin-session-revoke-form" data-session-type="${type}" data-session-id="${escapeHtml(identifier)}" data-user-id="${escapeHtml(button.dataset.userId ?? '')}"><p class="text-sm">Pencabutan akan mengakhiri akses pada perangkat tersebut.</p><label class="admin-field"><span>Kata sandi saat ini</span><input name="current_password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator terbaru</span><input name="code" autocomplete="one-time-code" required></label><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button admin-button-primary" type="submit">Cabut sesi</button></div></form>`;
+        openSensitiveDialog('Cabut sesi atau token', body);
+    }
+
+    async function openUserSessions(item) {
+        openSensitiveDialog('Sesi akses akun', '<div class="admin-loading" role="status">Memuat sesi dan token…</div>');
+        try {
+            const [data, historyPage] = await Promise.all([
+                request(`/api/admin/users/${item.id}/sessions`).then(unwrap),
+                request(`/api/admin/users/${item.id}/access-history`).then(unwrap),
+            ]);
+            const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+            const tokens = Array.isArray(data.tokens) ? data.tokens : [];
+            const history = Array.isArray(historyPage.data) ? historyPage.data : [];
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>${escapeHtml(item.name)}</p><h2 id="dialog-title">Sesi akses akun</h2><p>Isi sesi dan nilai token tidak ditampilkan.</p></div><section class="admin-section-block"><h3>Sesi Website</h3>${sessions.length ? `<ul class="grid gap-2">${sessions.map((entry) => `<li class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ak-paper p-4 text-sm"><span>Aktivitas terakhir ${escapeHtml(entry.last_activity)}</span><button class="admin-button admin-button-secondary" data-revoke-type="user_web_session" data-user-id="${item.id}" data-revoke-id="${escapeHtml(entry.reference)}" type="button">Cabut sesi</button></li>`).join('')}</ul>` : '<p class="admin-empty">Tidak ada sesi Website.</p>'}</section><section class="admin-section-block"><h3>Token API</h3>${tokens.length ? `<ul class="grid gap-2">${tokens.map((entry) => `<li class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ak-paper p-4 text-sm"><span>${escapeHtml(entry.label)} · ${escapeHtml(entry.created_at)}</span><button class="admin-button admin-button-secondary" data-revoke-type="user_api_token" data-user-id="${item.id}" data-revoke-id="${escapeHtml(entry.id)}" type="button">Cabut token</button></li>`).join('')}</ul>` : '<p class="admin-empty">Tidak ada token API.</p>'}</section><section class="admin-section-block"><h3>Riwayat perubahan akses</h3>${history.length ? `<ul class="grid gap-2">${history.map((entry) => `<li class="rounded-lg bg-ak-paper p-4 text-sm"><strong>${escapeHtml(entry.action)}</strong><span class="mt-1 block">${escapeHtml(entry.outcome)} · ${escapeHtml(entry.reason ?? entry.metadata?.reason_code ?? 'Tanpa alasan tercatat')} · ${escapeHtml(entry.created_at)}</span></li>`).join('')}</ul>` : '<p class="admin-empty">Belum ada perubahan akses tercatat.</p>'}<div class="admin-dialog-actions"><button class="admin-button admin-button-secondary" data-security-close type="button">Tutup</button></div></section>`;
+            applyAdminTailwind(dialogContent);
+        } catch (error) {
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Sesi akses akun</p><h2 id="dialog-title">Data belum tersedia</h2></div><div class="admin-state admin-state-error" role="alert"><p>${escapeHtml(error.message)}</p><button class="admin-button admin-button-secondary" data-security-close type="button">Tutup</button></div>`;
+            applyAdminTailwind(dialogContent);
+        }
+    }
+
+    async function submitSessionRevocation(form) {
+        const type = form.dataset.sessionType;
+        const identifier = form.dataset.sessionId;
+        const isOthers = type === 'others';
+        const parameters = { confirmed: true, reason_code: 'SESSION_REVIEW' };
+        const errorBox = form.querySelector('[role="alert"]');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const userId = form.dataset.userId;
+            const userCredential = type.startsWith('user_');
+            const targetType = isOthers ? 'user' : userCredential ? 'user_credential' : type === 'web_session' ? 'web_session' : 'api_token';
+            const targetId = userCredential ? `${userId}:${type === 'user_web_session' ? 'web' : 'api'}:${identifier}` : identifier;
+            const action = userCredential ? 'admin.user.session.revoke' : isOthers ? 'admin.session.revoke_others' : 'admin.session.revoke';
+            const grant = await issueSecurityGrant(action, targetType, targetId, parameters, form.elements.current_password.value, form.elements.code.value);
+            form.elements.current_password.value = '';
+            form.elements.code.value = '';
+            if (userCredential) {
+                const suffix = type === 'user_web_session' ? `sessions/web/${encodeURIComponent(identifier)}` : `sessions/tokens/${encodeURIComponent(identifier)}`;
+                await request(`/api/admin/users/${encodeURIComponent(userId)}/${suffix}`, { method: 'DELETE', body: { step_up_grant: grant, confirmed: true } });
+            } else if (isOthers) {
+                await request('/api/admin/sessions/revoke-others', { method: 'POST', body: { step_up_grant: grant, confirmed: true } });
+            } else {
+                const path = type === 'web_session' ? `/api/admin/sessions/web/${encodeURIComponent(identifier)}` : `/api/admin/sessions/tokens/${encodeURIComponent(identifier)}`;
+                await request(path, { method: 'DELETE', body: { step_up_grant: grant, confirmed: true } });
+            }
+            dialog.close();
+            showFeedback(isOthers ? 'Sesi dan token lain berhasil dicabut.' : 'Akses yang dipilih berhasil dicabut.');
+            await loadPage();
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        }
+    }
+
     function setLoading() {
         view.setAttribute('aria-busy', 'true');
         view.innerHTML = '<div class="admin-loading"><span class="admin-spinner" aria-hidden="true"></span> Memuat data…</div>';
@@ -245,6 +402,9 @@ if (!root) return;
                 <article class="admin-stat"><span>MFA administrator</span><strong>${data.mfa?.enabled ? 'Aktif' : 'Belum aktif'}</strong><small>${data.mfa?.enabled ? `Terdaftar ${escapeHtml(data.mfa.enrolled_at ?? '')}` : 'Enrolmen diperlukan sebelum workspace tersedia'}</small></article>
                 <article class="admin-stat"><span>Sesi ini</span><strong>${data.current_session_verified ? 'Terverifikasi' : 'Tidak terverifikasi'}</strong><small>Verifikasi server untuk sesi Website saat ini</small></article>
             </section>
+            <section class="admin-section-block"><div class="admin-section-heading"><div><h2>Keamanan akun</h2><p>Perubahan sensitif meminta kata sandi dan TOTP terbaru, lalu mengakhiri sesi dan token lama.</p></div></div>
+                <div class="flex flex-wrap gap-2"><button class="admin-button admin-button-secondary" data-admin-security-action="password" type="button">Ubah kata sandi</button>${data.mfa?.enabled ? '<button class="admin-button admin-button-secondary" data-admin-security-action="mfa" type="button">Ganti authenticator</button><button class="admin-button admin-button-secondary" data-admin-security-action="recovery" type="button">Buat ulang recovery codes</button>' : ''}</div>
+            </section>
             <section class="admin-section-block"><div class="admin-section-heading"><div><h2>Aksi yang ditahan</h2><p>Operasi berikut tetap nonaktif sampai reauth berbasis aksi dan audit wajib tersedia.</p></div></div>
                 <ul class="grid gap-2 sm:grid-cols-2">${Object.entries(data.high_impact_actions ?? {}).map(([key, enabled]) => `<li class="rounded-lg bg-ak-paper p-3 text-sm"><strong>${escapeHtml(key.replaceAll('_', ' '))}</strong><span class="ml-2">${enabled ? 'Tersedia' : 'Ditahan'}</span></li>`).join('')}</ul>
             </section>
@@ -254,18 +414,43 @@ if (!root) return;
         applyAdminTailwind(view);
     }
 
-    function renderAuditLog(data) {
+    function renderAuditLog(data, filters = {}) {
         const events = Array.isArray(data.data) ? data.data : [];
         view.setAttribute('aria-busy', 'false');
-        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Peristiwa tercatat</h2><p>Metadata dibatasi pada field aman yang diizinkan server.</p></div></div>${events.length ? `<div class="admin-table-wrap"><table><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Hasil</th></tr></thead><tbody>${events.map((event) => `<tr><td>${escapeHtml(event.created_at)}</td><td>${escapeHtml(event.actor_role ?? 'Sistem')} · ${escapeHtml(event.actor_id ?? '-')}</td><td>${escapeHtml(event.action)}</td><td>${escapeHtml(event.target_type ?? '-')} ${escapeHtml(event.target_id ?? '')}</td><td>${escapeHtml(event.outcome)}</td></tr>`).join('')}</tbody></table></div><p class="admin-cell-note">Halaman ${Number(data.current_page ?? 1)} dari ${Number(data.last_page ?? 1)}</p>` : '<div class="admin-empty"><strong>Belum ada peristiwa audit</strong><p>Log akan terisi ketika alur keamanan mencatat tindakan.</p></div>'}</section>`;
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Peristiwa tercatat</h2><p>Metadata hanya menampilkan ringkasan aman; nilai rahasia dan jawaban pribadi tidak disertakan.</p></div></div><form id="audit-filter-form" class="admin-form-grid mb-5"><label class="admin-field"><span>Cari aksi, target, alasan, atau correlation ID</span><input name="search" maxlength="120" value="${escapeHtml(filters.search ?? '')}"></label><label class="admin-field"><span>Hasil</span><select name="outcome"><option value="">Semua hasil</option>${['success', 'denied', 'failed', 'challenge_required'].map((value) => `<option value="${value}" ${filters.outcome === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label><label class="admin-field"><span>Aktivitas</span><select name="scope"><option value="all" ${filters.scope !== 'emergency' ? 'selected' : ''}>Semua audit</option><option value="emergency" ${filters.scope === 'emergency' ? 'selected' : ''}>Aktivitas darurat</option></select></label><div class="flex items-end"><button class="admin-button admin-button-primary" type="submit">Terapkan filter</button></div></form>${events.length ? `<div class="admin-table-wrap"><table><thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Target</th><th>Hasil</th><th>Detail</th></tr></thead><tbody>${events.map((event) => `<tr><td>${escapeHtml(event.created_at)}</td><td>${escapeHtml(event.actor_role ?? 'Sistem')} Â· ${escapeHtml(event.actor_id ?? '-')}</td><td>${escapeHtml(event.action)}</td><td>${escapeHtml(event.target_type ?? '-')} ${escapeHtml(event.target_id ?? '')}</td><td>${escapeHtml(event.outcome)}</td><td><button class="admin-link-button" data-audit-id="${event.id}" type="button">Lihat</button></td></tr>`).join('')}</tbody></table></div><p class="admin-cell-note">Halaman ${Number(data.current_page ?? 1)} dari ${Number(data.last_page ?? 1)}</p>` : '<div class="admin-empty"><strong>Tidak ada peristiwa yang cocok</strong><p>Ubah atau hapus filter pencarian.</p></div>'}</section>`;
         applyAdminTailwind(view);
+        view.querySelector('#audit-filter-form')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+            const query = new URLSearchParams();
+            Object.entries(values).forEach(([key, value]) => { if (value) query.set(key, value); });
+            try {
+                renderAuditLog(unwrap(await request(`/api/admin/audit-events?${query}`)), values);
+            } catch (error) {
+                showFeedback(error.message, 'error');
+            }
+        });
+        view.querySelectorAll('[data-audit-id]').forEach((button) => button.addEventListener('click', () => openAuditEvent(button.dataset.auditId)));
+    }
+
+    async function openAuditEvent(id) {
+        openSensitiveDialog('Detail log audit', '<div class="admin-loading" role="status">Memuat detail peristiwa…</div>');
+        try {
+            const event = unwrap(await request(`/api/admin/audit-events/${encodeURIComponent(id)}`));
+            const metadata = event.metadata ?? {};
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Peristiwa #${Number(event.id)}</p><h2 id="dialog-title">${escapeHtml(event.action)}</h2></div><dl class="grid gap-2 px-5 sm:px-7">${[['Waktu', event.created_at], ['Aktor', `${event.actor_role ?? 'Sistem'} · ${event.actor_id ?? '-'}`], ['Target', `${event.target_type ?? '-'} ${event.target_id ?? ''}`], ['Alasan', event.reason ?? '-'], ['Hasil', event.outcome], ['Correlation ID', event.correlation_id], ['Metadata aman', JSON.stringify(metadata)]].map(([label, value]) => `<div class="rounded-lg bg-ak-paper p-3"><dt class="text-xs text-ak-muted">${escapeHtml(label)}</dt><dd class="mt-1 break-all text-sm">${escapeHtml(value)}</dd></div>`).join('')}</dl><div class="admin-dialog-actions mx-5 mb-5 sm:mx-7"><button class="admin-button admin-button-secondary" data-security-close type="button">Tutup</button></div>`;
+            applyAdminTailwind(dialogContent);
+        } catch (error) {
+            dialogContent.innerHTML = `<div class="admin-state admin-state-error" role="alert"><strong>Detail belum dapat dimuat</strong><p>${escapeHtml(error.message)}</p><button class="admin-button admin-button-secondary" data-security-close type="button">Tutup</button></div>`;
+            applyAdminTailwind(dialogContent);
+        }
     }
 
     function renderSessions(data) {
         const sessions = Array.isArray(data.sessions) ? data.sessions : [];
         const tokens = Array.isArray(data.tokens) ? data.tokens : [];
         view.setAttribute('aria-busy', 'false');
-        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Sesi Website</h2><p>Daftar hanya menampilkan waktu aktivitas; ID sesi dan payload tidak pernah dikirim ke client.</p></div></div>${sessions.length ? `<ul class="grid gap-2">${sessions.map((item) => `<li class="rounded-lg bg-ak-paper p-4 text-sm">Website · aktivitas terakhir ${escapeHtml(item.last_activity)}</li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada sesi Website tercatat</strong><p>Periksa kembali setelah sesi tersimpan.</p></div>'}</section><section class="admin-section-block"><div class="admin-section-heading"><div><h2>Token API</h2><p>Nilai token tidak ditampilkan. Pencabutan jarak jauh belum tersedia.</p></div></div>${tokens.length ? `<ul class="grid gap-2">${tokens.map((item) => `<li class="rounded-lg bg-ak-paper p-4 text-sm"><strong>${escapeHtml(item.label)}</strong><span class="mt-1 block">Dibuat ${escapeHtml(item.created_at)} · digunakan ${escapeHtml(item.last_used_at ?? 'belum tercatat')} · berakhir ${escapeHtml(item.expires_at ?? 'sesuai kebijakan token')}</span></li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada token API aktif</strong><p>Token yang dicabut atau kedaluwarsa tidak ditampilkan.</p></div>'}</section><p class="admin-inline-note">Pencabutan sesi dan token ditahan sampai verifikasi ulang terikat pada target dan tindakan.</p>`;
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Sesi Website</h2><p>Isi sesi tidak dikirim ke browser. Sesi aktif tidak dapat dicabut dari dirinya sendiri.</p></div></div>${sessions.length ? `<ul class="grid gap-2">${sessions.map((item) => `<li class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ak-paper p-4 text-sm"><span>Website Â· ${item.is_current ? 'perangkat ini' : 'sesi lain'} Â· aktivitas terakhir ${escapeHtml(item.last_activity)}</span>${item.is_current ? '<span class="font-medium text-ak-muted">Sesi aktif</span>' : `<button class="admin-button admin-button-secondary" data-revoke-type="web_session" data-revoke-id="${escapeHtml(item.reference)}" type="button">Cabut sesi</button>`}</li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada sesi Website tercatat</strong><p>Periksa kembali setelah sesi tersimpan.</p></div>'}</section><section class="admin-section-block"><div class="admin-section-heading"><div><h2>Token API</h2><p>Nilai token tidak ditampilkan.</p></div></div>${tokens.length ? `<ul class="grid gap-2">${tokens.map((item) => `<li class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ak-paper p-4 text-sm"><span><strong>${escapeHtml(item.label)}</strong><span class="mt-1 block">Dibuat ${escapeHtml(item.created_at)} Â· digunakan ${escapeHtml(item.last_used_at ?? 'belum tercatat')} Â· berakhir ${escapeHtml(item.expires_at ?? 'sesuai kebijakan token')}</span></span>${item.is_current ? '<span class="font-medium text-ak-muted">Token aktif</span>' : `<button class="admin-button admin-button-secondary" data-revoke-type="api_token" data-revoke-id="${escapeHtml(item.id)}" type="button">Cabut token</button>`}</li>`).join('')}</ul>` : '<div class="admin-empty"><strong>Tidak ada token API aktif</strong><p>Token yang dicabut atau kedaluwarsa tidak ditampilkan.</p></div>'}<button class="admin-button admin-button-secondary mt-4" data-revoke-type="others" data-revoke-id="${escapeHtml(data.account_id ?? '')}" type="button">Cabut sesi dan token lain</button></section>`;
         applyAdminTailwind(view);
     }
 
@@ -344,7 +529,7 @@ if (!root) return;
             return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><button class="admin-link-button" data-action="monitor" data-id="${item.id}" aria-label="Lihat ringkasan ${escapeHtml(item.name)}">Lihat ringkasan</button></td>`;
         }
         if (section === 'students' || section === 'teachers') {
-            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
+            return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">${escapeHtml(item.email)}</small></td><td>${escapeHtml(school)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button" data-action="sessions" data-id="${item.id}">Sesi akses</button><button class="admin-link-button ${active ? 'is-danger' : ''}" data-action="toggle" data-id="${item.id}" data-active="${active}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>`;
         }
         if (section === 'classes') {
             return `<td><strong>${escapeHtml(item.name)}</strong><small class="admin-cell-note">Tingkat ${escapeHtml(item.grade_level)}</small></td><td>${escapeHtml(school)}</td><td>${escapeHtml(item.academic_year)}</td><td>${statusPill(active)}</td><td><div class="admin-row-actions"><button class="admin-link-button" data-action="manage" data-id="${item.id}" data-name="${escapeHtml(item.name)}" data-school="${item.school_id}">Kelola isi</button><button class="admin-link-button" data-action="edit" data-id="${item.id}">Ubah</button><button class="admin-link-button is-danger" data-action="toggle" data-id="${item.id}" data-active="${active}" ${active ? '' : 'disabled'}>Nonaktifkan</button></div></td>`;
@@ -446,7 +631,7 @@ if (!root) return;
         if (type === 'student' || type === 'teacher') {
             const label = type === 'student' ? 'siswa' : 'guru';
             title = `${editing ? 'Ubah' : 'Tambah'} akun ${label}`;
-            fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama lengkap', value: item?.name ?? '', required: true })}${fieldHtml({ name: 'email', label: 'Email', type: 'email', value: item?.email ?? '', required: true })}${fieldHtml({ name: 'password', label: editing ? 'Kata sandi baru (opsional)' : 'Kata sandi sementara', type: 'password', required: !editing, help: editing ? 'Kosongkan jika tidak ingin mengganti kata sandi.' : 'Minimal 8 karakter. Berikan kata sandi awal secara aman.' })}`;
+            fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama lengkap', value: item?.name ?? '', required: true })}${fieldHtml({ name: 'email', label: 'Email', type: 'email', value: item?.email ?? '', required: true })}${fieldHtml({ name: 'password', label: editing ? 'Kata sandi baru (opsional)' : 'Kata sandi sementara', type: 'password', required: !editing, help: editing ? 'Kosongkan jika tidak ingin mengganti kata sandi.' : 'Minimal 8 karakter. Berikan kata sandi awal secara aman.' })}<label class="admin-field"><span>Kata sandi administrator saat ini</span><input name="admin_current_password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator terbaru</span><input name="admin_current_code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="32"></label>`;
         } else if (type === 'class') {
             title = `${editing ? 'Ubah' : 'Tambah'} kelas`;
             fields = `${schoolSelect}${fieldHtml({ name: 'name', label: 'Nama kelas', value: item?.name ?? '', required: true })}${fieldHtml({ name: 'grade_level', label: 'Tingkat', value: item?.grade_level ?? '', required: true, help: 'Contoh: VII, VIII, IX, X, XI, atau XII.' })}${yearSelect}<label class="admin-field"><span>Keterangan</span><textarea name="description" rows="3" maxlength="1000">${escapeHtml(item?.description ?? '')}</textarea></label>`;
@@ -475,6 +660,10 @@ if (!root) return;
         const type = form.dataset.type;
         const id = form.dataset.id;
         const values = Object.fromEntries(new FormData(form).entries());
+        const adminPassword = values.admin_current_password;
+        const adminCode = values.admin_current_code;
+        delete values.admin_current_password;
+        delete values.admin_current_code;
         if (type === 'student' || type === 'teacher') {
             if (id && !values.password) delete values.password;
         }
@@ -494,6 +683,21 @@ if (!root) return;
         errorBox.hidden = true;
 
         try {
+            if (type === 'student' || type === 'teacher') {
+                const fields = Object.keys(values).sort();
+                const creating = !id;
+                const parameters = creating
+                    ? { confirmed: true, reason_code: 'ACCOUNT_CREATION', role: type, school_id: String(values.school_id), fields }
+                    : { confirmed: true, reason_code: 'ACCOUNT_DETAILS_CHANGE', role: type, fields };
+                values.step_up_grant = await issueSecurityGrant(
+                    creating ? 'admin.user.create' : 'admin.user.update',
+                    creating ? 'user_creation' : 'user',
+                    creating ? 'new' : id,
+                    parameters,
+                    adminPassword,
+                    adminCode,
+                );
+            }
             const payload = await request(paths[type], { method, body: values });
             dialog.close();
             showFeedback(payload.message ?? 'Perubahan berhasil disimpan.');
@@ -508,6 +712,10 @@ if (!root) return;
                 errorBox.textContent = error.message;
             }
             errorBox.hidden = false;
+        } finally {
+            if (form.elements.password) form.elements.password.value = '';
+            if (form.elements.admin_current_password) form.elements.admin_current_password.value = '';
+            if (form.elements.admin_current_code) form.elements.admin_current_code.value = '';
         }
     }
 
@@ -759,12 +967,27 @@ if (!root) return;
     });
 
     view.addEventListener('click', async (event) => {
+        const securityButton = event.target.closest('[data-admin-security-action]');
+        if (securityButton) {
+            try {
+                await openAdminSecurityAction(securityButton.dataset.adminSecurityAction);
+            } catch (error) {
+                showFeedback(error.message, 'error');
+            }
+            return;
+        }
+        const revokeButton = event.target.closest('[data-revoke-type]');
+        if (revokeButton) {
+            await revokeAdminCredential(revokeButton);
+            return;
+        }
         const button = event.target.closest('[data-action]');
         if (!button) return;
         const action = button.dataset.action;
         const item = state.rows.find((row) => String(row.id) === button.dataset.id);
         if (action === 'create') openForm(pageConfig[section].type);
         if (action === 'edit' && item) openForm(pageConfig[section].type, item);
+        if (action === 'sessions' && item) await openUserSessions(item);
         if (action === 'toggle') await toggleRecord(button);
         if (action === 'manage' && item) {
             dialogContent.dataset.schoolId = item.school_id;
@@ -788,10 +1011,26 @@ if (!root) return;
         } else if (event.target.id === 'account-access-form') {
             event.preventDefault();
             await submitAccountAccessChange(event.target);
+        } else if (event.target.matches('.admin-security-form')) {
+            event.preventDefault();
+            if (event.target.dataset.securityAction === 'mfa-confirm') await submitAuthenticatorReplacement(event.target);
+            else await submitAdminSecurityForm(event.target);
+        } else if (event.target.matches('.admin-session-revoke-form')) {
+            event.preventDefault();
+            await submitSessionRevocation(event.target);
         }
     });
 
     dialogContent.addEventListener('click', async (event) => {
+        const revokeButton = event.target.closest('[data-revoke-type]');
+        if (revokeButton) {
+            await revokeAdminCredential(revokeButton);
+            return;
+        }
+        if (event.target.closest('[data-security-close]')) {
+            dialog.close();
+            return;
+        }
         const button = event.target.closest('[data-remove-subject]');
         if (button) await handleRemoveSubject(button);
     });

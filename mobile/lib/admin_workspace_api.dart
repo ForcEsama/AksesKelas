@@ -58,7 +58,11 @@ class AdminWorkspaceApi {
         headers: headers,
         body: jsonEncode(body),
       ),
-      'DELETE' => await _client.delete(uri, headers: headers),
+      'DELETE' => await _client.delete(
+        uri,
+        headers: headers,
+        body: body == null ? null : jsonEncode(body),
+      ),
       _ => await _client.get(uri, headers: headers),
     };
 

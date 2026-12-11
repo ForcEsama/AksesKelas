@@ -7,10 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Models\School;
 use App\Models\User;
 use App\Services\AdminAccountAccessService;
+use App\Services\AdminAccountMutationService;
 use App\Services\RoleAssignmentService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class TeacherController extends Controller
@@ -71,7 +73,7 @@ class TeacherController extends Controller
         ], 200);
     }
 
-    public function store(Request $request, RoleAssignmentService $roleAssignments)
+    public function store(Request $request, RoleAssignmentService $roleAssignments, AdminAccountMutationService $security)
     {
         $validated = $request->validate([
             'school_id' => [
@@ -95,7 +97,13 @@ class TeacherController extends Controller
                 'string',
                 'min:8',
             ],
+            'step_up_grant' => ['required', 'string', 'size:64'],
         ]);
+        $grant = $validated['step_up_grant'];
+        unset($validated['step_up_grant']);
+        $fields = array_keys($validated);
+        sort($fields);
+        $parameters = ['confirmed' => true, 'reason_code' => 'ACCOUNT_CREATION', 'role' => 'teacher', 'school_id' => (string) $validated['school_id'], 'fields' => $fields];
 
         $school = School::where('id', $validated['school_id'])
             ->where('is_active', true)
@@ -107,7 +115,8 @@ class TeacherController extends Controller
             ], 422);
         }
 
-        $teacher = DB::transaction(function () use ($validated, $request, $roleAssignments) {
+        $teacher = DB::transaction(function () use ($validated, $request, $roleAssignments, $security, $grant, $parameters) {
+            $security->authorize($request, $grant, 'admin.user.create', 'user_creation', 'new', $parameters);
             $user = User::create([
                 'school_id' => $validated['school_id'],
                 'name' => $validated['name'],
@@ -117,6 +126,7 @@ class TeacherController extends Controller
             ]);
 
             $roleAssignments->change($user, 'teacher', $request->user(), 'initial_teacher_account');
+            $security->record($request, 'admin.user.created', $user);
 
             return $user;
         });
@@ -145,7 +155,7 @@ class TeacherController extends Controller
         ], 200);
     }
 
-    public function update(Request $request, User $teacher)
+    public function update(Request $request, User $teacher, AdminAccountMutationService $security)
     {
         $this->ensureTeacher($teacher);
 
@@ -171,7 +181,13 @@ class TeacherController extends Controller
                 'string',
                 'min:8',
             ],
+            'step_up_grant' => ['required', 'string', 'size:64'],
         ]);
+        $grant = $validated['step_up_grant'];
+        unset($validated['step_up_grant']);
+        $fields = array_keys($validated);
+        sort($fields);
+        $parameters = ['confirmed' => true, 'reason_code' => 'ACCOUNT_DETAILS_CHANGE', 'role' => 'teacher', 'fields' => $fields];
 
         $school = School::where('id', $validated['school_id'])
             ->where('is_active', true)
@@ -192,15 +208,23 @@ class TeacherController extends Controller
             ], 409);
         }
 
-        $teacher->school_id = $validated['school_id'];
-        $teacher->name = $validated['name'];
-        $teacher->email = $validated['email'];
-
-        if (! empty($validated['password'])) {
-            $teacher->password = $validated['password'];
+        try {
+            DB::transaction(function () use ($request, $teacher, $validated, $grant, $parameters, $security): void {
+                $locked = User::query()->lockForUpdate()->findOrFail($teacher->id);
+                $this->ensureTeacher($locked);
+                $security->authorize($request, $grant, 'admin.user.update', 'user', $locked->id, $parameters);
+                $revoke = (isset($validated['email']) && $validated['email'] !== $locked->email)
+                    || (isset($validated['school_id']) && (int) $validated['school_id'] !== (int) $locked->school_id)
+                    || (! empty($validated['password']) && ! Hash::check($validated['password'], $locked->password));
+                $locked->fill($validated)->save();
+                if ($revoke) {
+                    $security->revokeCredentials($locked);
+                }
+                $security->record($request, 'admin.user.updated', $locked);
+            });
+        } catch (SessionRevocationUnavailable $exception) {
+            return ApiResponse::error($exception->getMessage(), 409);
         }
-
-        $teacher->save();
 
         return response()->json([
             'message' => 'Data Guru berhasil diperbarui.',

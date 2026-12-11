@@ -71,7 +71,19 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/security/overview', [AdminSecurityController::class, 'overview']);
             Route::post('/security/step-up', [StepUpController::class, 'issue'])->middleware('throttle:5,1');
             Route::get('/audit-events', [AdminSecurityController::class, 'auditIndex']);
+            Route::get('/audit-events/{event}', [AdminSecurityController::class, 'auditShow'])->whereNumber('event');
             Route::get('/sessions', [AdminSecurityController::class, 'sessions']);
+            Route::post('/security/password', [AdminSecurityController::class, 'changePassword'])->middleware('throttle:5,1');
+            Route::post('/security/mfa/replacement', [AdminSecurityController::class, 'beginAuthenticatorReplacement'])->middleware('throttle:5,1');
+            Route::post('/security/mfa/replacement/confirm', [AdminSecurityController::class, 'confirmAuthenticatorReplacement'])->middleware('throttle:5,1');
+            Route::post('/security/mfa/recovery-codes/regenerate', [AdminSecurityController::class, 'regenerateRecoveryCodes'])->middleware('throttle:5,1');
+            Route::delete('/sessions/tokens/{tokenId}', [AdminSecurityController::class, 'revokeOwnToken'])->whereNumber('tokenId')->middleware('throttle:5,1');
+            Route::delete('/sessions/web/{reference}', [AdminSecurityController::class, 'revokeOwnSession'])->middleware('throttle:5,1');
+            Route::post('/sessions/revoke-others', [AdminSecurityController::class, 'revokeOtherSessions'])->middleware('throttle:5,1');
+            Route::get('/users/{user}/sessions', [AdminSecurityController::class, 'userSessions']);
+            Route::get('/users/{user}/access-history', [AdminSecurityController::class, 'userAccessHistory']);
+            Route::delete('/users/{user}/sessions/tokens/{tokenId}', [AdminSecurityController::class, 'revokeUserToken'])->whereNumber('tokenId')->middleware('throttle:5,1');
+            Route::delete('/users/{user}/sessions/web/{reference}', [AdminSecurityController::class, 'revokeUserSession'])->middleware('throttle:5,1');
 
             Route::get('/academic-years', [AcademicYearController::class, 'index']);
             Route::post('/academic-years', [AcademicYearController::class, 'store']);

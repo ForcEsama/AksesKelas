@@ -94,4 +94,58 @@ void main() {
 
     expect(sessionInvalid, isTrue);
   });
+
+  testWidgets('admin security workspace exposes protected account controls', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.path);
+      if (request.url.path.endsWith('/admin/dashboard')) {
+        return http.Response(jsonEncode({'data': {}}), 200);
+      }
+      if (request.url.path.endsWith('/admin/security/overview')) {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'mfa': {'enabled': true, 'enrolled_at': '2026-12-11T00:00:00Z'},
+              'current_session_verified': true,
+              'high_impact_actions': {'emergency_content': false},
+              'recent_security_events': [],
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode({'data': []}), 200);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminWorkspacePage(
+          apiBaseUrl: 'http://localhost/api',
+          token: 'admin-test',
+          user: const {'name': 'Admin Uji'},
+          onLogout: () async {},
+          onSessionInvalid: () {},
+          client: client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Keamanan akun'),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Keamanan akun').last);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    expect(requests, contains('/api/admin/security/overview'));
+    expect(find.text('Keamanan akun'), findsOneWidget);
+  });
 }
