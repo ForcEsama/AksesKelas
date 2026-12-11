@@ -26,9 +26,9 @@ The Website and Flutter clients use these routes for account editing, own and us
 
 ## Explicitly unavailable operations
 
-- **Administrator transfer:** the BRD leaves provisioning/transfer policy unresolved. Recipient eligibility, acceptance, former Admin role/academic relationship, and emergency responsibility handover require owner policy. No final authority transition is exposed or executed.
-- **Production operation of security-dependent controls:** both additive Admin security migrations are still pending on `akseskelas_db`, and the sole Admin has not completed real MFA enrollment/recovery readiness. SQLite feature tests verify source behavior only; affected Admin routes fail closed until the authorized deployment gate is satisfied.
+- **Administrator transfer:** the owner has approved the transfer policy, but the workflow is not implemented and no authority transition has occurred.
+- **Production operation of security-dependent controls:** the first authorized migration failed partway on a MySQL index-name length limit. Four empty security tables remain, one of them missing two indexes; the migration is not recorded as ran and the follow-up migration was not attempted. The sole Admin has not completed real MFA enrollment/recovery readiness. A reviewed recovery plan is required before any further schema change; dependent Admin routes remain fail-closed.
 
-The additive security migration `2026_12_11_090000_create_admin_security_tables` and its follow-up `2026_12_11_100000_extend_admin_emergency_notifications` are not deployed to `akseskelas_db`. Routes that depend on their tables remain unavailable there until a separately approved deployment passes the protected-backup and least-privilege gates and the sole Admin completes MFA enrollment. No production runtime acceptance is implied by source tests.
+The fresh protected backup and exact partial-schema state are documented in `SESSION_HANDOFF.md` and [`../security/administrator-system-and-security.md`](../security/administrator-system-and-security.md). SQLite feature tests and effective runtime-account verification do not imply production security readiness.
 
 See [`../security/administrator-system-and-security.md`](../security/administrator-system-and-security.md) and `SESSION_HANDOFF.md` for deployment and QA status.

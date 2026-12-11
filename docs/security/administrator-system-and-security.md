@@ -18,12 +18,14 @@
 
 ## Operations intentionally held fail-closed
 
-- **Administrator transfer:** BRD section 17 leaves provisioning and transfer policy for later agreement. Recipient eligibility and the former Admin's role/academic transition are not fully defined; the final authority transition remains unavailable.
+- **Administrator transfer:** the owner has approved the same-school active Teacher recipient policy, explicit acceptance, recipient MFA readiness, fresh current-Admin password/TOTP, reason/preview/confirmation, eligible former-Admin transition, credential revocation, one active Admin, and mandatory audit. The workflow has not been implemented or exercised; no authority transfer has occurred.
 
 These are independent policy/schema/enforcement limitations, not reasons to weaken the controls already implemented.
 
 ## Deployment gate and runtime status
 
-Migrations `2026_12_11_090000_create_admin_security_tables.php` and `2026_12_11_100000_extend_admin_emergency_notifications.php` are not deployed on `akseskelas_db`. The protected backup ACL issue remains unresolved, and the current application connection is overprivileged. Do not deploy until a fresh off-repository backup has verified checksum and owner/SYSTEM/Administrators-only ACL, and an authorized least-privilege migration connection is in place. Actual sole-Admin MFA activation has not been performed.
+On 2026-12-12 the first authorized migration, `2026_12_11_090000_create_admin_security_tables.php`, failed on MySQL's 64-character identifier limit for the generated `admin_verified_credentials_user_id_credential_type_revoked_at_index`. It left four empty tables (`admin_mfa_factors`, `admin_mfa_recovery_codes`, `admin_auth_challenges`, and `admin_verified_credentials`) in `akseskelas_db`; the last table is missing its `credential_hash` unique index and composite user/type/revocation index. The migration was not recorded as ran, and the follow-up migration was not attempted. Existing application data remains at 228 rows with one active Admin. Do not rerun or repair this partial schema until a reviewed recovery is approved.
+
+A fresh off-repository full dump was created at `C:\Users\USER\AppData\Local\Temp\AksesKelasBackups\phase6_final_20261212_a3ab1bd2a95b4a5ea30d6504c3a58ac1\akseskelas_db_full_20261212.sql` (141,494 bytes; SHA-256 `B5CF8D641F9D90C1458C794BEF6907C0152241B34B47F39E627FA11418146A42`) with owner/SYSTEM/Administrators-only ACL and no `CREATE DATABASE` or `USE` statement. Restore verification was not performed. Dedicated runtime and migrator accounts were created with the approved least-privilege grants and DPAPI-protected local credentials. Laravel `.env` is protected and now uses the runtime account; the effective Laravel database identity check passed. Actual sole-Admin MFA activation and authenticated Website/Android acceptance have not been performed. Security-dependent routes remain fail-closed while the required schema is incomplete.
 
 Website/Android UI and SQLite in-memory feature tests do not prove production runtime acceptance. See `SESSION_HANDOFF.md` for command-level QA, main database status, and remaining runtime limitations. No real high-impact Admin mutation was run for testing.
