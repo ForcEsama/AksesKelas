@@ -11,6 +11,8 @@ use App\Models\LearningMaterial;
 use App\Models\StudentMaterialBookmark;
 use App\Models\StudentMaterialProgress;
 use App\Models\StudentNotificationRead;
+use App\Services\EmergencyContentAccess;
+use App\Services\EmergencyNotificationFeed;
 use App\Services\StudentMyClassData;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,7 @@ use Illuminate\Validation\Rules\Password;
 
 class StudentEngagementController extends Controller
 {
-    public function progress(Request $request, StudentMyClassData $myClassData): JsonResponse
+    public function progress(Request $request, StudentMyClassData $myClassData, EmergencyContentAccess $emergencyAccess): JsonResponse
     {
         $student = $request->user();
         try {
@@ -56,8 +58,10 @@ class StudentEngagementController extends Controller
 
         $classSubjectIds = $classSubjects->pluck('id');
 
+        $materialQuery = LearningMaterial::query();
+        $emergencyAccess->excludeRestricted($materialQuery, 'material', 'learning_materials.id');
         $publishedMaterials = Schema::hasTable('learning_materials')
-            ? LearningMaterial::query()
+            ? $materialQuery
                 ->whereIn('class_subject_id', $classSubjectIds)
                 ->where('status', 'published')
                 ->get(['id', 'class_subject_id', 'title', 'content_type'])
@@ -117,8 +121,10 @@ class StudentEngagementController extends Controller
             ];
         })->values()->all();
 
+        $evaluationQuery = Evaluation::query();
+        $emergencyAccess->excludeRestricted($evaluationQuery, 'evaluation', 'evaluations.id');
         $evaluations = Schema::hasTable('evaluations')
-            ? Evaluation::query()
+            ? $evaluationQuery
                 ->whereIn('class_subject_id', $classSubjectIds)
                 ->where('status', 'published')
                 ->with('classSubject.subject:id,name')
@@ -326,7 +332,7 @@ class StudentEngagementController extends Controller
         ]);
     }
 
-    public function notifications(Request $request, StudentMyClassData $myClassData): JsonResponse
+    public function notifications(Request $request, StudentMyClassData $myClassData, EmergencyNotificationFeed $emergencyFeed, EmergencyContentAccess $emergencyAccess): JsonResponse
     {
         $student = $request->user();
         try {
@@ -336,7 +342,9 @@ class StudentEngagementController extends Controller
         }
 
         if ($classData === null) {
-            return ApiResponse::success('Notifikasi berhasil diambil.', ['unread_count' => 0, 'items' => []]);
+            $emergency = $emergencyFeed->forUser($student->id);
+
+            return ApiResponse::success('Notifikasi berhasil diambil.', ['unread_count' => $emergency->where('is_read', false)->count(), 'items' => $emergency->all()]);
         }
 
         $classSubjectIds = ClassSubject::query()
@@ -354,13 +362,11 @@ class StudentEngagementController extends Controller
         $items = collect();
 
         if (Schema::hasTable('learning_materials')) {
-            LearningMaterial::query()
-                ->whereIn('class_subject_id', $classSubjectIds)
-                ->where('status', 'published')
-                ->with('classSubject.subject:id,name')
-                ->orderByDesc('published_at')
-                ->limit(10)
-                ->get()
+            $materials = LearningMaterial::query()
+                ->whereIn('class_subject_id', $classSubjectIds)->where('status', 'published')
+                ->with('classSubject.subject:id,name')->orderByDesc('published_at')->limit(10);
+            $emergencyAccess->excludeRestricted($materials, 'material', 'learning_materials.id');
+            $materials->get()
                 ->each(function (LearningMaterial $material) use ($items, $readKeys): void {
                     $key = 'material:'.$material->id;
                     $subject = $material->classSubject?->subject?->name ?? 'Mata pelajaran';
@@ -377,13 +383,14 @@ class StudentEngagementController extends Controller
         }
 
         if (Schema::hasTable('evaluations')) {
-            Evaluation::query()
+            $evaluations = Evaluation::query()
                 ->whereIn('class_subject_id', $classSubjectIds)
                 ->where('status', 'published')
                 ->with('classSubject.subject:id,name')
                 ->orderByDesc('published_at')
-                ->limit(10)
-                ->get()
+                ->limit(10);
+            $emergencyAccess->excludeRestricted($evaluations, 'evaluation', 'evaluations.id');
+            $evaluations->get()
                 ->each(function (Evaluation $evaluation) use ($items, $readKeys): void {
                     $key = 'evaluation:'.$evaluation->id;
                     $subject = $evaluation->classSubject?->subject?->name ?? 'Mata pelajaran';
@@ -400,6 +407,7 @@ class StudentEngagementController extends Controller
         }
 
         $sorted = $items
+            ->concat($emergencyFeed->forUser($student->id))
             ->sortByDesc('timestamp')
             ->take(20)
             ->values();
@@ -410,7 +418,7 @@ class StudentEngagementController extends Controller
         ]);
     }
 
-    public function markNotificationsRead(Request $request): JsonResponse
+    public function markNotificationsRead(Request $request, EmergencyNotificationFeed $emergencyFeed): JsonResponse
     {
         $validated = $request->validate([
             'keys' => ['required', 'array', 'min:1', 'max:50'],
@@ -421,6 +429,11 @@ class StudentEngagementController extends Controller
         $userId = $request->user()->id;
 
         foreach ($validated['keys'] as $key) {
+            if (str_starts_with($key, 'emergency:')) {
+                $emergencyFeed->markRead((int) $userId, $key);
+
+                continue;
+            }
             StudentNotificationRead::query()->updateOrCreate(
                 ['user_id' => $userId, 'notification_key' => $key],
                 ['read_at' => $now],

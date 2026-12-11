@@ -19,7 +19,10 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class LearningMaterialService
 {
-    public function __construct(private readonly LearningMaterialAccess $access) {}
+    public function __construct(
+        private readonly LearningMaterialAccess $access,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     public function teacherList(User $teacher, array $filters): LengthAwarePaginator
     {
@@ -55,6 +58,7 @@ class LearningMaterialService
             ->with(['classSubject.subject:id,code,name', 'attachments' => fn (Relation $files): Relation => $files->orderBy('id')])
             ->orderByDesc('published_at')
             ->orderByDesc('id');
+        $this->emergencyContent->excludeRestricted($query, 'material', 'learning_materials.id');
 
         if ($class !== null) {
             $subjectIds = collect($class['subjects'])->pluck('id')->map(static fn ($id): int => (int) $id)->all();
@@ -231,6 +235,7 @@ class LearningMaterialService
         LearningMaterialAttachment $attachment,
     ): BinaryFileResponse {
         abort_unless((int) $attachment->learning_material_id === (int) $material->id, 404);
+        $this->emergencyContent->assertAccessible('material', $material->id);
         abort_unless($this->access->studentCanRead($student, $material), 403);
         abort_unless($attachment->disk === config('learning_materials.disk'), 404);
         abort_if(str_contains($attachment->file_path, '..'), 404);
@@ -258,6 +263,9 @@ class LearningMaterialService
 
     public function payload(LearningMaterial $material, bool $forStudent = false, ?int $teacherId = null): array
     {
+        if ($forStudent) {
+            $this->emergencyContent->assertAccessible('material', $material->id);
+        }
         $material->loadMissing(['classSubject.subject:id,code,name', 'attachments' => fn (Relation $query): Relation => $query->orderBy('id')]);
 
         $payload = [

@@ -69,6 +69,11 @@ class AdminPageController extends Controller
             'title' => 'Kontrol konten darurat',
             'description' => 'Pembatasan konten belum dapat diaktifkan sebelum seluruh jalur Website, API, lampiran, dan audio memeriksa status yang sama.',
         ],
+        'emergency-activity' => [
+            'label' => 'Aktivitas darurat',
+            'title' => 'Aktivitas darurat',
+            'description' => 'Tinjau pembatasan konten, publikasi, dan pembatalan notifikasi yang tercatat server.',
+        ],
         'emergency-notifications' => [
             'label' => 'Notifikasi darurat',
             'title' => 'Notifikasi darurat',
@@ -106,11 +111,11 @@ class AdminPageController extends Controller
             'page' => $pages[$section],
             'navigation' => array_diff_key(self::SECTIONS, array_flip([
                 'security', 'audit-log', 'sessions', 'system-config', 'emergency-content',
-                'emergency-notifications', 'administrator-transfer',
+                'emergency-notifications', 'emergency-activity', 'administrator-transfer',
             ])),
             'securityNavigation' => array_intersect_key(self::SECTIONS, array_flip([
                 'security', 'audit-log', 'sessions', 'system-config', 'emergency-content',
-                'emergency-notifications', 'administrator-transfer',
+                'emergency-notifications', 'emergency-activity', 'administrator-transfer',
             ])),
             'monitoringNavigation' => self::MONITORING_SECTIONS,
             'admin' => $request->user(),

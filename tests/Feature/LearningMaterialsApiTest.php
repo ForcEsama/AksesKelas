@@ -1126,6 +1126,53 @@ class LearningMaterialsApiTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_emergency_restrictions_cover_student_material_and_evaluation_delivery(): void
+    {
+        Schema::create('admin_emergency_content_states', function (Blueprint $table): void {
+            $table->id();
+            $table->string('resource_type', 40);
+            $table->unsignedBigInteger('resource_id');
+            $table->boolean('is_restricted')->default(true);
+            $table->string('reason', 500);
+            $table->unsignedBigInteger('changed_by');
+            $table->timestamps();
+            $table->unique(['resource_type', 'resource_id']);
+        });
+
+        $teacher = $this->makeUser('teacher', $this->schoolId);
+        $student = $this->makeUser('student', $this->schoolId);
+        $this->assign($teacher, $this->classId, 'teacher');
+        $this->assign($student, $this->classId, 'student');
+        $material = $this->createMaterial($teacher, 'published', 'image');
+        $path = 'learning-materials/test/'.Str::uuid().'.png';
+        Storage::disk('local')->put($path, 'private test attachment');
+        $attachment = $material->attachments()->create([
+            'disk' => 'local', 'file_path' => $path, 'original_name' => 'fixture.png',
+            'mime_type' => 'image/png', 'file_size' => 24,
+        ]);
+        $evaluationId = $this->createEvaluation($this->mappingId, 'published');
+        DB::table('admin_emergency_content_states')->insert([
+            ['resource_type' => 'material', 'resource_id' => $material->id, 'is_restricted' => true, 'reason' => 'Safety review', 'changed_by' => $teacher->id, 'created_at' => now(), 'updated_at' => now()],
+            ['resource_type' => 'evaluation', 'resource_id' => $evaluationId, 'is_restricted' => true, 'reason' => 'Safety review', 'changed_by' => $teacher->id, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->getJson('/api/student/materials')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $material->id]);
+        $this->getJson('/api/student/materials/'.$material->id)->assertForbidden();
+        $this->get('/api/student/materials/'.$material->id.'/attachments/'.$attachment->id)->assertForbidden();
+        $this->getJson('/api/student/materials/'.$material->id.'/audio')->assertForbidden();
+        $this->postJson('/api/student/materials/'.$material->id.'/explain', [
+            'selected_text' => 'Isi pembelajaran.', 'mode' => 'term', 'external_processing_approved' => true,
+        ])->assertForbidden();
+        $this->getJson('/api/student/recommendations')->assertOk()
+            ->assertJsonPath('data.sections.recently_published', [])
+            ->assertJsonPath('data.sections.recommended', []);
+        $this->getJson('/api/student/evaluations')->assertOk()->assertJsonPath('data.items', []);
+        $this->assertSame('private test attachment', Storage::disk('local')->get($path));
+    }
+
     public function test_student_evaluations_are_limited_to_current_class_and_never_expose_answer_keys(): void
     {
         $student = $this->makeUser('student', $this->schoolId);
@@ -2026,6 +2073,7 @@ class LearningMaterialsApiTest extends TestCase
             'evaluation_answers', 'evaluation_attempts', 'evaluation_question_attachments',
             'evaluation_question_options', 'evaluation_questions', 'evaluations',
             'learning_material_revisions', 'learning_material_attachments', 'learning_materials', 'class_subjects', 'subjects',
+            'admin_emergency_content_states',
             'class_members', 'classes', 'academic_years', 'user_roles', 'roles',
             'accessibility_preferences', 'users',
             'schools', 'personal_access_tokens',

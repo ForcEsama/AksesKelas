@@ -40,7 +40,7 @@ class SecurityController extends Controller
             'session_management_available' => $this->databaseSessionStoreAvailable(),
             'high_impact_actions' => [
                 'academic_year_switch' => (bool) $factor?->enabled_at,
-                'emergency_content' => false,
+                'emergency_content' => true,
                 'emergency_notification' => false,
                 'administrator_transfer' => false,
                 'session_revocation' => $this->databaseSessionStoreAvailable(),
@@ -112,6 +112,13 @@ class SecurityController extends Controller
         });
 
         return ApiResponse::success('Log audit administrator berhasil diambil.', $events);
+    }
+
+    public function emergencyActivityIndex(Request $request): JsonResponse
+    {
+        $request->merge(['scope' => 'emergency']);
+
+        return $this->auditIndex($request);
     }
 
     public function auditShow(AdminAuditEvent $event): JsonResponse

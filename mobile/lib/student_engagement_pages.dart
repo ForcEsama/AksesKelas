@@ -774,7 +774,11 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
                         ),
                       ),
                       subtitle: Text(
-                        _items[i]['message']?.toString() ?? '',
+                        '${_items[i]['category'] == 'emergency'
+                            ? 'Pemberitahuan darurat'
+                            : _items[i]['category'] == 'evaluation'
+                            ? 'Evaluasi'
+                            : 'Materi'} · ${_items[i]['message']?.toString() ?? ''}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AksesKelasColors.mutedOf(context),
@@ -785,6 +789,7 @@ class _StudentNotificationsPageState extends State<StudentNotificationsPage> {
                         if (key != null && _items[i]['is_read'] != true) {
                           unawaited(_markRead([key]));
                         }
+                        if (_items[i]['category'] == 'emergency') return;
                         if (_items[i]['category'] == 'evaluation') {
                           widget.onOpenEvaluations();
                         } else if (_items[i]['target_id'] != null) {

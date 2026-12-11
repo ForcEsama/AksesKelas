@@ -81,14 +81,14 @@
                     stateEl.innerHTML = `
                         <div class="ak-surface-elevated rounded-2xl border border-ak-line p-8 text-center">
                             <p class="text-base font-semibold text-ak-navy">${currentFilter === 'unread' ? 'Semua notifikasi sudah dibaca' : 'Belum ada notifikasi kelas'}</p>
-                            <p class="mt-2 text-sm text-ak-muted">Aktivitas pengumpulan evaluasi dan materi terbit pada kelas Anda akan muncul di sini.</p>
+                    <p class="mt-2 text-sm text-ak-muted">Pengumpulan evaluasi, materi terbit, dan pemberitahuan darurat untuk akun Anda akan muncul di sini.</p>
                         </div>
                     `;
                     return;
                 }
 
                 stateEl.innerHTML = `<div class="grid gap-3">${visibleItems.map((item) => {
-                    const badge = item.category === 'submission' ? 'Pengumpulan Tugas' : 'Materi Terbit';
+                    const badge = item.category === 'emergency' ? 'Pemberitahuan darurat' : item.category === 'submission' ? 'Pengumpulan Tugas' : 'Materi Terbit';
                     return `
                         <article class="ak-surface-elevated flex flex-col gap-4 rounded-2xl border border-ak-line p-5 sm:flex-row sm:items-center sm:justify-between ${item.is_read ? 'opacity-85' : ''}">
                             <div class="min-w-0">

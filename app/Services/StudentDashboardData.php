@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Schema;
 
 class StudentDashboardData
 {
+    public function __construct(private readonly EmergencyContentAccess $emergencyContent) {}
+
     /**
      * Build the shared dashboard payload from the authenticated student's active class,
      * published learning materials, and published evaluations.
@@ -49,6 +51,7 @@ class StudentDashboardData
                 $materialsQuery = LearningMaterial::query()
                     ->whereIn('class_subject_id', $classSubjectIds)
                     ->where('status', 'published');
+                $this->emergencyContent->excludeRestricted($materialsQuery, 'material', 'learning_materials.id');
 
                 $materialsTotal = (clone $materialsQuery)->count();
 
@@ -79,8 +82,9 @@ class StudentDashboardData
                     ->with('classSubject.subject:id,name')
                     ->orderByRaw('CASE WHEN closes_at IS NULL THEN 1 ELSE 0 END')
                     ->orderBy('closes_at')
-                    ->orderBy('id')
-                    ->get();
+                    ->orderBy('id');
+                $this->emergencyContent->excludeRestricted($publishedEvaluations, 'evaluation', 'evaluations.id');
+                $publishedEvaluations = $publishedEvaluations->get();
 
                 $evaluationsTotal = $publishedEvaluations->count();
 
@@ -98,6 +102,7 @@ class StudentDashboardData
                     $isSubmitted = $attempt?->submitted_at !== null;
                     if ($isSubmitted) {
                         $evaluationsCompleted++;
+
                         continue;
                     }
 
@@ -154,16 +159,18 @@ class StudentDashboardData
                 );
             }
 
+            $completedMaterialIds = LearningMaterial::query()
+                ->whereIn('class_subject_id', $classSubjectIds)
+                ->where('status', 'published');
+            $this->emergencyContent->excludeRestricted($completedMaterialIds, 'material', 'learning_materials.id');
+
             $materialsCompleted = Schema::hasTable('student_material_progress') && $materialsTotal > 0
                 ? StudentMaterialProgress::query()
                     ->where('user_id', $student->id)
                     ->where('is_completed', true)
                     ->whereIn(
                         'learning_material_id',
-                        LearningMaterial::query()
-                            ->whereIn('class_subject_id', $classSubjectIds)
-                            ->where('status', 'published')
-                            ->select('id'),
+                        $completedMaterialIds->select('id'),
                     )
                     ->count()
                 : 0;

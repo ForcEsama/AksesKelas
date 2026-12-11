@@ -11,7 +11,10 @@ use Illuminate\Database\Eloquent\Builder;
 
 class LearningMaterialAccess
 {
-    public function __construct(private readonly StudentMyClassData $studentMyClassData) {}
+    public function __construct(
+        private readonly StudentMyClassData $studentMyClassData,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     public function teacherMappings(User $teacher): Builder
     {
@@ -74,7 +77,8 @@ class LearningMaterialAccess
      */
     public function studentCanRead(User $student, LearningMaterial $material): bool
     {
-        if (! $student->hasRole('student') || $material->status !== 'published') {
+        if (! $student->hasRole('student') || $material->status !== 'published'
+            || $this->emergencyContent->isRestricted('material', $material->id)) {
             return false;
         }
 

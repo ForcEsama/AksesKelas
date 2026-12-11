@@ -43,7 +43,7 @@ Route::middleware(['auth', 'active', 'role:admin', 'admin.mfa'])
             ->middleware('throttle:5,1')
             ->name('security.step-up');
         Route::get('/{section}', [AdminPageController::class, 'show'])
-            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers', 'profile', 'security', 'audit-log', 'sessions', 'system-config', 'emergency-content', 'emergency-notifications', 'administrator-transfer'])
+            ->whereIn('section', ['students', 'teachers', 'classes', 'subjects', 'academic-years', 'monitoring-students', 'monitoring-teachers', 'profile', 'security', 'audit-log', 'sessions', 'system-config', 'emergency-content', 'emergency-notifications', 'emergency-activity', 'administrator-transfer'])
             ->name('section');
     });
 Route::middleware(['auth', 'active'])->group(function () {

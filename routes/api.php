@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\Admin\AcademicYearController;
 use App\Http\Controllers\Api\Admin\ClassController;
 use App\Http\Controllers\Api\Admin\ClassSubjectController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\EmergencyContentController;
+use App\Http\Controllers\Api\Admin\EmergencyNotificationController;
 use App\Http\Controllers\Api\Admin\MonitoringController as AdminMonitoringController;
 use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\SchoolLookupController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Api\Admin\StepUpController;
 use App\Http\Controllers\Api\Admin\StudentAssignmentController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\SubjectController;
+use App\Http\Controllers\Api\Admin\SystemConfigurationController;
 use App\Http\Controllers\Api\Admin\TeacherAssignmentController;
 use App\Http\Controllers\Api\Admin\TeacherController;
 use App\Http\Controllers\Api\Admin\UserRoleController;
@@ -64,6 +67,20 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         ->group(function () {
 
             Route::get('/schools', SchoolLookupController::class);
+            Route::get('/system-config', [SystemConfigurationController::class, 'index']);
+            Route::patch('/system-config/schools/{school}', [SystemConfigurationController::class, 'updateSchool'])->whereNumber('school')->middleware('throttle:5,1');
+            Route::get('/emergency/content', [EmergencyContentController::class, 'index']);
+            Route::get('/emergency/content/{type}/{id}', [EmergencyContentController::class, 'show'])->whereNumber('id');
+            Route::post('/emergency/content/{type}/{id}/restrict', [EmergencyContentController::class, 'restrict'])->whereNumber('id')->middleware('throttle:5,1');
+            Route::post('/emergency/content/{type}/{id}/restore', [EmergencyContentController::class, 'restore'])->whereNumber('id')->middleware('throttle:5,1');
+            Route::get('/emergency/activity', [AdminSecurityController::class, 'emergencyActivityIndex']);
+            Route::get('/emergency/notifications', [EmergencyNotificationController::class, 'index']);
+            Route::post('/emergency/notifications', [EmergencyNotificationController::class, 'store'])->middleware('throttle:10,1');
+            Route::get('/emergency/notifications/{notification}', [EmergencyNotificationController::class, 'show'])->whereNumber('notification');
+            Route::patch('/emergency/notifications/{notification}', [EmergencyNotificationController::class, 'update'])->whereNumber('notification');
+            Route::get('/emergency/notifications/{notification}/preview', [EmergencyNotificationController::class, 'preview'])->whereNumber('notification');
+            Route::post('/emergency/notifications/{notification}/publish', [EmergencyNotificationController::class, 'publish'])->whereNumber('notification')->middleware('throttle:5,1');
+            Route::post('/emergency/notifications/{notification}/cancel', [EmergencyNotificationController::class, 'cancel'])->whereNumber('notification')->middleware('throttle:5,1');
 
             // Dashboard Admin
             Route::get('/dashboard', AdminDashboardController::class);

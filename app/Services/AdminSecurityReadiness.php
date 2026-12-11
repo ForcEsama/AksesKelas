@@ -16,6 +16,7 @@ class AdminSecurityReadiness
         'admin_audit_events',
         'admin_emergency_content_states',
         'admin_emergency_notifications',
+        'admin_emergency_notification_recipients',
     ];
 
     /** Return false when the security schema is pending or the database cannot be checked. */

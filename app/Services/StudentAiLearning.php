@@ -14,10 +14,14 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class StudentAiLearning
 {
-    public function __construct(private readonly AiProviderClient $provider) {}
+    public function __construct(
+        private readonly AiProviderClient $provider,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     public function explain(User $student, LearningMaterial $material, string $selection, string $mode): array
     {
+        $this->emergencyContent->assertAccessible('material', $material->id);
         Gate::authorize('view', $material);
         $source = (string) $material->body;
         $sourceHash = hash('sha256', $source);

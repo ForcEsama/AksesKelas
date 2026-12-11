@@ -11,18 +11,19 @@
 - Account mutation, status mutation, session revocation, credential changes, academic year switching, and audit insertion share a transaction where the backing database supports it. Unsupported session-store configuration fails closed.
 - Audit is append-only through application routes. Search/detail and per-user access history expose only safe fields and allowlisted metadata, not passwords, secrets, OTP/recovery codes, raw tokens, session payloads, or student answers.
 - Admin profile editing remains limited to the display name. Academic year switching remains a dedicated preview + confirmation + step-up operation; generic create/update cannot set the current flag.
+- School system configuration is limited to the existing identity/contact columns (`name`, `email`, `phone`, `address`). Server validation rejects unsupported keys; the step-up grant is tied to the normalized values and mandatory audit metadata is allowlisted.
+- Emergency content state is reversible and separate from academic publication. Student material/evaluation access and related private delivery paths consult the shared restriction gate; student progress, attempts, answers, and grades are retained.
+- Emergency notifications are school scoped and use a server-generated recipient snapshot. Selected classes must be active in the school's current year, and members must be active with a matching student/teacher role. Publish/cancel require confirmation, reason code, step-up, a transaction, and audit. The publication grant includes the hash of the previewed destination and message configuration.
+- The emergency activity page is a filtered view over the existing append-only audit stream; it does not introduce separate mutable audit storage.
 
 ## Operations intentionally held fail-closed
 
-- **Emergency content:** the migration has a generic restriction-state table, but no common enforcement layer currently covers all material, attachment, audio, simplified-content, recommendation, and evaluation delivery paths. A status-only mutation would create a false sense of protection, so no restriction or restoration endpoint is exposed.
-- **Emergency notification:** the current draft table has no school binding for recipient scopes and no recipient/read or cancellation lifecycle. Draft/publication/cancellation is not exposed and no real notification is sent.
-- **System configuration:** the BRD says the Admin manages system configuration but defines no editable keys. No guessed setting or environment/provider secret is exposed.
 - **Administrator transfer:** BRD section 17 leaves provisioning and transfer policy for later agreement. Recipient eligibility and the former Admin's role/academic transition are not fully defined; the final authority transition remains unavailable.
 
 These are independent policy/schema/enforcement limitations, not reasons to weaken the controls already implemented.
 
 ## Deployment gate and runtime status
 
-Migration `2026_12_11_090000_create_admin_security_tables.php` is additive but remains **Pending** on `akseskelas_db`. The recorded protected backup ACL issue remains unresolved. Do not deploy the migration until a new off-repository backup has a verified checksum and owner/SYSTEM/Administrators-only ACL. Main-database migration and actual sole-Admin MFA activation have not been performed in this continuation.
+Migrations `2026_12_11_090000_create_admin_security_tables.php` and `2026_12_11_100000_extend_admin_emergency_notifications.php` are not deployed on `akseskelas_db`. The protected backup ACL issue remains unresolved, and the current application connection is overprivileged. Do not deploy until a fresh off-repository backup has verified checksum and owner/SYSTEM/Administrators-only ACL, and an authorized least-privilege migration connection is in place. Actual sole-Admin MFA activation has not been performed.
 
 Website/Android UI and SQLite in-memory feature tests do not prove production runtime acceptance. See `SESSION_HANDOFF.md` for command-level QA, main database status, and remaining runtime limitations. No real high-impact Admin mutation was run for testing.

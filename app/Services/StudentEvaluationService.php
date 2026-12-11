@@ -18,7 +18,10 @@ use Illuminate\Validation\ValidationException;
 
 class StudentEvaluationService
 {
-    public function __construct(private readonly StudentMyClassData $myClassData) {}
+    public function __construct(
+        private readonly StudentMyClassData $myClassData,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     /** List published or archived evaluations only for academic scopes the student belongs to. */
     public function list(User $student, array $filters): LengthAwarePaginator
@@ -26,7 +29,7 @@ class StudentEvaluationService
         $this->assertActiveStudent($student);
         $classroom = $this->myClassData->for($student)['class'];
 
-        $rows = Evaluation::query()
+        $query = Evaluation::query()
             ->where('school_id', $student->school_id)
             ->where(function ($scope) use ($classroom, $student): void {
                 if ($classroom !== null) {
@@ -54,8 +57,9 @@ class StudentEvaluationService
             ])
             ->withCount('questions')
             ->orderByDesc('opens_at')
-            ->orderByDesc('id')
-            ->get()
+            ->orderByDesc('id');
+        $this->emergencyContent->excludeRestricted($query, 'evaluation', 'evaluations.id');
+        $rows = $query->get()
             ->map(function (Evaluation $evaluation) use ($student): array {
                 $attempt = $this->ownAttempt($student, $evaluation);
 
@@ -283,6 +287,7 @@ class StudentEvaluationService
     private function assertEvaluationAccess(User $student, Evaluation $evaluation): void
     {
         $this->assertActiveStudent($student);
+        $this->emergencyContent->assertAccessible('evaluation', $evaluation->id);
         abort_unless($evaluation->status !== 'draft' && $this->canRead($student, $evaluation), 404);
     }
 

@@ -30,6 +30,8 @@ class AdminWorkspacePage extends StatefulWidget {
 }
 
 class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey<FormState> _configurationFormKey = GlobalKey<FormState>();
   late final AdminWorkspaceApi _api;
   String _section = 'overview';
   int _page = 1;
@@ -45,6 +47,17 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   String _auditSearch = '';
   String _auditOutcome = '';
   String _auditScope = 'all';
+  int? _configurationSchoolId;
+  String _emergencySearch = '';
+  String _emergencyType = '';
+  String _emergencyStatus = 'all';
+  final _notificationTitle = TextEditingController();
+  final _notificationBody = TextEditingController();
+  final _notificationReason = TextEditingController();
+  final _notificationClassIds = TextEditingController();
+  int? _notificationSchoolId;
+  String _notificationScope = 'all_school';
+  int? _editingNotificationId;
   late Future<Map<String, dynamic>> _future;
   bool _busy = false;
   String? _updatedProfileName;
@@ -66,6 +79,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     'sessions': ('Sesi saya', AppIconName.lock),
     'system-config': ('Konfigurasi sistem', AppIconName.settings),
     'emergency-content': ('Kontrol konten darurat', AppIconName.lock),
+    'emergency-activity': ('Aktivitas darurat', AppIconName.history),
     'emergency-notifications': (
       'Notifikasi darurat',
       AppIconName.notifications,
@@ -87,6 +101,10 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   @override
   void dispose() {
     _api.close();
+    _notificationTitle.dispose();
+    _notificationBody.dispose();
+    _notificationReason.dispose();
+    _notificationClassIds.dispose();
     super.dispose();
   }
 
@@ -129,6 +147,46 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       if (_section == 'sessions') {
         return await _api.request('GET', 'sessions');
       }
+      if (_section == 'system-config') {
+        return await _api.request('GET', 'system-config');
+      }
+      if (_section == 'emergency-content') {
+        return await _api.request(
+          'GET',
+          'emergency/content',
+          query: {
+            if (_emergencySearch.trim().isNotEmpty)
+              'search': _emergencySearch.trim(),
+            if (_emergencyType.isNotEmpty) 'type': _emergencyType,
+            'status': _emergencyStatus,
+          },
+        );
+      }
+      if (_section == 'emergency-notifications') {
+        final response = await Future.wait([
+          _api.request(
+            'GET',
+            'emergency/notifications',
+            query: {'page': _page},
+          ),
+          _api.request('GET', 'schools'),
+        ]);
+        return {
+          ...response[0],
+          'schools': _dataRows(response[1]['items'] ?? response[1]['data']),
+        };
+      }
+      if (_section == 'emergency-activity') {
+        return await _api.request(
+          'GET',
+          'emergency/activity',
+          query: {
+            'page': _page,
+            if (_auditSearch.trim().isNotEmpty) 'search': _auditSearch.trim(),
+            if (_auditOutcome.isNotEmpty) 'outcome': _auditOutcome,
+          },
+        );
+      }
       if (_isUnavailableSection) return const <String, dynamic>{};
       final query = <String, Object?>{'page': _page};
       if (_search.isNotEmpty) query['search'] = _search;
@@ -165,7 +223,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   }
 
   void _select(String section) {
-    Navigator.of(context).maybePop();
+    _scaffoldKey.currentState?.closeDrawer();
     setState(() {
       _section = section;
       _page = 1;
@@ -202,6 +260,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       if (!didPop && _section != 'overview') _select('overview');
     },
     child: Scaffold(
+      key: _scaffoldKey,
       backgroundColor: AksesKelasColors.paperOf(context),
       appBar: AppBar(
         title: Text(_title),
@@ -235,6 +294,14 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
             if (_section == 'profile') return _profile(data);
             if (_section == 'security') return _securityOverview(data);
             if (_section == 'audit-log') return _auditLog(data);
+            if (_section == 'emergency-activity') {
+              return _auditLog(data, emergencyOnly: true);
+            }
+            if (_section == 'system-config') return _systemConfiguration(data);
+            if (_section == 'emergency-content') return _emergencyContent(data);
+            if (_section == 'emergency-notifications') {
+              return _emergencyNotifications(data);
+            }
             if (_section == 'sessions') return _sessions(data);
             if (_isUnavailableSection) return _unavailableSection();
             return _listing(data);
@@ -301,6 +368,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                 _navTile('system-config'),
                 _navTile('emergency-content'),
                 _navTile('emergency-notifications'),
+                _navTile('emergency-activity'),
                 _navTile('administrator-transfer'),
               ],
             ),
@@ -413,6 +481,9 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         ],
       ),
     );
+    // showDialog completes at pop initiation; wait for its reverse transition
+    // before disposing controllers still attached to the outgoing route.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     password.clear();
     code.clear();
     replacement.clear();
@@ -814,7 +885,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     );
   }
 
-  Widget _auditLog(Map<String, dynamic> data) {
+  Widget _auditLog(Map<String, dynamic> data, {bool emergencyOnly = false}) {
     final events = _dataRows(data['data']);
     final lastPage = (data['last_page'] as num?)?.toInt() ?? 1;
     return ListView(
@@ -827,7 +898,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Log audit',
+                  emergencyOnly ? 'Aktivitas darurat' : 'Log audit',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 6),
@@ -860,19 +931,23 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
                       setState(() => _auditOutcome = value ?? ''),
                 ),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: _auditScope,
-                  decoration: const InputDecoration(labelText: 'Cakupan'),
-                  items: const [
-                    DropdownMenuItem(value: 'all', child: Text('Semua audit')),
-                    DropdownMenuItem(
-                      value: 'emergency',
-                      child: Text('Aktivitas darurat'),
-                    ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _auditScope = value ?? 'all'),
-                ),
+                if (!emergencyOnly)
+                  DropdownButtonFormField<String>(
+                    initialValue: _auditScope,
+                    decoration: const InputDecoration(labelText: 'Cakupan'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'all',
+                        child: Text('Semua audit'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'emergency',
+                        child: Text('Aktivitas darurat'),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _auditScope = value ?? 'all'),
+                  ),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -1099,19 +1174,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     ),
   );
 
-  bool get _isUnavailableSection => const {
-    'system-config',
-    'emergency-content',
-    'emergency-notifications',
-    'administrator-transfer',
-  }.contains(_section);
+  bool get _isUnavailableSection =>
+      const {'administrator-transfer'}.contains(_section);
 
   Widget _unavailableSection() {
     final detail = switch (_section) {
-      'system-config' => 'Pengaturan ditahan sampai tersedia daftar opsi yang diizinkan dan audit perubahan.',
-      'emergency-content' => 'Pembatasan belum diterapkan pada seluruh API, lampiran privat, dan audio.',
-      'emergency-notifications' =>
-        'Penerbitan menunggu definisi cakupan penerima dan status baca.',
       _ =>
         'Pengalihan menunggu kebijakan kelayakan penerima dan pemulihan akses.',
     };
@@ -1143,6 +1210,864 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
         ),
       ),
     );
+  }
+
+  Widget _systemConfiguration(Map<String, dynamic> data) {
+    final schools = _dataRows(data['schools']);
+    if (schools.isEmpty) {
+      return const _InfoPanel('Belum ada sekolah yang dapat dikonfigurasi.');
+    }
+    final selectedId =
+        schools.any((row) => '${row['id']}' == '$_configurationSchoolId')
+        ? _configurationSchoolId
+        : int.tryParse('${schools.first['id']}');
+    final school = schools.firstWhere(
+      (row) => int.tryParse('${row['id']}') == selectedId,
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Identitas sekolah',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Hanya nama dan informasi kontak yang didukung. Kode dan status akses tidak dapat diubah.',
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: selectedId,
+                  decoration: const InputDecoration(labelText: 'Sekolah'),
+                  items: schools
+                      .map(
+                        (row) => DropdownMenuItem(
+                          value: int.tryParse('${row['id']}'),
+                          child: Text(
+                            '${row['name']} (${row['code']})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setState(() => _configurationSchoolId = value),
+                ),
+                const SizedBox(height: 12),
+                Form(
+                  key: _configurationFormKey,
+                  child: Column(
+                    children: [
+                      TextFormField(
+                        initialValue: '${school['name'] ?? ''}',
+                        decoration: const InputDecoration(
+                          labelText: 'Nama tampilan',
+                        ),
+                        maxLength: 255,
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Nama wajib diisi.'
+                            : null,
+                        onSaved: (value) =>
+                            _configValues['name'] = value!.trim(),
+                      ),
+                      TextFormField(
+                        initialValue: '${school['email'] ?? ''}',
+                        decoration: const InputDecoration(
+                          labelText: 'Email kontak',
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        onSaved: (value) => _configValues['email'] =
+                            value?.trim().isEmpty == true
+                            ? null
+                            : value?.trim(),
+                      ),
+                      TextFormField(
+                        initialValue: '${school['phone'] ?? ''}',
+                        decoration: const InputDecoration(labelText: 'Telepon'),
+                        onSaved: (value) => _configValues['phone'] =
+                            value?.trim().isEmpty == true
+                            ? null
+                            : value?.trim(),
+                      ),
+                      TextFormField(
+                        initialValue: '${school['address'] ?? ''}',
+                        decoration: const InputDecoration(labelText: 'Alamat'),
+                        maxLines: 3,
+                        maxLength: 1000,
+                        onSaved: (value) => _configValues['address'] =
+                            value?.trim().isEmpty == true
+                            ? null
+                            : value?.trim(),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: 'SCHOOL_IDENTITY_UPDATE',
+                        decoration: const InputDecoration(
+                          labelText: 'Kode alasan audit',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'SCHOOL_IDENTITY_UPDATE',
+                            child: Text('Pembaruan identitas sekolah'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'SCHOOL_CONTACT_UPDATE',
+                            child: Text('Pembaruan kontak'),
+                          ),
+                        ],
+                        onChanged: (value) => _configReasonCode =
+                            value ?? 'SCHOOL_IDENTITY_UPDATE',
+                      ),
+                      CheckboxListTile(
+                        value: _configConfirmed,
+                        onChanged: (value) =>
+                            setState(() => _configConfirmed = value ?? false),
+                        title: const Text(
+                          'Saya memastikan perubahan sesuai untuk sekolah ini.',
+                        ),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _saveSchoolConfiguration(
+                                  selectedId,
+                                  _configurationFormKey,
+                                ),
+                          icon: const AppIcon(name: AppIconName.check),
+                          label: const Text('Simpan dengan verifikasi ulang'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  final Map<String, Object?> _configValues = {};
+  String _configReasonCode = 'SCHOOL_IDENTITY_UPDATE';
+  bool _configConfirmed = false;
+
+  Future<void> _saveSchoolConfiguration(
+    int? schoolId,
+    GlobalKey<FormState> formKey,
+  ) async {
+    if (schoolId == null || !_configConfirmed) {
+      _showMessage(
+        'Pilih sekolah dan konfirmasi perubahan terlebih dahulu.',
+        error: true,
+      );
+      return;
+    }
+    final form = formKey.currentState;
+    if (form == null || !form.validate()) return;
+    form.save();
+    final parameters = {
+      'confirmed': true,
+      'reason_code': _configReasonCode,
+      'values': Map<String, Object?>.from(_configValues),
+    };
+    setState(() => _busy = true);
+    try {
+      final grant = await _requestStepUpGrant(
+        action: 'admin.system_config.school.update',
+        targetType: 'school',
+        targetId: '$schoolId',
+        reasonCode: _configReasonCode,
+        parameters: parameters,
+      );
+      if (grant == null) return;
+      await _api.request(
+        'PATCH',
+        'system-config/schools/$schoolId',
+        body: {
+          ..._configValues,
+          'confirmed': true,
+          'reason_code': _configReasonCode,
+          'step_up_grant': grant,
+        },
+      );
+      _configValues.clear();
+      _configConfirmed = false;
+      _showMessage('Identitas sekolah diperbarui.');
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _emergencyContent(Map<String, dynamic> data) {
+    final items = _dataRows(data['items']);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Cari judul konten',
+                  ),
+                  onChanged: (value) => _emergencySearch = value,
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _emergencyType,
+                  decoration: const InputDecoration(labelText: 'Jenis konten'),
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('Semua')),
+                    DropdownMenuItem(value: 'material', child: Text('Materi')),
+                    DropdownMenuItem(
+                      value: 'evaluation',
+                      child: Text('Evaluasi'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _emergencyType = value ?? ''),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: _emergencyStatus,
+                  decoration: const InputDecoration(labelText: 'Status akses'),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('Semua')),
+                    DropdownMenuItem(
+                      value: 'restricted',
+                      child: Text('Dibatasi'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'available',
+                      child: Text('Tersedia'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _emergencyStatus = value ?? 'all'),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(
+                    onPressed: _refresh,
+                    child: const Text('Terapkan filter'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (items.isEmpty)
+          const _InfoPanel('Tidak ada konten yang cocok dengan filter.'),
+        ...items.map(
+          (item) => Card(
+            child: ListTile(
+              title: Text(item['title']?.toString() ?? 'Konten'),
+              subtitle: Text(
+                '${item['type']} · ${item['class'] ?? 'Kelas tidak tersedia'} · ${item['is_restricted'] == true ? 'Dibatasi' : 'Tersedia'}',
+              ),
+              trailing: const AppIcon(name: AppIconName.arrowRight),
+              onTap: () => _openEmergencyContent(item),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openEmergencyContent(Map<String, dynamic> item) async {
+    final type = item['type']?.toString() ?? '';
+    final id = '${item['id']}';
+    final reason = TextEditingController();
+    try {
+      final detail = await _api.request('GET', 'emergency/content/$type/$id');
+      final action = detail['is_restricted'] == true ? 'restore' : 'restrict';
+      final impact = _map(detail['impact']);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          var code = 'SAFETY_REVIEW';
+          var confirmed = false;
+          return StatefulBuilder(
+            builder: (context, update) => AlertDialog(
+              title: Text(
+                action == 'restrict'
+                    ? 'Batasi akses sementara'
+                    : 'Pulihkan akses',
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(detail['title']?.toString() ?? ''),
+                    _detail('Siswa terdampak', impact['active_students']),
+                    if (type == 'evaluation')
+                      _detail(
+                        'Attempt berjalan dipertahankan',
+                        impact['in_progress_attempts'],
+                      ),
+                    if (type == 'evaluation')
+                      _detail(
+                        'Attempt terkumpul dipertahankan',
+                        impact['submitted_attempts_preserved'],
+                      ),
+                    TextField(
+                      controller: reason,
+                      minLines: 2,
+                      maxLines: 4,
+                      maxLength: 500,
+                      decoration: const InputDecoration(
+                        labelText: 'Alasan tindakan (minimal 8 karakter)',
+                      ),
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: code,
+                      decoration: const InputDecoration(
+                        labelText: 'Kode alasan',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'SAFETY_REVIEW',
+                          child: Text('Tinjauan keselamatan'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'CONTENT_RISK',
+                          child: Text('Risiko konten'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'POLICY_REVIEW',
+                          child: Text('Tinjauan kebijakan'),
+                        ),
+                      ],
+                      onChanged: (value) => code = value ?? code,
+                    ),
+                    CheckboxListTile(
+                      value: confirmed,
+                      onChanged: (value) =>
+                          update(() => confirmed = value ?? false),
+                      title: const Text(
+                        'Saya memahami konten akademik tidak dihapus atau diubah.',
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final text = reason.text.trim();
+                          if (text.length < 8 || !confirmed) {
+                            _showMessage(
+                              'Masukkan alasan dan konfirmasi tindakan.',
+                              error: true,
+                            );
+                            return;
+                          }
+                          final reasonCode = code;
+                          final parameters = {
+                            'confirmed': true,
+                            'reason_code': reasonCode,
+                            'reason': text,
+                          };
+                          Navigator.pop(dialogContext);
+                          await _performEmergencyContentAction(
+                            type,
+                            id,
+                            action,
+                            reasonCode,
+                            text,
+                            parameters,
+                          );
+                        },
+                  child: Text(
+                    action == 'restrict' ? 'Batasi akses' : 'Pulihkan akses',
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      reason.dispose();
+    }
+  }
+
+  Future<void> _performEmergencyContentAction(
+    String type,
+    String id,
+    String action,
+    String reasonCode,
+    String reason,
+    Map<String, Object?> parameters,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      final grant = await _requestStepUpGrant(
+        action: 'admin.emergency.content.$action',
+        targetType: type,
+        targetId: id,
+        reasonCode: reasonCode,
+        parameters: parameters,
+      );
+      if (grant == null) return;
+      await _api.request(
+        'POST',
+        'emergency/content/$type/$id/$action',
+        body: {
+          'step_up_grant': grant,
+          'confirmed': true,
+          'reason_code': reasonCode,
+          'reason': reason,
+        },
+      );
+      _showMessage(
+        action == 'restrict'
+            ? 'Akses konten dibatasi.'
+            : 'Akses konten dipulihkan.',
+      );
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _emergencyNotifications(Map<String, dynamic> data) {
+    final rows = _dataRows(data['data']);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Buat draf notifikasi darurat',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const Text(
+                  'Pilih sekolah dan cakupan secara eksplisit. Penerbitan tidak mengirim melalui penyedia eksternal.',
+                ),
+                const SizedBox(height: 12),
+                _notificationDraftForm(_dataRows(data['schools'])),
+              ],
+            ),
+          ),
+        ),
+        if (rows.isEmpty)
+          const _InfoPanel('Belum ada draf atau notifikasi darurat.'),
+        ...rows.map(
+          (row) => Card(
+            child: ListTile(
+              title: Text(row['title']?.toString() ?? ''),
+              subtitle: Text(
+                '${row['recipient_type']} · ${row['status']} · ${row['recipients_count'] ?? 0} penerima',
+              ),
+              onTap: () => _previewEmergencyNotification(row),
+              trailing: Wrap(
+                spacing: 4,
+                children: [
+                  if (row['status'] == 'draft')
+                    TextButton(
+                      onPressed: () => _editEmergencyDraft(row),
+                      child: const Text('Ubah draf'),
+                    ),
+                  if (row['status'] == 'draft')
+                    TextButton(
+                      onPressed: () =>
+                          _runEmergencyNotificationAction(row, 'publish'),
+                      child: const Text('Terbitkan'),
+                    ),
+                  if (row['status'] == 'published')
+                    TextButton(
+                      onPressed: () =>
+                          _runEmergencyNotificationAction(row, 'cancel'),
+                      child: const Text('Batalkan'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _notificationDraftForm(List<Map<String, dynamic>> schools) {
+    final formKey = GlobalKey<FormState>();
+    if (schools.isNotEmpty &&
+        !schools.any(
+          (school) => int.tryParse('${school['id']}') == _notificationSchoolId,
+        )) {
+      _notificationSchoolId = int.tryParse('${schools.first['id']}');
+    }
+    return Form(
+      key: formKey,
+      child: Column(
+        children: [
+          DropdownButtonFormField<int>(
+            initialValue: _notificationSchoolId,
+            decoration: const InputDecoration(labelText: 'Sekolah'),
+            items: schools
+                .map(
+                  (school) => DropdownMenuItem(
+                    value: int.tryParse('${school['id']}'),
+                    child: Text(
+                      '${school['name']} (${school['code']})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) => setState(() => _notificationSchoolId = value),
+            validator: (value) => value == null ? 'Pilih sekolah.' : null,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _notificationScope,
+            decoration: const InputDecoration(labelText: 'Cakupan'),
+            items: const [
+              DropdownMenuItem(
+                value: 'all_school',
+                child: Text('Semua Guru dan Siswa'),
+              ),
+              DropdownMenuItem(value: 'teachers', child: Text('Guru')),
+              DropdownMenuItem(value: 'students', child: Text('Siswa')),
+              DropdownMenuItem(value: 'classes', child: Text('Kelas tertentu')),
+            ],
+            onChanged: (value) =>
+                setState(() => _notificationScope = value ?? 'all_school'),
+          ),
+          if (_notificationScope == 'classes')
+            TextFormField(
+              controller: _notificationClassIds,
+              decoration: const InputDecoration(
+                labelText: 'ID kelas, pisahkan koma',
+              ),
+              validator: (v) =>
+                  _notificationScope == 'classes' && (v?.trim().isEmpty ?? true)
+                  ? 'Masukkan kelas dari sekolah terpilih.'
+                  : null,
+            ),
+          TextFormField(
+            controller: _notificationTitle,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Judul notifikasi'),
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Judul wajib diisi.' : null,
+          ),
+          TextFormField(
+            controller: _notificationBody,
+            maxLines: 4,
+            maxLength: 4000,
+            decoration: const InputDecoration(labelText: 'Isi notifikasi'),
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Isi wajib diisi.' : null,
+          ),
+          TextFormField(
+            controller: _notificationReason,
+            minLines: 2,
+            maxLines: 3,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Alasan pembuatan draf',
+            ),
+            validator: (v) => (v?.trim().length ?? 0) < 8
+                ? 'Alasan minimal 8 karakter.'
+                : null,
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (!(formKey.currentState?.validate() ?? false)) return;
+                      final classIds = _notificationScope == 'classes'
+                          ? _notificationClassIds.text
+                                .split(',')
+                                .map((v) => int.tryParse(v.trim()))
+                                .whereType<int>()
+                                .toList()
+                          : <int>[];
+                      setState(() => _busy = true);
+                      try {
+                        final payload = {
+                          'school_id': _notificationSchoolId,
+                          'recipient_type': _notificationScope,
+                          'recipient_ids': classIds,
+                          'title': _notificationTitle.text.trim(),
+                          'body': _notificationBody.text.trim(),
+                          'reason': _notificationReason.text.trim(),
+                        };
+                        await _api.request(
+                          _editingNotificationId == null ? 'POST' : 'PATCH',
+                          _editingNotificationId == null
+                              ? 'emergency/notifications'
+                              : 'emergency/notifications/$_editingNotificationId',
+                          body: payload,
+                        );
+                        _editingNotificationId = null;
+                        _notificationTitle.clear();
+                        _notificationBody.clear();
+                        _notificationReason.clear();
+                        _notificationClassIds.clear();
+                        _showMessage(
+                          'Draf tersimpan. Pratinjau cakupan sebelum publikasi.',
+                        );
+                        await _refresh();
+                      } on AdminSessionExpired {
+                        widget.onSessionInvalid();
+                      } catch (error) {
+                        _showMessage(error.toString(), error: true);
+                      } finally {
+                        if (mounted) setState(() => _busy = false);
+                      }
+                    },
+              child: const Text('Simpan draf'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _previewEmergencyNotification(Map<String, dynamic> row) async {
+    try {
+      final detail = await _api.request(
+        'GET',
+        'emergency/notifications/${row['id']}',
+      );
+      final result = await _api.request(
+        'GET',
+        'emergency/notifications/${row['id']}/preview',
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(detail['title']?.toString() ?? 'Pratinjau'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(detail['body']?.toString() ?? ''),
+                const SizedBox(height: 12),
+                Text(
+                  'Sekolah ID ${detail['school_id']}; cakupan ${result['scope']}; ${result['recipient_count']} penerima aktif.',
+                ),
+                const SizedBox(height: 8),
+                Text('Status: ${detail['status']}'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    }
+  }
+
+  Future<void> _editEmergencyDraft(Map<String, dynamic> row) async {
+    try {
+      final detail = await _api.request(
+        'GET',
+        'emergency/notifications/${row['id']}',
+      );
+      _editingNotificationId = int.tryParse('${detail['id']}');
+      _notificationSchoolId = int.tryParse('${detail['school_id']}');
+      _notificationScope = detail['recipient_type']?.toString() ?? 'all_school';
+      _notificationTitle.text = detail['title']?.toString() ?? '';
+      _notificationBody.text = detail['body']?.toString() ?? '';
+      _notificationReason.text = detail['reason']?.toString() ?? '';
+      _notificationClassIds.text = _dataRows(detail['recipient_ids']).isNotEmpty
+          ? _dataRows(detail['recipient_ids'])
+                .map((item) => item['id'])
+                .join(',')
+          : (detail['recipient_ids'] is List
+                ? (detail['recipient_ids'] as List).join(',')
+                : '');
+      if (!mounted) return;
+      setState(() {});
+      _showMessage(
+        'Draf dimuat ke formulir. Periksa kembali sekolah dan penerima sebelum menyimpan.',
+      );
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    }
+  }
+
+  Future<void> _runEmergencyNotificationAction(
+    Map<String, dynamic> row,
+    String action,
+  ) async {
+    Map<String, dynamic>? preview;
+    if (action == 'publish') {
+      try {
+        preview = await _api.request(
+          'GET',
+          'emergency/notifications/${row['id']}/preview',
+        );
+      } on AdminSessionExpired {
+        widget.onSessionInvalid();
+        return;
+      } catch (error) {
+        _showMessage(error.toString(), error: true);
+        return;
+      }
+    }
+    if (!mounted) return;
+    final reason = TextEditingController();
+    final code = TextEditingController(text: 'EMERGENCY_RESPONSE');
+    var confirmed = false;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(
+            action == 'publish'
+                ? 'Terbitkan notifikasi'
+                : 'Batalkan notifikasi',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (preview != null)
+                  Text(
+                    'Pratinjau cakupan: ${preview['recipient_count']} penerima aktif.',
+                  ),
+                TextField(
+                  controller: reason,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Alasan (minimal 8 karakter)',
+                  ),
+                ),
+                TextField(
+                  controller: code,
+                  decoration: const InputDecoration(labelText: 'Kode alasan'),
+                ),
+                CheckboxListTile(
+                  value: confirmed,
+                  onChanged: (v) => update(() => confirmed = v ?? false),
+                  title: const Text('Saya sudah memeriksa isi dan cakupan.'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: confirmed && reason.text.trim().length >= 8
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              child: Text(
+                action == 'publish' ? 'Lanjut verifikasi' : 'Lanjut verifikasi',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (accepted != true) {
+      reason.dispose();
+      code.dispose();
+      return;
+    }
+    final id = '${row['id']}';
+    final reasonText = reason.text.trim();
+    final reasonCode = code.text.trim();
+    reason.dispose();
+    code.dispose();
+    final parameters = {
+      'confirmed': true,
+      'reason_code': reasonCode,
+      'reason': reasonText,
+      if (action == 'publish')
+        'configuration_hash': preview?['configuration_hash'],
+    };
+    setState(() => _busy = true);
+    try {
+      final grant = await _requestStepUpGrant(
+        action: 'admin.emergency.notification.$action',
+        targetType: 'emergency_notification',
+        targetId: id,
+        reasonCode: reasonCode,
+        parameters: parameters,
+      );
+      if (grant == null) return;
+      await _api.request(
+        'POST',
+        'emergency/notifications/$id/$action',
+        body: {
+          'step_up_grant': grant,
+          'confirmed': true,
+          'reason_code': reasonCode,
+          'reason': reasonText,
+          if (action == 'publish')
+            'configuration_hash': preview?['configuration_hash'],
+        },
+      );
+      _showMessage(
+        action == 'publish'
+            ? 'Notifikasi diterbitkan.'
+            : 'Notifikasi dibatalkan.',
+      );
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Widget _dashboard(Map<String, dynamic> data) {

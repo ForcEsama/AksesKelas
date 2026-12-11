@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\Schema;
 
 class StudentLearningRecommendations
 {
-    public function __construct(private readonly StudentMyClassData $myClassData) {}
+    public function __construct(
+        private readonly StudentMyClassData $myClassData,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     /**
      * Rank only published materials mapped to the student's validated active class.
@@ -49,6 +52,7 @@ class StudentLearningRecommendations
             ->with('classSubject.subject:id,name')
             ->orderByDesc('published_at')
             ->orderByDesc('id');
+        $this->emergencyContent->excludeRestricted($materialsQuery, 'material', 'learning_materials.id');
         if (Schema::hasTable('learning_material_revisions')) {
             $materialsQuery->with(['revisions' => fn ($query) => $query->where('review_status', 'approved')->orderByDesc('revision')]);
         }

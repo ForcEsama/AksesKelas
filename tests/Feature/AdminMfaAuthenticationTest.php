@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
@@ -31,12 +32,14 @@ class AdminMfaAuthenticationTest extends TestCase
 
         $migration = require database_path('migrations/2026_12_11_090000_create_admin_security_tables.php');
         $migration->up();
+        $notificationMigration = require database_path('migrations/2026_12_11_100000_extend_admin_emergency_notifications.php');
+        $notificationMigration->up();
     }
 
     protected function tearDown(): void
     {
         foreach ([
-            'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events', 'sessions',
+            'admin_emergency_notification_recipients', 'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events', 'sessions',
             'admin_step_up_grants', 'admin_verified_credentials', 'admin_auth_challenges',
             'admin_mfa_recovery_codes', 'admin_mfa_factors', 'personal_access_tokens',
             'user_roles', 'roles', 'class_members', 'classes', 'academic_years', 'schools', 'users',
@@ -102,6 +105,7 @@ class AdminMfaAuthenticationTest extends TestCase
     public function test_admin_login_fails_closed_when_security_schema_is_missing(): void
     {
         $admin = $this->admin();
+        Schema::dropIfExists('admin_emergency_notification_recipients');
         Schema::dropIfExists('admin_emergency_notifications');
         Schema::dropIfExists('admin_emergency_content_states');
         Schema::dropIfExists('admin_audit_events');
@@ -132,6 +136,7 @@ class AdminMfaAuthenticationTest extends TestCase
     {
         $admin = $this->admin();
         $token = $admin->createToken('unverified')->plainTextToken;
+        Schema::dropIfExists('admin_emergency_notification_recipients');
         Schema::dropIfExists('admin_emergency_notifications');
         Schema::dropIfExists('admin_emergency_content_states');
         Schema::dropIfExists('admin_audit_events');
@@ -705,6 +710,155 @@ class AdminMfaAuthenticationTest extends TestCase
         $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.profile.updated')->count());
     }
 
+    public function test_school_system_configuration_is_allowlisted_step_up_bound_and_audited(): void
+    {
+        $admin = $this->admin();
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Lama', 'code' => 'OLD01', 'email' => 'old@example.test',
+            'phone' => '021000', 'address' => 'Alamat lama', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create(['user_id' => $admin->id, 'secret_encrypted' => Crypt::encryptString($secret), 'enabled_at' => now()]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $values = ['name' => 'Sekolah Baru'];
+        $parameters = ['confirmed' => true, 'reason_code' => 'SCHOOL_IDENTITY_UPDATE', 'values' => $values];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.system_config.school.update', 'target_type' => 'school', 'target_id' => (string) $schoolId,
+            'parameters' => $parameters, 'reason' => 'SCHOOL_IDENTITY_UPDATE', 'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+
+        $client->patchJson("/api/admin/system-config/schools/{$schoolId}", [
+            ...$values, 'confirmed' => true, 'reason_code' => 'SCHOOL_IDENTITY_UPDATE', 'step_up_grant' => $grant,
+        ])->assertOk()->assertJsonPath('data.school.name', 'Sekolah Baru');
+        $client->patchJson("/api/admin/system-config/schools/{$schoolId}", ['is_active' => false])
+            ->assertUnprocessable();
+        $this->assertSame('Sekolah Baru', DB::table('schools')->where('id', $schoolId)->value('name'));
+        $this->assertTrue((bool) DB::table('schools')->where('id', $schoolId)->value('is_active'));
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.system_config.school.updated')->count());
+    }
+
+    public function test_emergency_notification_publication_snapshots_same_school_recipients_and_read_state(): void
+    {
+        $admin = $this->admin();
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Uji', 'code' => 'E2E01', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $otherSchoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Lain', 'code' => 'E2E02', 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('academic_years')->insert([
+            'school_id' => $schoolId, 'name' => '2026/2027', 'is_current' => true, 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $teacherRole = Role::query()->create(['name' => 'Guru', 'slug' => 'teacher']);
+        $studentRole = Role::query()->create(['name' => 'Siswa', 'slug' => 'student']);
+        $teacher = User::factory()->create(['school_id' => $schoolId, 'is_active' => true]);
+        $student = User::factory()->create(['school_id' => $schoolId, 'is_active' => true]);
+        $remote = User::factory()->create(['school_id' => $otherSchoolId, 'is_active' => true]);
+        $teacher->userRoles()->create(['role_id' => $teacherRole->id]);
+        $student->userRoles()->create(['role_id' => $studentRole->id]);
+        $remote->userRoles()->create(['role_id' => $studentRole->id]);
+
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create(['user_id' => $admin->id, 'secret_encrypted' => Crypt::encryptString($secret), 'enabled_at' => now()]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $notification = $client->postJson('/api/admin/emergency/notifications', [
+            'school_id' => $schoolId, 'title' => 'Informasi penting', 'body' => 'Pemberitahuan sintetis untuk pengujian.',
+            'recipient_type' => 'all_school', 'recipient_ids' => [], 'reason' => 'Uji fungsional notifikasi',
+        ])->assertCreated()->json('data');
+        $oldPreview = $client->getJson("/api/admin/emergency/notifications/{$notification['id']}/preview")
+            ->assertOk()->assertJsonPath('data.recipient_count', 2)->json('data');
+        $client->patchJson("/api/admin/emergency/notifications/{$notification['id']}", ['title' => 'Judul berubah setelah pratinjau'])
+            ->assertOk();
+        $client->postJson("/api/admin/emergency/notifications/{$notification['id']}/publish", [
+            'step_up_grant' => str_repeat('x', 64), 'confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE',
+            'reason' => 'Uji publikasi sintetis', 'configuration_hash' => $oldPreview['configuration_hash'],
+        ])->assertStatus(409);
+        $this->assertSame(0, DB::table('admin_emergency_notification_recipients')->where('notification_id', $notification['id'])->count());
+
+        $preview = $client->getJson("/api/admin/emergency/notifications/{$notification['id']}/preview")
+            ->assertOk()->assertJsonPath('data.recipient_count', 2)->json('data');
+        $parameters = ['confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE', 'reason' => 'Uji publikasi sintetis', 'configuration_hash' => $preview['configuration_hash']];
+        $grant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.emergency.notification.publish', 'target_type' => 'emergency_notification', 'target_id' => (string) $notification['id'],
+            'parameters' => $parameters, 'reason' => 'EMERGENCY_RESPONSE', 'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+        $client->postJson("/api/admin/emergency/notifications/{$notification['id']}/publish", [
+            'step_up_grant' => $grant, 'confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE', 'reason' => 'Uji publikasi sintetis',
+            'configuration_hash' => $preview['configuration_hash'],
+        ])->assertOk()->assertJsonPath('data.status', 'published')->assertJsonPath('data.recipients_count', 2);
+        $client->postJson("/api/admin/emergency/notifications/{$notification['id']}/publish", [
+            'step_up_grant' => $grant, 'confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE', 'reason' => 'Uji publikasi sintetis',
+            'configuration_hash' => $preview['configuration_hash'],
+        ])->assertStatus(409);
+
+        $this->assertSame('student', $student->fresh()->activeRole()?->slug);
+        Sanctum::actingAs($student, ['*']);
+        $studentResponse = $this->getJson('/api/student/notifications');
+        $studentResponse->assertOk()->assertJsonFragment(['category' => 'emergency', 'title' => 'Judul berubah setelah pratinjau']);
+        $this->assertSame(2, DB::table('admin_emergency_notification_recipients')->where('notification_id', $notification['id'])->count());
+        $this->assertDatabaseMissing('admin_emergency_notification_recipients', ['notification_id' => $notification['id'], 'user_id' => $remote->id]);
+        $this->postJson('/api/student/notifications/read', ['keys' => ['emergency:'.$notification['id']]])->assertOk();
+        $this->assertNotNull(DB::table('admin_emergency_notification_recipients')->where('notification_id', $notification['id'])->where('user_id', $student->id)->value('read_at'));
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.emergency.notification.published')->where('outcome', 'success')->count());
+        $this->assertSame(2, DB::table('admin_audit_events')->where('action', 'admin.emergency.notification.published')->where('outcome', 'denied')->count());
+    }
+
+    public function test_emergency_notification_cancellation_preserves_recipient_history(): void
+    {
+        $admin = $this->admin();
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Uji', 'code' => 'CXL01', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create(['name' => 'Siswa', 'slug' => 'student']);
+        $student = User::factory()->create(['school_id' => $schoolId, 'is_active' => true]);
+        $student->userRoles()->create(['role_id' => $role->id]);
+        $issued = $admin->createToken('Admin Android');
+        $secret = app(Google2FA::class)->generateSecretKey();
+        AdminMfaFactor::query()->create(['user_id' => $admin->id, 'secret_encrypted' => Crypt::encryptString($secret), 'enabled_at' => now()]);
+        app(AdminMfaService::class)->registerVerifiedCredential($admin, 'api_token', (string) $issued->accessToken->id);
+        $client = $this->withToken($issued->plainTextToken);
+        $notification = $client->postJson('/api/admin/emergency/notifications', [
+            'school_id' => $schoolId, 'title' => 'Pesan uji', 'body' => 'Isi sintetis untuk uji lifecycle.',
+            'recipient_type' => 'students', 'reason' => 'Pembuatan draf untuk tes.',
+        ])->assertCreated()->json('data');
+        $preview = $client->getJson("/api/admin/emergency/notifications/{$notification['id']}/preview")->assertOk()->json('data');
+        $publishParameters = ['confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE', 'reason' => 'Uji publish', 'configuration_hash' => $preview['configuration_hash']];
+        $publishGrant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.emergency.notification.publish', 'target_type' => 'emergency_notification', 'target_id' => (string) $notification['id'],
+            'parameters' => $publishParameters, 'reason' => 'EMERGENCY_RESPONSE', 'password' => 'admin-test-password',
+            'code' => app(Google2FA::class)->getCurrentOtp($secret),
+        ])->assertOk()->json('data.grant');
+        $client->postJson("/api/admin/emergency/notifications/{$notification['id']}/publish", [
+            'step_up_grant' => $publishGrant, ...$publishParameters,
+        ])->assertOk();
+
+        $totp = app(Google2FA::class);
+        $nextCode = $totp->oathTotp($secret, $totp->getTimestamp() + 1);
+        $cancelParameters = ['confirmed' => true, 'reason_code' => 'EMERGENCY_RESPONSE', 'reason' => 'Uji pembatalan'];
+        $cancelGrant = $client->postJson('/api/admin/security/step-up', [
+            'action' => 'admin.emergency.notification.cancel', 'target_type' => 'emergency_notification', 'target_id' => (string) $notification['id'],
+            'parameters' => $cancelParameters, 'reason' => 'EMERGENCY_RESPONSE', 'password' => 'admin-test-password',
+            'code' => $nextCode,
+        ])->assertOk()->json('data.grant');
+        $client->postJson("/api/admin/emergency/notifications/{$notification['id']}/cancel", [
+            'step_up_grant' => $cancelGrant, ...$cancelParameters,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('admin_emergency_notifications', ['id' => $notification['id'], 'status' => 'cancelled']);
+        $this->assertDatabaseHas('admin_emergency_notification_recipients', ['notification_id' => $notification['id'], 'user_id' => $student->id]);
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.emergency.notification.cancelled')->where('outcome', 'success')->count());
+    }
+
     public function test_teacher_creation_requires_action_bound_step_up(): void
     {
         config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
@@ -819,6 +973,9 @@ class AdminMfaAuthenticationTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('code');
+            $table->string('email')->nullable();
+            $table->string('phone', 30)->nullable();
+            $table->string('address', 1000)->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
         });

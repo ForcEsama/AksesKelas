@@ -538,7 +538,16 @@ class _TeacherDataPageState extends State<TeacherDataPage> {
         item['class_name']?.toString() ?? 'Kelas terkait tidak tersedia',
       'student-progress' =>
         'Materi: ${item['material_progress_percent'] ?? '—'}% · Evaluasi: ${item['average_evaluation_score'] ?? '—'}',
-      _ => item['message']?.toString() ?? item['timestamp']?.toString() ?? '',
+      _ =>
+        widget.endpoint == 'notifications'
+            ? '${item['category'] == 'emergency'
+                  ? 'Pemberitahuan darurat'
+                  : item['category'] == 'submission'
+                  ? 'Pengumpulan evaluasi'
+                  : 'Materi'} · ${item['message']?.toString() ?? ''}'
+            : item['message']?.toString() ??
+                  item['timestamp']?.toString() ??
+                  '',
     };
     final notification = widget.endpoint == 'notifications';
     return Card(

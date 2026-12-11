@@ -367,11 +367,27 @@ if (!root) return;
                 renderAuditLog(unwrap(await request('/api/admin/audit-events')));
                 return;
             }
+            if (section === 'emergency-activity') {
+                renderAuditLog(unwrap(await request('/api/admin/emergency/activity')), { scope: 'emergency' });
+                return;
+            }
             if (section === 'sessions') {
                 renderSessions(unwrap(await request('/api/admin/sessions')));
                 return;
             }
-            if (['system-config', 'emergency-content', 'emergency-notifications', 'administrator-transfer'].includes(section)) {
+            if (section === 'system-config') {
+                renderSystemConfiguration(unwrap(await request('/api/admin/system-config')));
+                return;
+            }
+            if (section === 'emergency-content') {
+                await loadEmergencyContent();
+                return;
+            }
+            if (section === 'emergency-notifications') {
+                await loadEmergencyNotifications();
+                return;
+            }
+            if (['emergency-notifications', 'administrator-transfer'].includes(section)) {
                 renderUnavailableSection();
                 return;
             }
@@ -392,6 +408,244 @@ if (!root) return;
         view.setAttribute('aria-busy', 'false');
         view.innerHTML = `<section class="admin-state admin-state-error" role="status"><strong>Belum tersedia dengan aman</strong><p>${escapeHtml(details[section])}</p><p>Belum ada perubahan data yang dapat dilakukan dari halaman ini.</p></section>`;
         applyAdminTailwind(view);
+    }
+
+    function renderSystemConfiguration(data) {
+        const schools = Array.isArray(data.schools) ? data.schools : [];
+        view.setAttribute('aria-busy', 'false');
+        if (!schools.length) {
+            view.innerHTML = '<div class="admin-empty"><strong>Belum ada sekolah</strong><p>Identitas sekolah yang dapat diatur belum tersedia.</p></div>';
+            return;
+        }
+        const school = schools.find((item) => String(item.id) === new URLSearchParams(location.search).get('school_id')) ?? schools[0];
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Identitas sekolah</h2><p>Hanya nama dan informasi kontak yang sudah tersedia pada data sekolah yang dapat diperbarui. Kode sekolah dan status akses tidak dapat diubah di sini.</p></div></div><label class="admin-field"><span>Sekolah</span><select id="system-config-school">${schools.map((item) => `<option value="${Number(item.id)}" ${Number(item.id) === Number(school.id) ? 'selected' : ''}>${escapeHtml(item.name)} · ${escapeHtml(item.code)}</option>`).join('')}</select></label><form id="system-config-form" class="admin-form-grid mt-5" data-school-id="${Number(school.id)}"><label class="admin-field"><span>Nama tampilan sekolah</span><input name="name" maxlength="255" required value="${escapeHtml(school.name ?? '')}"></label><label class="admin-field"><span>Email kontak</span><input name="email" type="email" maxlength="255" value="${escapeHtml(school.email ?? '')}"></label><label class="admin-field"><span>Telepon</span><input name="phone" maxlength="30" value="${escapeHtml(school.phone ?? '')}"></label><label class="admin-field sm:col-span-2"><span>Alamat</span><textarea name="address" maxlength="1000" rows="3">${escapeHtml(school.address ?? '')}</textarea></label><label class="admin-field"><span>Kode alasan</span><select name="reason_code" required><option value="SCHOOL_IDENTITY_UPDATE">Pembaruan identitas sekolah</option><option value="SCHOOL_CONTACT_UPDATE">Pembaruan informasi kontak</option></select></label><label class="admin-check-field sm:col-span-2"><input name="confirmed" type="checkbox" required><span>Saya memastikan perubahan ini benar dan disetujui untuk sekolah yang dipilih.</span></label><p class="admin-form-error sm:col-span-2" role="alert" hidden></p><div class="sm:col-span-2"><button class="admin-button admin-button-primary" type="submit">Simpan perubahan</button></div></form></section>`;
+        applyAdminTailwind(view);
+        view.querySelector('#system-config-school')?.addEventListener('change', (event) => {
+            const url = new URL(location.href);
+            url.searchParams.set('school_id', event.currentTarget.value);
+            location.assign(url);
+        });
+        view.querySelector('#system-config-form')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const errorBox = form.querySelector('[role="alert"]');
+            const submit = form.querySelector('[type="submit"]');
+            const values = Object.fromEntries(['name', 'email', 'phone', 'address'].map((key) => [key, form.elements[key].value.trim() || null]));
+            const reasonCode = form.elements.reason_code.value;
+            const parameters = { confirmed: true, reason_code: reasonCode, values };
+            submit.disabled = true;
+            errorBox.hidden = true;
+            try {
+                const credentials = await collectStepUpCredentials('Verifikasi perubahan identitas sekolah');
+                if (!credentials) return;
+                let grant;
+                try {
+                    grant = await issueSecurityGrant('admin.system_config.school.update', 'school', form.dataset.schoolId, parameters, credentials.password, credentials.code);
+                } finally {
+                    credentials.password = '';
+                    credentials.code = '';
+                }
+                await request(`/api/admin/system-config/schools/${encodeURIComponent(form.dataset.schoolId)}`, { method: 'PATCH', body: { ...values, reason_code: reasonCode, confirmed: true, step_up_grant: grant } });
+                showFeedback('Identitas sekolah berhasil diperbarui.');
+                await loadPage();
+            } catch (error) {
+                errorBox.textContent = error.message;
+                errorBox.hidden = false;
+            } finally {
+                submit.disabled = false;
+            }
+        });
+    }
+
+    function collectStepUpCredentials(title) {
+        return new Promise((resolve) => {
+            dialogContent.dataset.sensitive = 'true';
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>Verifikasi ulang</p><h2 id="dialog-title">${escapeHtml(title)}</h2><p>Gunakan kata sandi dan kode authenticator terbaru. Nilai tidak disimpan.</p></div><form id="system-config-step-up" class="admin-form mx-5 mb-5 sm:mx-7"><label class="admin-field"><span>Kata sandi saat ini</span><input name="password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator</span><input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-cancel-step-up>Batal</button><button class="admin-button admin-button-primary" type="submit">Verifikasi</button></div></form>`;
+            applyAdminTailwind(dialogContent);
+            dialog.showModal();
+            const form = dialogContent.querySelector('#system-config-step-up');
+            let settled = false;
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                form.elements.password.value = '';
+                form.elements.code.value = '';
+                dialogContent.replaceChildren();
+                delete dialogContent.dataset.sensitive;
+                if (dialog.open) dialog.close();
+                resolve(value);
+            };
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const value = { password: form.elements.password.value, code: form.elements.code.value };
+                finish(value);
+            }, { once: true });
+            form.querySelector('[data-cancel-step-up]').addEventListener('click', () => finish(null), { once: true });
+            dialog.addEventListener('close', () => finish(null), { once: true });
+        });
+    }
+
+    async function loadEmergencyContent(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+        const data = unwrap(await request(`/api/admin/emergency/content${params.size ? `?${params}` : ''}`));
+        renderEmergencyContent(data, filters);
+    }
+
+    async function loadEmergencyNotifications() {
+        const [payload, schoolPayload] = await Promise.all([
+            request('/api/admin/emergency/notifications'),
+            request('/api/admin/schools'),
+        ]);
+        renderEmergencyNotifications(unwrap(payload), listData(schoolPayload));
+    }
+
+    function renderEmergencyNotifications(data, schools) {
+        const notifications = Array.isArray(data.data) ? data.data : [];
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Notifikasi darurat</h2><p>Publikasi dibatasi pada penerima aktif di sekolah terpilih. Tidak ada layanan eksternal.</p></div></div><form id="emergency-notification-draft" class="admin-form-grid"><label class="admin-field"><span>Sekolah</span><select name="school_id" required>${schools.map((school) => `<option value="${Number(school.id)}">${escapeHtml(school.name)} · ${escapeHtml(school.code)}</option>`).join('')}</select></label><label class="admin-field"><span>Cakupan penerima</span><select name="recipient_type"><option value="all_school">Semua Guru dan Siswa</option><option value="teachers">Guru</option><option value="students">Siswa</option><option value="classes">Kelas tertentu</option></select></label><label class="admin-field"><span>ID kelas, pisahkan dengan koma</span><input name="recipient_ids" inputmode="numeric" placeholder="Wajib untuk cakupan kelas"></label><label class="admin-field"><span>Alasan draf</span><input name="reason" minlength="8" maxlength="500" required></label><label class="admin-field sm:col-span-2"><span>Judul</span><input name="title" maxlength="160" required></label><label class="admin-field sm:col-span-2"><span>Isi notifikasi</span><textarea name="body" maxlength="4000" rows="4" required></textarea></label><p class="admin-form-error sm:col-span-2" role="alert" hidden></p><div class="sm:col-span-2"><button class="admin-button admin-button-primary" type="submit" ${schools.length ? '' : 'disabled'}>Simpan draf</button></div></form></section>${notifications.length ? `<section class="admin-section-block"><div class="admin-table-wrap"><table><thead><tr><th>Judul</th><th>Sekolah</th><th>Cakupan</th><th>Status</th><th>Penerima</th><th>Aksi</th></tr></thead><tbody>${notifications.map((item) => `<tr><td><strong>${escapeHtml(item.title)}</strong></td><td>${escapeHtml(schools.find((school) => Number(school.id) === Number(item.school_id))?.name ?? item.school_id)}</td><td>${escapeHtml(item.recipient_type)}</td><td>${escapeHtml(item.status)}</td><td>${Number(item.recipients_count ?? 0)}</td><td><div class="admin-row-actions"><button class="admin-link-button" type="button" data-notification-preview="${Number(item.id)}">Pratinjau</button>${item.status === 'draft' ? `<button class="admin-link-button" type="button" data-notification-edit="${Number(item.id)}">Ubah draf</button><button class="admin-link-button" type="button" data-notification-action="publish" data-id="${Number(item.id)}">Terbitkan</button>` : item.status === 'published' ? `<button class="admin-link-button is-danger" type="button" data-notification-action="cancel" data-id="${Number(item.id)}">Batalkan</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div><p class="admin-cell-note">Halaman ${Number(data.current_page ?? 1)} dari ${Number(data.last_page ?? 1)}</p></section>` : '<section class="admin-section-block"><div class="admin-empty"><strong>Belum ada notifikasi darurat</strong><p>Draf akan tampil di sini.</p></div></section>'}`;
+        applyAdminTailwind(view);
+        view.querySelector('#emergency-notification-draft')?.addEventListener('submit', createEmergencyDraft);
+        view.querySelectorAll('[data-notification-preview]').forEach((button) => button.addEventListener('click', async () => {
+            try {
+                const id = button.dataset.notificationPreview;
+                const detail = unwrap(await request(`/api/admin/emergency/notifications/${id}`));
+                const preview = unwrap(await request(`/api/admin/emergency/notifications/${id}/preview`));
+                openSensitiveDialog('Pratinjau notifikasi darurat', `<div class="admin-dialog-heading"><p>${escapeHtml(detail.status)} · ${escapeHtml(preview.scope)}</p><h2 id="dialog-title">${escapeHtml(detail.title)}</h2><p>${escapeHtml(detail.body)}</p><p>${Number(preview.recipient_count)} penerima aktif.</p></div><div class="admin-dialog-actions mx-5 mb-5"><button class="admin-button admin-button-secondary" data-security-close type="button">Tutup</button></div>`);
+            } catch (error) { showFeedback(error.message, 'error'); }
+        }));
+        view.querySelectorAll('[data-notification-edit]').forEach((button) => button.addEventListener('click', () => {
+            const item = notifications.find((row) => Number(row.id) === Number(button.dataset.notificationEdit));
+            const form = view.querySelector('#emergency-notification-draft');
+            if (!item || !form) return;
+            form.dataset.editId = item.id;
+            for (const field of ['school_id', 'recipient_type', 'reason', 'title', 'body']) form.elements[field].value = item[field] ?? '';
+            form.elements.recipient_ids.value = (item.recipient_ids ?? []).join(',');
+            form.querySelector('[type="submit"]').textContent = 'Simpan perubahan draf';
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }));
+        view.querySelectorAll('[data-notification-action]').forEach((button) => button.addEventListener('click', () => actOnEmergencyNotification(button.dataset.id, button.dataset.notificationAction)));
+    }
+
+    async function createEmergencyDraft(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const error = form.querySelector('[role="alert"]');
+        const scope = form.elements.recipient_type.value;
+        const recipientIds = form.elements.recipient_ids.value.split(',').map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0);
+        const body = Object.fromEntries(new FormData(form).entries());
+        if (scope === 'classes') body.recipient_ids = recipientIds; else delete body.recipient_ids;
+        if (scope === 'classes' && recipientIds.length === 0) { error.textContent = 'Masukkan minimal satu ID kelas dari sekolah yang dipilih.'; error.hidden = false; return; }
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        error.hidden = true;
+        try {
+            const editing = form.dataset.editId;
+            await request(editing ? `/api/admin/emergency/notifications/${editing}` : '/api/admin/emergency/notifications', { method: editing ? 'PATCH' : 'POST', body });
+            showFeedback(editing ? 'Draf diperbarui.' : 'Draf disimpan. Periksa cakupan penerima sebelum publikasi.');
+            await loadEmergencyNotifications();
+        } catch (exception) { error.textContent = exception.message; error.hidden = false; }
+        finally { submit.disabled = false; }
+    }
+
+    async function actOnEmergencyNotification(id, action) {
+        try {
+            const detail = unwrap(await request(`/api/admin/emergency/notifications/${id}`));
+            const preview = action === 'publish' ? unwrap(await request(`/api/admin/emergency/notifications/${id}/preview`)) : null;
+            dialogContent.dataset.sensitive = 'true';
+            dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>${action === 'publish' ? `Pratinjau: ${Number(preview.recipient_count)} penerima aktif` : 'Pembatalan notifikasi'}</p><h2 id="dialog-title">${escapeHtml(detail.title)}</h2><p>${escapeHtml(detail.body)}</p></div><form id="emergency-notification-action" class="admin-form" data-id="${Number(id)}" data-action="${action}" data-configuration-hash="${action === 'publish' ? escapeHtml(preview.configuration_hash) : ''}"><label class="admin-field"><span>Alasan tindakan</span><textarea name="reason" minlength="8" maxlength="500" required></textarea></label><label class="admin-field"><span>Kode alasan audit</span><input name="reason_code" value="EMERGENCY_RESPONSE" maxlength="80" required></label><label class="admin-check-field"><input name="confirmed" type="checkbox" required><span>Saya memastikan isi dan cakupan penerima telah diperiksa.</span></label><p class="admin-form-error" role="alert" hidden></p><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button admin-button-primary" type="submit">${action === 'publish' ? 'Terbitkan' : 'Batalkan'}</button></div></form>`;
+            applyAdminTailwind(dialogContent);
+            dialog.showModal();
+            dialogContent.querySelector('#emergency-notification-action').addEventListener('submit', submitEmergencyNotificationAction, { once: true });
+        } catch (error) { showFeedback(error.message, 'error'); }
+    }
+
+    async function submitEmergencyNotificationAction(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const id = form.dataset.id;
+        const action = form.dataset.action;
+        const reason = form.elements.reason.value.trim();
+        const reasonCode = form.elements.reason_code.value.trim();
+        const parameters = { confirmed: true, reason_code: reasonCode, reason };
+        if (action === 'publish') parameters.configuration_hash = form.dataset.configurationHash;
+        const error = form.querySelector('[role="alert"]');
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const credentials = await collectStepUpCredentials(action === 'publish' ? 'Verifikasi publikasi notifikasi darurat' : 'Verifikasi pembatalan notifikasi darurat');
+            if (!credentials) return;
+            let grant;
+            try {
+                grant = await issueSecurityGrant(`admin.emergency.notification.${action}`, 'emergency_notification', id, parameters, credentials.password, credentials.code);
+            } finally {
+                credentials.password = '';
+                credentials.code = '';
+            }
+            await request(`/api/admin/emergency/notifications/${id}/${action}`, { method: 'POST', body: { step_up_grant: grant, confirmed: true, reason, reason_code: reasonCode, ...(action === 'publish' ? { configuration_hash: form.dataset.configurationHash } : {}) } });
+            dialog.close();
+            showFeedback(action === 'publish' ? 'Notifikasi darurat diterbitkan.' : 'Notifikasi darurat dibatalkan.');
+            await loadEmergencyNotifications();
+        } catch (exception) { error.textContent = exception.message; error.hidden = false; button.disabled = false; }
+    }
+
+    function renderEmergencyContent(data, filters = {}) {
+        const items = Array.isArray(data.items) ? data.items : [];
+        view.setAttribute('aria-busy', 'false');
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Kontrol akses konten</h2><p>Pembatasan sementara tidak mengubah isi, status publikasi, progres, jawaban, atau nilai.</p></div></div><form id="emergency-content-filters" class="admin-form-grid mb-5"><label class="admin-field"><span>Cari judul</span><input name="search" value="${escapeHtml(filters.search ?? '')}" maxlength="120"></label><label class="admin-field"><span>Jenis</span><select name="type"><option value="">Semua konten</option><option value="material" ${filters.type === 'material' ? 'selected' : ''}>Materi</option><option value="evaluation" ${filters.type === 'evaluation' ? 'selected' : ''}>Evaluasi</option></select></label><label class="admin-field"><span>Status pembatasan</span><select name="status"><option value="all" ${!filters.status || filters.status === 'all' ? 'selected' : ''}>Semua</option><option value="restricted" ${filters.status === 'restricted' ? 'selected' : ''}>Dibatasi</option><option value="available" ${filters.status === 'available' ? 'selected' : ''}>Tidak dibatasi</option></select></label><div class="flex items-end"><button class="admin-button admin-button-secondary" type="submit">Terapkan</button></div></form>${items.length ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Konten</th><th>Kelas</th><th>Jenis</th><th>Status akademik</th><th>Akses</th><th>Aksi</th></tr></thead><tbody>${items.map((item) => `<tr><td><strong>${escapeHtml(item.title)}</strong><small class="admin-cell-note">${escapeHtml(item.academic_year ?? 'Tahun ajaran belum tersedia')}</small></td><td>${escapeHtml(item.class ?? 'Kelas tidak tersedia')}</td><td>${item.type === 'material' ? 'Materi' : 'Evaluasi'}</td><td>${escapeHtml(item.status)}</td><td>${item.is_restricted ? 'Dibatasi' : 'Tersedia'}</td><td><button type="button" class="admin-link-button" data-emergency-detail="${item.type}:${Number(item.id)}">Detail dan dampak</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="admin-empty"><strong>Tidak ada konten</strong><p>Ubah filter atau periksa kembali data akademik.</p></div>'}</section>`;
+        applyAdminTailwind(view);
+        view.querySelector('#emergency-content-filters')?.addEventListener('submit', async (event) => { event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget).entries()); await loadEmergencyContent(values); });
+        view.querySelectorAll('[data-emergency-detail]').forEach((button) => button.addEventListener('click', async () => {
+            const [type, id] = button.dataset.emergencyDetail.split(':');
+            const detail = unwrap(await request(`/api/admin/emergency/content/${type}/${id}`));
+            openEmergencyContentDetail(detail);
+        }));
+    }
+
+    function openEmergencyContentDetail(item) {
+        const restricted = item.is_restricted;
+        const action = restricted ? 'restore' : 'restrict';
+        const title = restricted ? 'Pulihkan akses konten' : 'Batasi akses konten';
+        dialogContent.dataset.sensitive = 'true';
+        dialogContent.innerHTML = `<div class="admin-dialog-heading"><p>${item.type === 'material' ? 'Materi' : 'Evaluasi'} · ${escapeHtml(item.class ?? 'Kelas')}</p><h2 id="dialog-title">${escapeHtml(item.title)}</h2><p>Konten asli, jadwal, attempt, jawaban terkonfirmasi, dan nilai tetap dipertahankan.</p></div><dl class="admin-monitoring-profile"><div><dt>Status publikasi</dt><dd>${escapeHtml(item.status)}</dd></div><div><dt>Siswa aktif terdampak</dt><dd>${Number(item.impact?.active_students ?? 0)}</dd></div>${item.type === 'evaluation' ? `<div><dt>Attempt berjalan dipertahankan</dt><dd>${Number(item.impact?.in_progress_attempts ?? 0)}</dd></div><div><dt>Attempt terkumpul dipertahankan</dt><dd>${Number(item.impact?.submitted_attempts_preserved ?? 0)}</dd></div>` : ''}${item.restriction_reason ? `<div><dt>Alasan pembatasan terakhir</dt><dd>${escapeHtml(item.restriction_reason)}</dd></div>` : ''}</dl><form id="emergency-content-action" class="admin-form mx-5 mb-5 sm:mx-7" data-type="${item.type}" data-id="${Number(item.id)}" data-action="${action}"><label class="admin-field"><span>Alasan tindakan</span><textarea name="reason" minlength="8" maxlength="500" required></textarea></label><label class="admin-field"><span>Kode alasan audit</span><select name="reason_code"><option>SAFETY_REVIEW</option><option>CONTENT_RISK</option><option>POLICY_REVIEW</option></select></label><label class="admin-check-field"><input name="confirmed" type="checkbox" required><span>Saya memahami tindakan ini membatasi akses sementara tanpa menghapus atau mengubah konten akademik.</span></label><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button ${restricted ? 'admin-button-secondary' : 'admin-button-primary'}" type="submit">${title}</button></div></form>`;
+        applyAdminTailwind(dialogContent);
+        dialogContent.querySelector('#emergency-content-action').addEventListener('submit', submitEmergencyContentAction, { once: true });
+        dialog.showModal();
+    }
+
+    async function submitEmergencyContentAction(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const errorBox = form.querySelector('[role="alert"]');
+        const submit = form.querySelector('[type="submit"]');
+        const type = form.dataset.type;
+        const id = form.dataset.id;
+        const action = form.dataset.action;
+        const reason = form.elements.reason.value.trim();
+        const reasonCode = form.elements.reason_code.value;
+        const parameters = { confirmed: true, reason_code: reasonCode, reason };
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const credentials = await collectStepUpCredentials(action === 'restrict' ? 'Verifikasi pembatasan konten' : 'Verifikasi pemulihan konten');
+            if (!credentials) return;
+            const operation = `admin.emergency.content.${action}`;
+            let grant;
+            try {
+                grant = await issueSecurityGrant(operation, type, id, parameters, credentials.password, credentials.code);
+            } finally {
+                credentials.password = '';
+                credentials.code = '';
+            }
+            await request(`/api/admin/emergency/content/${type}/${id}/${action}`, { method: 'POST', body: { step_up_grant: grant, confirmed: true, reason, reason_code: reasonCode } });
+            dialog.close();
+            showFeedback(action === 'restrict' ? 'Akses konten dibatasi.' : 'Akses konten dipulihkan.');
+            await loadEmergencyContent();
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        }
     }
 
     function renderSecurityOverview(data) {
@@ -425,7 +679,9 @@ if (!root) return;
             const query = new URLSearchParams();
             Object.entries(values).forEach(([key, value]) => { if (value) query.set(key, value); });
             try {
-                renderAuditLog(unwrap(await request(`/api/admin/audit-events?${query}`)), values);
+                const endpoint = section === 'emergency-activity' ? '/api/admin/emergency/activity' : '/api/admin/audit-events';
+                if (section === 'emergency-activity') query.set('scope', 'emergency');
+                renderAuditLog(unwrap(await request(`${endpoint}?${query}`)), { ...values, scope: section === 'emergency-activity' ? 'emergency' : values.scope });
             } catch (error) {
                 showFeedback(error.message, 'error');
             }

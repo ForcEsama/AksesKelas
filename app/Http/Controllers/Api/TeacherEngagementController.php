@@ -10,6 +10,7 @@ use App\Models\LearningMaterial;
 use App\Models\StudentMaterialProgress;
 use App\Models\StudentNotificationRead;
 use App\Models\User;
+use App\Services\EmergencyNotificationFeed;
 use App\Services\TeacherDashboardData;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -204,16 +205,18 @@ class TeacherEngagementController extends Controller
         ]);
     }
 
-    public function notifications(Request $request): JsonResponse
+    public function notifications(Request $request, EmergencyNotificationFeed $emergencyFeed): JsonResponse
     {
         $teacher = $request->user();
         $classes = $this->assignedClasses($teacher);
         $classIds = $classes->pluck('id');
 
         if ($classIds->isEmpty()) {
+            $emergency = $emergencyFeed->forUser($teacher->id);
+
             return ApiResponse::success('Notifikasi guru berhasil diambil.', [
-                'unread_count' => 0,
-                'items' => [],
+                'unread_count' => $emergency->where('is_read', false)->count(),
+                'items' => $emergency->all(),
             ]);
         }
 
@@ -293,6 +296,7 @@ class TeacherEngagementController extends Controller
         }
 
         $sorted = $items
+            ->concat($emergencyFeed->forUser($teacher->id))
             ->sortByDesc('timestamp')
             ->take(25)
             ->values();
@@ -303,7 +307,7 @@ class TeacherEngagementController extends Controller
         ]);
     }
 
-    public function markNotificationsRead(Request $request): JsonResponse
+    public function markNotificationsRead(Request $request, EmergencyNotificationFeed $emergencyFeed): JsonResponse
     {
         $validated = $request->validate([
             'keys' => ['required', 'array', 'min:1', 'max:50'],
@@ -318,6 +322,11 @@ class TeacherEngagementController extends Controller
         $userId = $request->user()->id;
 
         foreach ($validated['keys'] as $key) {
+            if (str_starts_with($key, 'emergency:')) {
+                $emergencyFeed->markRead((int) $userId, $key);
+
+                continue;
+            }
             StudentNotificationRead::query()->updateOrCreate(
                 ['user_id' => $userId, 'notification_key' => $key],
                 ['read_at' => $now],

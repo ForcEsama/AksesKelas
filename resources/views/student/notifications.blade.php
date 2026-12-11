@@ -37,7 +37,7 @@
                     root.setAttribute('aria-busy', 'false');
 
                     if (!currentItems.length) {
-                        root.innerHTML = `<section class="border-y border-ak-line py-12"><h2 class="text-2xl font-semibold text-ak-navy">Belum ada notifikasi</h2><p class="mt-2 text-sm text-ak-muted">Pemberitahuan materi dan evaluasi baru akan tampil di sini.</p></section>`;
+                        root.innerHTML = `<section class="border-y border-ak-line py-12"><h2 class="text-2xl font-semibold text-ak-navy">Belum ada notifikasi</h2><p class="mt-2 text-sm text-ak-muted">Pemberitahuan materi, evaluasi, dan informasi darurat akan tampil di sini.</p></section>`;
                         return;
                     }
 
@@ -48,16 +48,23 @@
                         </div>
                         <ul class="divide-y divide-ak-line border-y border-ak-line">
                             ${currentItems.map((item) => {
-                                const href = item.category === 'evaluation'
+                                const emergency = item.category === 'emergency';
+                                const href = emergency
+                                    ? root.dataset.materialBase
+                                    : item.category === 'evaluation'
                                     ? `${root.dataset.evaluationBase}/${encodeURIComponent(item.target_id)}`
                                     : `${root.dataset.materialBase}/${encodeURIComponent(item.target_id)}`;
+                                const category = emergency ? 'Pemberitahuan darurat' : item.category === 'evaluation' ? 'Evaluasi' : 'Materi';
+                                const action = emergency
+                                    ? `<button class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" type="button" data-read-key="${esc(item.key)}">${item.is_read ? 'Sudah dibaca' : 'Tandai dibaca'}</button>`
+                                    : `<a class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${esc(href)}" data-read-key="${esc(item.key)}">Buka</a>`;
                                 return `<li class="flex flex-wrap items-start justify-between gap-4 py-5 ${item.is_read ? 'opacity-75' : ''}">
                                     <div class="min-w-0 flex-1">
-                                        <p class="text-xs font-semibold uppercase tracking-[0.08em] ${item.is_read ? 'text-ak-muted' : 'text-ak-brand'}">${item.is_read ? 'Sudah dibaca' : 'Baru'} · ${item.category === 'evaluation' ? 'Evaluasi' : 'Materi'}</p>
+                                        <p class="text-xs font-semibold uppercase tracking-[0.08em] ${item.is_read ? 'text-ak-muted' : 'text-ak-brand'}">${item.is_read ? 'Sudah dibaca' : 'Baru'} · ${category}</p>
                                         <h2 class="mt-1 text-base font-semibold text-ak-navy">${esc(item.title)}</h2>
                                         <p class="mt-1 text-sm text-ak-muted">${esc(item.message)}</p>
                                     </div>
-                                    <a class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-4 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${esc(href)}" data-read-key="${esc(item.key)}">Buka</a>
+                                    ${action}
                                 </li>`;
                             }).join('')}
                         </ul>`;

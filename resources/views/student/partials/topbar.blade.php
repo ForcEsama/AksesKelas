@@ -178,6 +178,7 @@
     const listUrl = @json(url('/api/student/notifications'));
     const readUrl = @json(url('/api/student/notifications/read'));
     const materialBaseUrl = @json(url('/materi'));
+    const notificationsUrl = @json(route('student.notifications'));
     const evaluationsUrl = @json(route('student.evaluations'));
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -229,10 +230,12 @@
         }
 
         notifBody.innerHTML = `<div class="grid gap-2.5">${notifItems.map((item) => {
-            const href = item.category === 'evaluation'
+            const href = item.category === 'emergency'
+                ? notificationsUrl
+                : item.category === 'evaluation'
                 ? evaluationsUrl
                 : `${materialBaseUrl}/${encodeURIComponent(item.target_id ?? '')}`;
-            const badge = item.category === 'evaluation' ? 'Evaluasi' : 'Materi';
+            const badge = item.category === 'emergency' ? 'Darurat' : item.category === 'evaluation' ? 'Evaluasi' : 'Materi';
             return `
                 <a
                     href="${escapeHtml(href)}"

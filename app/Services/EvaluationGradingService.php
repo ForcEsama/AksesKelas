@@ -15,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 /** Owns grading and result visibility rules shared by the API and Website. */
 class EvaluationGradingService
 {
-    public function __construct(private readonly EvaluationAccess $access) {}
+    public function __construct(
+        private readonly EvaluationAccess $access,
+        private readonly EmergencyContentAccess $emergencyContent,
+    ) {}
 
     public function submissions(User $teacher, Evaluation $evaluation, array $filters): LengthAwarePaginator
     {
@@ -233,6 +236,7 @@ class EvaluationGradingService
     public function studentResult(User $student, Evaluation $evaluation): array
     {
         abort_unless($student->exists && $student->is_active && $student->hasRole('student'), 403);
+        $this->emergencyContent->assertAccessible('evaluation', $evaluation->id);
         abort_unless((int) $student->school_id === (int) $evaluation->school_id && $evaluation->status !== 'draft', 404);
         $attempt = EvaluationAttempt::query()->where('evaluation_id', $evaluation->id)->where('student_id', $student->id)->where('status', 'submitted')->first();
         abort_unless($attempt, 404);
