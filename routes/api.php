@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\AcademicYearController;
+use App\Http\Controllers\Api\Admin\AdministratorTransferController;
 use App\Http\Controllers\Api\Admin\ClassController;
 use App\Http\Controllers\Api\Admin\ClassSubjectController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Api\StudentEngagementController;
 use App\Http\Controllers\Api\StudentEvaluationController;
 use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
+use App\Http\Controllers\Api\TeacherAdministratorTransferController;
 use App\Http\Controllers\Api\TeacherClassController;
 use App\Http\Controllers\Api\TeacherDashboardController;
 use App\Http\Controllers\Api\TeacherEngagementController;
@@ -101,6 +103,13 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/users/{user}/access-history', [AdminSecurityController::class, 'userAccessHistory']);
             Route::delete('/users/{user}/sessions/tokens/{tokenId}', [AdminSecurityController::class, 'revokeUserToken'])->whereNumber('tokenId')->middleware('throttle:5,1');
             Route::delete('/users/{user}/sessions/web/{reference}', [AdminSecurityController::class, 'revokeUserSession'])->middleware('throttle:5,1');
+
+            Route::get('/administrator-transfers/eligibility', [AdministratorTransferController::class, 'eligibility']);
+            Route::get('/administrator-transfers', [AdministratorTransferController::class, 'index']);
+            Route::post('/administrator-transfers/preview', [AdministratorTransferController::class, 'preview'])->middleware('throttle:10,1');
+            Route::post('/administrator-transfers', [AdministratorTransferController::class, 'store'])->middleware('throttle:5,1');
+            Route::post('/administrator-transfers/{transfer}/execute', [AdministratorTransferController::class, 'execute'])->whereNumber('transfer')->middleware('throttle:5,1');
+            Route::post('/administrator-transfers/{transfer}/cancel', [AdministratorTransferController::class, 'cancel'])->whereNumber('transfer')->middleware('throttle:5,1');
 
             Route::get('/academic-years', [AcademicYearController::class, 'index']);
             Route::post('/academic-years', [AcademicYearController::class, 'store']);
@@ -232,6 +241,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/notifications/read', [TeacherEngagementController::class, 'markNotificationsRead']);
             Route::get('/profile', [TeacherEngagementController::class, 'profile']);
             Route::patch('/profile/password', [TeacherEngagementController::class, 'updatePassword']);
+            Route::get('/administrator-transfers', [TeacherAdministratorTransferController::class, 'index']);
+            Route::post('/administrator-transfers/{transfer}/mfa/enrollment', [TeacherAdministratorTransferController::class, 'beginMfaEnrollment'])->whereNumber('transfer')->middleware('throttle:5,1');
+            Route::post('/administrator-transfers/{transfer}/mfa/enrollment/confirm', [TeacherAdministratorTransferController::class, 'confirmMfaEnrollment'])->whereNumber('transfer')->middleware('throttle:5,1');
+            Route::post('/administrator-transfers/{transfer}/accept', [TeacherAdministratorTransferController::class, 'accept'])->whereNumber('transfer')->middleware('throttle:5,1');
 
             Route::get('/evaluations', [TeacherEvaluationController::class, 'index']);
             Route::get('/evaluations/{evaluation}/submissions', [TeacherEvaluationController::class, 'submissions'])->whereNumber('evaluation');

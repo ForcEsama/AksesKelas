@@ -55,7 +55,11 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
   final _notificationBody = TextEditingController();
   final _notificationReason = TextEditingController();
   final _notificationClassIds = TextEditingController();
+  final _transferReason = TextEditingController();
   int? _notificationSchoolId;
+  int? _transferRecipientId;
+  Map<String, dynamic>? _transferPreview;
+  bool _transferConfirmed = false;
   String _notificationScope = 'all_school';
   int? _editingNotificationId;
   late Future<Map<String, dynamic>> _future;
@@ -105,6 +109,7 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     _notificationBody.dispose();
     _notificationReason.dispose();
     _notificationClassIds.dispose();
+    _transferReason.dispose();
     super.dispose();
   }
 
@@ -131,6 +136,19 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
       }
       if (_section == 'security') {
         return await _api.request('GET', 'security/overview');
+      }
+      if (_section == 'administrator-transfer') {
+        final eligibility = await _api.request(
+          'GET',
+          'administrator-transfers/eligibility',
+        );
+        final requests = eligibility['schema_available'] == true
+            ? await _api.request('GET', 'administrator-transfers')
+            : const <String, dynamic>{'items': <dynamic>[]};
+        return {
+          'eligibility': eligibility,
+          'items': _dataRows(requests['items']),
+        };
       }
       if (_section == 'audit-log') {
         return await _api.request(
@@ -187,7 +205,6 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
           },
         );
       }
-      if (_isUnavailableSection) return const <String, dynamic>{};
       final query = <String, Object?>{'page': _page};
       if (_search.isNotEmpty) query['search'] = _search;
       if (_section == 'placements') {
@@ -303,7 +320,9 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
               return _emergencyNotifications(data);
             }
             if (_section == 'sessions') return _sessions(data);
-            if (_isUnavailableSection) return _unavailableSection();
+            if (_section == 'administrator-transfer') {
+              return _administratorTransfer(data);
+            }
             return _listing(data);
           },
         ),
@@ -1174,42 +1193,272 @@ class _AdminWorkspacePageState extends State<AdminWorkspacePage> {
     ),
   );
 
-  bool get _isUnavailableSection =>
-      const {'administrator-transfer'}.contains(_section);
+  Widget _administratorTransfer(Map<String, dynamic> data) {
+    final eligibility = _map(data['eligibility']);
+    final recipients = _dataRows(eligibility['recipients']);
+    final requests = _dataRows(data['items']);
+    final schemaAvailable = eligibility['schema_available'] == true;
+    final selectedId =
+        recipients.any(
+          (item) => int.tryParse('${item['id']}') == _transferRecipientId,
+        )
+        ? _transferRecipientId
+        : int.tryParse('${recipients.firstOrNull?['id']}');
 
-  Widget _unavailableSection() {
-    final detail = switch (_section) {
-      _ =>
-        'Pengalihan menunggu kebijakan kelayakan penerima dan pemulihan akses.',
-    };
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Card(
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppIcon(name: AppIconName.lock, size: 30),
-                const SizedBox(height: 12),
                 Text(
-                  'Belum tersedia dengan aman',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  'Permintaan pengalihan',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 8),
-                Text(detail, textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 const Text(
-                  'Tidak ada perubahan data yang dapat dilakukan dari halaman ini.',
-                  textAlign: TextAlign.center,
+                  'Penerima harus Guru aktif di sekolah dan tahun ajaran yang sama. Role berubah hanya setelah MFA penerima, persetujuan, dan konfirmasi akhir.',
                 ),
+                if (!schemaAvailable) ...[
+                  const SizedBox(height: 12),
+                  const _InfoPanel(
+                    'Skema pengalihan belum diterapkan. Fitur tetap terkunci dan tidak ada permintaan yang dapat diubah.',
+                  ),
+                ] else if (!eligibility.containsKey('available') ||
+                    eligibility['available'] != true) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Prasyarat belum terpenuhi: ${eligibility['reason_code'] ?? 'TRANSFER_UNAVAILABLE'}',
+                  ),
+                ] else ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedId,
+                    decoration: const InputDecoration(
+                      labelText: 'Guru penerima',
+                    ),
+                    items: recipients
+                        .map(
+                          (item) => DropdownMenuItem<int>(
+                            value: int.tryParse('${item['id']}'),
+                            child: Text(
+                              '${item['name'] ?? 'Guru'}${item['mfa_ready'] == true ? ' · MFA aktif' : ' · MFA perlu diaktifkan'}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() {
+                            _transferRecipientId = value;
+                            _transferPreview = null;
+                            _transferConfirmed = false;
+                          }),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _transferReason,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Alasan pengalihan',
+                      helperText: 'Wajib ditinjau oleh penerima dan dicatat pada audit.',
+                    ),
+                    onChanged: (_) => setState(() {
+                      _transferPreview = null;
+                      _transferConfirmed = false;
+                    }),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton(
+                      onPressed:
+                          _busy ||
+                              (selectedId == null) ||
+                              _transferReason.text.trim().length < 3
+                          ? null
+                          : () => _previewAdministratorTransfer(selectedId),
+                      child: const Text('Hitung dampak'),
+                    ),
+                  ),
+                  if (_transferPreview case final preview?) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Pratinjau dampak',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Role Administrator lama menjadi Guru; penerima menjadi Administrator setelah langkah persetujuan. Sesi dan token kedua akun akan dicabut, penugasan akademik tidak berubah.',
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _transferConfirmed,
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(
+                              () => _transferConfirmed = value ?? false,
+                            ),
+                      title: const Text(
+                        'Saya telah meninjau dampak dan ingin mengirim permintaan.',
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton(
+                        onPressed: _busy || !_transferConfirmed
+                            ? null
+                            : () => _performTransferAction(
+                                action: 'request',
+                                recipientId: selectedId,
+                                preview: preview,
+                              ),
+                        child: const Text('Kirim permintaan penerimaan'),
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
         ),
-      ),
+        if (schemaAvailable) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Riwayat permintaan',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (requests.isEmpty)
+            const _InfoPanel('Belum ada permintaan pengalihan.'),
+          ...requests.map(
+            (item) => Card(
+              child: ListTile(
+                title: Text(item['recipient']?['name']?.toString() ?? 'Guru'),
+                subtitle: Text(
+                  '${item['status'] ?? 'status tidak tersedia'} · Berlaku sampai ${item['expires_at'] ?? '-'}\n${item['reason'] ?? ''}',
+                ),
+                isThreeLine: true,
+                trailing: item['status'] == 'accepted'
+                    ? IconButton(
+                        tooltip: 'Konfirmasi pengalihan akhir',
+                        onPressed: _busy
+                            ? null
+                            : () => _performTransferAction(
+                                action: 'execute',
+                                transfer: item,
+                              ),
+                        icon: const AppIcon(name: AppIconName.check),
+                      )
+                    : item['status'] == 'pending'
+                    ? IconButton(
+                        tooltip: 'Batalkan permintaan',
+                        onPressed: _busy
+                            ? null
+                            : () => _performTransferAction(
+                                action: 'cancel',
+                                transfer: item,
+                              ),
+                        icon: const AppIcon(name: AppIconName.close),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
+  }
+
+  Future<void> _previewAdministratorTransfer(int? recipientId) async {
+    if (recipientId == null) return;
+    setState(() => _busy = true);
+    try {
+      final data = await _api.request(
+        'POST',
+        'administrator-transfers/preview',
+        body: {
+          'recipient_user_id': recipientId,
+          'reason': _transferReason.text.trim(),
+        },
+      );
+      setState(() {
+        _transferPreview = data;
+        _transferConfirmed = false;
+      });
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _performTransferAction({
+    required String action,
+    int? recipientId,
+    Map<String, dynamic>? preview,
+    Map<String, dynamic>? transfer,
+  }) async {
+    final transferId = '${transfer?['id'] ?? recipientId ?? ''}';
+    final previewHash =
+        '${transfer?['preview_hash'] ?? preview?['preview_hash'] ?? ''}';
+    if (transferId.isEmpty || previewHash.length != 64) return;
+    setState(() => _busy = true);
+    try {
+      final grant = await _requestStepUpGrant(
+        action: 'admin.transfer.$action',
+        targetType: 'administrator_transfer',
+        targetId: transferId,
+        reasonCode: 'ADMINISTRATOR_TRANSFER',
+        title: action == 'execute'
+            ? 'Konfirmasi pengalihan akhir'
+            : 'Verifikasi pengalihan administrator',
+        parameters: {'preview_hash': previewHash},
+      );
+      if (grant == null) return;
+      if (action == 'request') {
+        await _api.request(
+          'POST',
+          'administrator-transfers',
+          body: {
+            'recipient_user_id': recipientId,
+            'reason': _transferReason.text.trim(),
+            'preview_hash': previewHash,
+            'step_up_grant': grant,
+            'confirmed': true,
+          },
+        );
+        _transferPreview = null;
+        _transferReason.clear();
+        _transferConfirmed = false;
+        _showMessage(
+          'Permintaan penerimaan dikirim. Belum ada perubahan role.',
+        );
+      } else {
+        await _api.request(
+          'POST',
+          'administrator-transfers/$transferId/$action',
+          body: {'step_up_grant': grant, 'confirmed': true},
+        );
+        _showMessage(
+          action == 'execute'
+              ? 'Pengalihan selesai. Sesi administrator dicabut.'
+              : 'Permintaan pengalihan dibatalkan.',
+        );
+      }
+      await _refresh();
+    } on AdminSessionExpired {
+      widget.onSessionInvalid();
+    } catch (error) {
+      _showMessage(error.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Widget _systemConfiguration(Map<String, dynamic> data) {

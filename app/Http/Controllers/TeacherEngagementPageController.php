@@ -21,6 +21,13 @@ class TeacherEngagementPageController extends Controller
         ]);
     }
 
+    public function administratorTransfer(Request $request): View
+    {
+        return view('teacher.administrator-transfer', [
+            'teacherName' => $request->user()->name,
+        ]);
+    }
+
     public function profile(Request $request): View
     {
         return view('teacher.profile', [

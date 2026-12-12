@@ -11,7 +11,7 @@ if (!root) return;
     const dialogContent = document.querySelector('#admin-dialog-content');
     const feedback = document.querySelector('#admin-feedback');
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
-    const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null };
+    const state = { schools: [], academicYears: [], rows: [], pageUrl: null, currentUrl: null, administratorTransfers: null };
     dialog.addEventListener('close', () => {
         dialogContent.querySelectorAll('input[type="password"], input[autocomplete="one-time-code"]').forEach((field) => { field.value = ''; });
         const needsLogin = dialogContent.dataset.reauthenticate === 'true';
@@ -184,7 +184,7 @@ if (!root) return;
     async function issueSecurityGrant(action, targetType, targetId, parameters, password, code) {
         const payload = unwrap(await request('/api/admin/security/step-up', {
             method: 'POST',
-            body: { action, target_type: targetType, target_id: String(targetId), parameters, reason: parameters.reason_code, password, code },
+            body: { action, target_type: targetType, target_id: String(targetId), parameters, reason: parameters.reason_code ?? 'ADMINISTRATOR_TRANSFER', password, code },
         }));
         return payload.grant;
     }
@@ -387,8 +387,8 @@ if (!root) return;
                 await loadEmergencyNotifications();
                 return;
             }
-            if (['emergency-notifications', 'administrator-transfer'].includes(section)) {
-                renderUnavailableSection();
+            if (section === 'administrator-transfer') {
+                await loadAdministratorTransfers();
                 return;
             }
             if (!pageConfig[section]?.readOnly) await loadOptions();
@@ -403,11 +403,126 @@ if (!root) return;
             'system-config': 'Perubahan konfigurasi ditahan sampai opsi yang diizinkan, validasi, dan audit perubahan tersedia.',
             'emergency-content': 'Pembatasan belum dijalankan pada seluruh endpoint materi, evaluasi, lampiran privat, audio, dan konten aksesibilitas.',
             'emergency-notifications': 'Penerbitan belum tersedia karena cakupan penerima dan pencatatan status baca belum lengkap.',
-            'administrator-transfer': 'Pengalihan ditahan sampai kebijakan penerima, penerimaan, dan pemulihan akses disepakati.',
         };
         view.setAttribute('aria-busy', 'false');
         view.innerHTML = `<section class="admin-state admin-state-error" role="status"><strong>Belum tersedia dengan aman</strong><p>${escapeHtml(details[section])}</p><p>Belum ada perubahan data yang dapat dilakukan dari halaman ini.</p></section>`;
         applyAdminTailwind(view);
+    }
+
+    async function loadAdministratorTransfers() {
+        const eligibility = unwrap(await request('/api/admin/administrator-transfers/eligibility'));
+        const requests = eligibility.schema_available
+            ? listData(await request('/api/admin/administrator-transfers'))
+            : [];
+        state.administratorTransfers = {
+            eligibility,
+            requests,
+            preview: null,
+        };
+        renderAdministratorTransfers();
+    }
+
+    function renderAdministratorTransfers() {
+        const stateData = state.administratorTransfers;
+        const eligibility = stateData?.eligibility ?? {};
+        const recipients = Array.isArray(eligibility.recipients) ? eligibility.recipients : [];
+        const requests = Array.isArray(stateData?.requests) ? stateData.requests : [];
+        const preview = stateData?.preview;
+        const rows = requests.length ? `<div class="admin-table-wrap mt-5"><table class="admin-table"><thead><tr><th>Penerima</th><th>Status</th><th>Berlaku sampai</th><th>Aksi</th></tr></thead><tbody>${requests.map((item) => `<tr><td><strong>${escapeHtml(item.recipient?.name ?? 'Guru')}</strong><small class="admin-cell-note">${escapeHtml(item.reason)}</small></td><td>${escapeHtml(item.status)}</td><td>${escapeHtml(item.expires_at)}</td><td>${item.status === 'accepted' ? `<button type="button" class="admin-link-button" data-transfer-action="execute" data-transfer-id="${Number(item.id)}" data-preview-hash="${escapeHtml(item.preview_hash ?? '')}">Konfirmasi pengalihan</button>` : item.status === 'pending' ? `<button type="button" class="admin-link-button" data-transfer-action="cancel" data-transfer-id="${Number(item.id)}" data-preview-hash="${escapeHtml(item.preview_hash ?? '')}">Batalkan</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="admin-empty mt-5"><strong>Belum ada permintaan pengalihan</strong><p>Permintaan baru akan tercatat setelah Guru yang memenuhi syarat menerima undangan.</p></div>';
+        const previewPanel = preview ? `<section class="admin-section-block mt-5" aria-live="polite"><div class="admin-section-heading"><div><h2>Pratinjau dampak</h2><p>Penerima: ${escapeHtml(preview.recipient?.name)} · Transisi Admin lama ke Guru.</p></div></div><ul class="mt-3 list-disc space-y-2 pl-5 text-sm"><li>Kedua akun akan keluar dari seluruh sesi Website dan token.</li><li>Penugasan kelas dan riwayat akademik tetap dipertahankan apa adanya.</li><li>Permintaan kedaluwarsa dalam 24 jam jika tidak diselesaikan.</li></ul><label class="admin-check-field mt-4"><input name="confirmed" data-transfer-confirm type="checkbox"><span>Saya telah meninjau dampak dan ingin mengirim permintaan penerimaan.</span></label><button type="button" class="admin-button admin-button-primary mt-4" data-transfer-action="request" data-preview-hash="${escapeHtml(preview.preview_hash)}" data-recipient-id="${Number(preview.recipient?.id)}">Kirim permintaan penerimaan</button></section>` : '';
+
+        view.setAttribute('aria-busy', 'false');
+        const blockedMessage = eligibility.reason_code === 'TRANSFER_SCHEMA_PENDING'
+            ? 'Skema transfer belum diterapkan. Tidak ada permintaan yang dapat dibuat atau diubah.'
+            : `Prasyarat belum terpenuhi (${escapeHtml(eligibility.reason_code ?? 'TRANSFER_UNAVAILABLE')}).`;
+        view.innerHTML = `<section class="admin-section-block"><div class="admin-section-heading"><div><h2>Permintaan pengalihan</h2><p>Penerima harus Guru aktif dengan penugasan berjalan di sekolah yang sama. Tidak ada perubahan role sebelum penerimaan MFA dan konfirmasi akhir.</p></div></div>${eligibility.available ? `<form id="admin-transfer-preview-form" class="admin-form-grid mt-5"><label class="admin-field"><span>Guru penerima</span><select name="recipient_user_id" required>${recipients.map((item) => `<option value="${Number(item.id)}" ${Number(item.id) === Number(preview?.recipient?.id) ? 'selected' : ''}>${escapeHtml(item.name)}${item.mfa_ready ? ' · MFA aktif' : ' · MFA perlu diaktifkan'}</option>`).join('')}</select></label><label class="admin-field"><span>Alasan pengalihan</span><textarea name="reason" minlength="3" maxlength="500" required>${escapeHtml(preview?.reason ?? '')}</textarea></label><div class="flex items-end"><button class="admin-button admin-button-secondary" type="submit">Hitung dampak</button></div><div class="admin-form-error" role="alert" hidden></div></form>${previewPanel}` : `<div class="admin-state admin-state-error mt-5" role="status"><strong>${eligibility.schema_available ? 'Pengalihan belum memenuhi prasyarat' : 'Pengalihan belum tersedia dengan aman'}</strong><p>${blockedMessage}</p></div>`}</section>${eligibility.schema_available ? `<section class="admin-section-block mt-6"><div class="admin-section-heading"><div><h2>Riwayat permintaan</h2><p>Transisi hanya selesai setelah penerima menerima dan Administrator mengonfirmasi ulang.</p></div></div>${rows}</section>` : ''}`;
+        applyAdminTailwind(view);
+    }
+
+    async function previewAdministratorTransfer(form) {
+        const data = new FormData(form);
+        const reason = String(data.get('reason') ?? '').trim();
+        const recipientId = Number(data.get('recipient_user_id'));
+        const errorBox = form.querySelector('[role="alert"]');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const preview = unwrap(await request('/api/admin/administrator-transfers/preview', {
+                method: 'POST',
+                body: { recipient_user_id: recipientId, reason },
+            }));
+            state.administratorTransfers.preview = { ...preview, reason, recipient: { ...preview.recipient, id: recipientId } };
+            renderAdministratorTransfers();
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        }
+    }
+
+    function openAdministratorTransferStepUp(button) {
+        const action = button.dataset.transferAction;
+        const transferId = Number(button.dataset.transferId ?? button.dataset.recipientId);
+        const hash = button.dataset.previewHash;
+        const isRequest = action === 'request';
+        const confirmed = isRequest ? view.querySelector('[data-transfer-confirm]')?.checked : true;
+        if (!confirmed) {
+            showFeedback('Centang konfirmasi setelah meninjau dampak pengalihan.', 'error');
+            return;
+        }
+        const title = isRequest ? 'Verifikasi pengiriman permintaan' : action === 'execute' ? 'Konfirmasi pengalihan akhir' : 'Batalkan permintaan pengalihan';
+        openSensitiveDialog(title, `<form class="admin-form" data-transfer-step-up="${action}" data-transfer-id="${transferId}" data-preview-hash="${escapeHtml(hash)}"><p class="text-sm">Masukkan kata sandi dan kode authenticator terbaru. Otorisasi ini hanya berlaku untuk tindakan pengalihan yang ditampilkan.</p><label class="admin-field"><span>Kata sandi saat ini</span><input name="password" type="password" autocomplete="current-password" required></label><label class="admin-field"><span>Kode authenticator</span><input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><div class="admin-form-error" role="alert" hidden></div><div class="admin-dialog-actions"><button type="button" class="admin-button admin-button-secondary" data-security-close>Batal</button><button class="admin-button admin-button-primary" type="submit">Verifikasi dan lanjutkan</button></div></form>`);
+    }
+
+    async function submitAdministratorTransferStepUp(form) {
+        const action = form.dataset.transferStepUp;
+        const id = form.dataset.transferId;
+        const hash = form.dataset.previewHash;
+        const password = form.elements.password.value;
+        const code = form.elements.code.value;
+        const errorBox = form.querySelector('[role="alert"]');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
+        errorBox.hidden = true;
+        try {
+            const grant = await issueSecurityGrant(`admin.transfer.${action}`, 'administrator_transfer', id, { preview_hash: hash }, password, code);
+            if (action === 'request') {
+                const preview = state.administratorTransfers.preview;
+                await request('/api/admin/administrator-transfers', {
+                    method: 'POST',
+                    body: {
+                        recipient_user_id: Number(preview.recipient.id),
+                        reason: preview.reason,
+                        preview_hash: hash,
+                        step_up_grant: grant,
+                        confirmed: true,
+                    },
+                });
+                dialog.close();
+                showFeedback('Permintaan pengalihan tercatat. Tunggu penerimaan Guru.', 'success');
+                await loadPage();
+                return;
+            }
+            await request(`/api/admin/administrator-transfers/${encodeURIComponent(id)}/${action}`, {
+                method: 'POST',
+                body: { step_up_grant: grant, confirmed: true },
+            });
+            dialog.close();
+            if (action === 'execute') {
+                window.location.assign('/login');
+                return;
+            }
+            showFeedback('Permintaan pengalihan dibatalkan.', 'success');
+            await loadPage();
+        } catch (error) {
+            errorBox.textContent = error.message;
+            errorBox.hidden = false;
+            submit.disabled = false;
+        } finally {
+            form.elements.password.value = '';
+            form.elements.code.value = '';
+        }
     }
 
     function renderSystemConfiguration(data) {
@@ -1223,6 +1338,11 @@ if (!root) return;
     });
 
     view.addEventListener('click', async (event) => {
+        const transferButton = event.target.closest('[data-transfer-action]');
+        if (transferButton) {
+            openAdministratorTransferStepUp(transferButton);
+            return;
+        }
         const securityButton = event.target.closest('[data-admin-security-action]');
         if (securityButton) {
             try {
@@ -1254,6 +1374,12 @@ if (!root) return;
         if (action === 'switch-year' && item) await openAcademicYearSwitch(item);
     });
 
+    view.addEventListener('submit', async (event) => {
+        if (event.target.id !== 'admin-transfer-preview-form') return;
+        event.preventDefault();
+        await previewAdministratorTransfer(event.target);
+    });
+
     dialogContent.addEventListener('submit', async (event) => {
         if (event.target.id === 'record-form') {
             event.preventDefault();
@@ -1274,6 +1400,9 @@ if (!root) return;
         } else if (event.target.matches('.admin-session-revoke-form')) {
             event.preventDefault();
             await submitSessionRevocation(event.target);
+        } else if (event.target.matches('[data-transfer-step-up]')) {
+            event.preventDefault();
+            await submitAdministratorTransferStepUp(event.target);
         }
     });
 

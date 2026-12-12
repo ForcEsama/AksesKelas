@@ -100,6 +100,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/notifikasi', [TeacherEngagementPageController::class, 'notifications'])
         ->middleware('role:teacher')
         ->name('teacher.notifications');
+    Route::get('/guru/pengalihan-administrator', [TeacherEngagementPageController::class, 'administratorTransfer'])
+        ->middleware('role:teacher')
+        ->name('teacher.administrator-transfer');
     Route::get('/guru/profil', [TeacherEngagementPageController::class, 'profile'])
         ->middleware('role:teacher')
         ->name('teacher.profile');

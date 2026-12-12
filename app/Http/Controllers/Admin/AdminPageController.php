@@ -82,7 +82,7 @@ class AdminPageController extends Controller
         'administrator-transfer' => [
             'label' => 'Pengalihan administrator',
             'title' => 'Pengalihan administrator',
-            'description' => 'Kebijakan kelayakan penerima dan pemulihan saat seluruh authenticator hilang belum ditetapkan.',
+            'description' => 'Alur yang disetujui memerlukan kelayakan Guru satu sekolah, penerimaan dengan MFA, pratinjau dampak, dan konfirmasi Administrator dengan step-up.',
         ],
     ];
 

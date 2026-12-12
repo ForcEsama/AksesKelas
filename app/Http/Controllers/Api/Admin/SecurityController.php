@@ -15,6 +15,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class SecurityController extends Controller
@@ -42,7 +43,7 @@ class SecurityController extends Controller
                 'academic_year_switch' => (bool) $factor?->enabled_at,
                 'emergency_content' => true,
                 'emergency_notification' => false,
-                'administrator_transfer' => false,
+                'administrator_transfer' => Schema::hasTable('administrator_transfers') && (bool) $factor?->enabled_at && $this->databaseSessionStoreAvailable(),
                 'session_revocation' => $this->databaseSessionStoreAvailable(),
             ],
             'recent_security_events' => AdminAuditEvent::query()

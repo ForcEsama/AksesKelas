@@ -118,6 +118,9 @@
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.notifications') }}" @if (request()->routeIs('teacher.notifications')) aria-current="page" @endif aria-label="Notifikasi" title="Notifikasi">
                     <x-icon name="bell" class="size-5 shrink-0" /><span class="teacher-nav-label">Notifikasi</span>
                 </a></li>
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.administrator-transfer') }}" @if (request()->routeIs('teacher.administrator-transfer')) aria-current="page" @endif aria-label="Permintaan pengalihan administrator" title="Permintaan pengalihan administrator">
+                    <x-icon name="shield-check" class="size-5 shrink-0" /><span class="teacher-nav-label">Pengalihan Administrator</span>
+                </a></li>
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.profile') }}" @if (request()->routeIs('teacher.profile')) aria-current="page" @endif aria-label="Profil" title="Profil">
                     <x-icon name="user-round" class="size-5 shrink-0" /><span class="teacher-nav-label">Profil</span>
                 </a></li>

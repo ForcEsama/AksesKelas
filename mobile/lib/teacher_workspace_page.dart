@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'app_icon.dart';
 import 'app_theme.dart';
 import 'teacher_evaluations_page.dart';
+import 'teacher_administrator_transfer_page.dart';
 import 'teacher_studio_page.dart';
 import 'teacher_workspace_api.dart';
 
@@ -98,6 +99,23 @@ class _TeacherWorkspacePageState extends State<TeacherWorkspacePage> {
             'Notifikasi',
             AppIconName.notifications,
             () => _openDataPage('Notifikasi', 'notifications'),
+          ),
+          _moreItem(
+            sheetContext,
+            'Pengalihan Administrator',
+            AppIconName.shield,
+            () {
+              Navigator.pop(sheetContext);
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => TeacherAdministratorTransferPage(
+                    api: _api,
+                    onSessionInvalid: widget.onLogout,
+                  ),
+                ),
+              );
+            },
           ),
           _moreItem(
             sheetContext,

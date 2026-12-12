@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AdminAuditEvent;
+use App\Models\AdministratorTransfer;
 use App\Models\AdminMfaFactor;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AdminAuditLogger;
+use App\Services\AdministratorTransferService;
 use App\Services\AdminMfaService;
 use App\Services\AdminStepUpService;
 use Illuminate\Database\Schema\Blueprint;
@@ -34,12 +37,14 @@ class AdminMfaAuthenticationTest extends TestCase
         $migration->up();
         $notificationMigration = require database_path('migrations/2026_12_11_100000_extend_admin_emergency_notifications.php');
         $notificationMigration->up();
+        $transferMigration = require database_path('migrations/2026_12_12_090000_create_administrator_transfers_table.php');
+        $transferMigration->up();
     }
 
     protected function tearDown(): void
     {
         foreach ([
-            'admin_emergency_notification_recipients', 'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events', 'sessions',
+            'administrator_transfers', 'admin_emergency_notification_recipients', 'admin_emergency_notifications', 'admin_emergency_content_states', 'admin_audit_events', 'sessions', 'user_role_histories',
             'admin_step_up_grants', 'admin_verified_credentials', 'admin_auth_challenges',
             'admin_mfa_recovery_codes', 'admin_mfa_factors', 'personal_access_tokens',
             'user_roles', 'roles', 'class_members', 'classes', 'academic_years', 'schools', 'users',
@@ -932,6 +937,244 @@ class AdminMfaAuthenticationTest extends TestCase
             ->assertJsonFragment(['action' => 'admin.user.created']);
     }
 
+    public function test_administrator_transfer_preview_and_request_are_bound_to_an_eligible_same_school_teacher(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        $this->createTransferSupportSchema();
+        [$admin, $teacher, $schoolId] = $this->transferActors();
+
+        $service = app(AdministratorTransferService::class);
+        $preview = $service->preview($admin, $teacher->id, 'Alih tugas sesuai keputusan organisasi.');
+
+        $stepUp = \Mockery::mock(AdminStepUpService::class);
+        $stepUp->shouldReceive('consume')
+            ->twice()
+            ->withArgs(fn ($lockedAdmin, string $type, string $identifier, string $grant, string $action, string $target, int $targetId, array $parameters): bool => (int) $lockedAdmin->id === (int) $admin->id
+                && $type === 'api_token'
+                && $identifier === '42'
+                && in_array($grant, ['grant', 'cancel-grant'], true)
+                && in_array($action, ['admin.transfer.request', 'admin.transfer.cancel'], true)
+                && $target === 'administrator_transfer'
+                && $targetId === (int) ($action === 'admin.transfer.request' ? $teacher->id : DB::table('administrator_transfers')->value('id'))
+                && $parameters === ['preview_hash' => $preview['preview_hash']]);
+        $audit = \Mockery::mock(AdminAuditLogger::class);
+        $audit->shouldReceive('record')->twice()->andReturn(new AdminAuditEvent);
+        app()->instance(AdminStepUpService::class, $stepUp);
+        app()->instance(AdminAuditLogger::class, $audit);
+        $service = app(AdministratorTransferService::class);
+
+        $transfer = $service->create(
+            $admin,
+            $teacher->id,
+            'Alih tugas sesuai keputusan organisasi.',
+            $preview['preview_hash'],
+            'grant',
+            'api_token',
+            '42',
+        );
+
+        $this->assertSame('pending', $transfer->status);
+        $this->assertSame($schoolId, (int) $transfer->school_id);
+        $this->assertSame(1, DB::table('administrator_transfers')->where('active_lock', 1)->count());
+        $this->assertSame('admin', $admin->fresh()->activeRole()?->slug);
+        $this->assertSame('teacher', $teacher->fresh()->activeRole()?->slug);
+        $service->cancel($transfer, $admin, 'cancel-grant', 'api_token', '42');
+        $this->assertSame('cancelled', $transfer->fresh()->status);
+        $this->assertNull($transfer->fresh()->active_lock);
+
+        $otherSchoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Terpisah', 'code' => 'TRF02', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $remote = User::factory()->create(['school_id' => $otherSchoolId, 'is_active' => true]);
+        $remote->userRoles()->create(['role_id' => Role::query()->where('slug', 'teacher')->value('id')]);
+        try {
+            $service->preview($admin, $remote->id, 'Sekolah berbeda.');
+            $this->fail('Penerima lintas sekolah seharusnya tidak lolos pratinjau.');
+        } catch (HttpExceptionInterface $exception) {
+            $this->assertSame(404, $exception->getStatusCode());
+        }
+    }
+
+    public function test_administrator_transfer_acceptance_requires_enabled_fresh_mfa_and_atomic_completion_revokes_access(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        $this->createTransferSupportSchema();
+        [$admin, $teacher] = $this->transferActors();
+        $issuedToken = $admin->createToken('admin-test');
+        $teacherToken = $teacher->createToken('teacher-test');
+        DB::table('sessions')->insert([
+            ['id' => 'admin-session', 'user_id' => $admin->id, 'payload' => '', 'last_activity' => now()->timestamp],
+            ['id' => 'teacher-session', 'user_id' => $teacher->id, 'payload' => '', 'last_activity' => now()->timestamp],
+        ]);
+        foreach ([[$admin, $issuedToken->accessToken->id], [$teacher, $teacherToken->accessToken->id]] as [$user, $tokenId]) {
+            $credentialHash = AdminMfaService::credentialHash('api_token', (string) $tokenId);
+            DB::table('admin_verified_credentials')->insert([
+                'user_id' => $user->id, 'credential_type' => 'api_token', 'credential_hash' => $credentialHash,
+                'verified_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('admin_auth_challenges')->insert([
+                'user_id' => $user->id, 'challenge_hash' => hash('sha256', 'transfer-challenge-'.$user->id),
+                'channel' => 'api', 'purpose' => 'login', 'expires_at' => now()->addHour(),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('admin_step_up_grants')->insert([
+                'user_id' => $user->id, 'grant_hash' => hash('sha256', 'transfer-grant-'.$user->id),
+                'credential_hash' => $credentialHash, 'action' => 'test.action', 'parameters_hash' => hash('sha256', '{}'),
+                'reason' => 'TEST', 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $stepUp = \Mockery::mock(AdminStepUpService::class);
+        $stepUp->shouldReceive('consume')->once();
+        app()->instance(AdminStepUpService::class, $stepUp);
+        $totp = app(Google2FA::class);
+        $service = app(AdministratorTransferService::class);
+        $preview = $service->preview($admin, $teacher->id, 'Pengalihan untuk uji terisolasi.');
+        $transfer = AdministratorTransfer::query()->create([
+            'initiated_by' => $admin->id,
+            'recipient_user_id' => $teacher->id,
+            'school_id' => $admin->school_id,
+            'status' => 'pending',
+            'reason' => 'Pengalihan untuk uji terisolasi.',
+            'impact_snapshot' => $preview,
+            'preview_hash' => $preview['preview_hash'],
+            'active_lock' => 1,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $enrollment = $service->beginRecipientMfaEnrollment($transfer, $teacher, 'password');
+        $secret = $enrollment['secret'];
+        $confirmed = $service->confirmRecipientMfaEnrollment(
+            $transfer,
+            $teacher,
+            'password',
+            $totp->getCurrentOtp($secret),
+        );
+        $this->assertCount(10, $confirmed['recovery_codes']);
+        $this->assertSame(10, DB::table('admin_mfa_recovery_codes')->count());
+        $service->accept($transfer, $teacher, 'password', $totp->oathTotp($secret, $totp->getTimestamp() + 1));
+        $this->assertSame('accepted', $transfer->fresh()->status);
+        $completed = $service->complete($transfer, $admin, 'final-grant', 'api_token', (string) $issuedToken->accessToken->id);
+
+        $this->assertSame('completed', $completed->status);
+        $this->assertSame('teacher', $admin->fresh()->activeRole()?->slug);
+        $this->assertSame('admin', $teacher->fresh()->activeRole()?->slug);
+        $this->assertSame(1, DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->where('roles.slug', 'admin')->count());
+        $this->assertSame(2, DB::table('user_role_histories')->count());
+        $this->assertSame(0, DB::table('sessions')->whereIn('user_id', [$admin->id, $teacher->id])->count());
+        $this->assertSame(0, DB::table('personal_access_tokens')->count());
+        $this->assertSame(2, DB::table('admin_auth_challenges')->whereIn('user_id', [$admin->id, $teacher->id])->whereNotNull('used_at')->count());
+        $this->assertSame(2, DB::table('admin_verified_credentials')->whereIn('user_id', [$admin->id, $teacher->id])->whereNotNull('revoked_at')->count());
+        $this->assertSame(2, DB::table('admin_step_up_grants')->whereIn('user_id', [$admin->id, $teacher->id])->whereNotNull('consumed_at')->count());
+        $this->assertSame(1, DB::table('admin_audit_events')->where('action', 'admin.transfer.completed')->count());
+    }
+
+    public function test_administrator_transfer_eligibility_fails_closed_when_its_separate_migration_is_pending(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        $this->createTransferSupportSchema();
+        [$admin] = $this->transferActors();
+        Schema::dropIfExists('administrator_transfers');
+
+        $eligibility = app(AdministratorTransferService::class)->eligibility($admin);
+
+        $this->assertFalse($eligibility['schema_available']);
+        $this->assertFalse($eligibility['available']);
+        $this->assertSame('TRANSFER_SCHEMA_PENDING', $eligibility['reason_code']);
+    }
+
+    public function test_new_transfer_expires_old_active_request_without_overwriting_its_history(): void
+    {
+        config(['session.driver' => 'database', 'session.table' => 'sessions', 'session.connection' => null]);
+        $this->createTransferSupportSchema();
+        [$admin, $teacher] = $this->transferActors();
+        $oldPreview = app(AdministratorTransferService::class)->preview($admin, $teacher->id, 'Permintaan lama.');
+        $old = AdministratorTransfer::query()->create([
+            'initiated_by' => $admin->id,
+            'recipient_user_id' => $teacher->id,
+            'school_id' => $admin->school_id,
+            'status' => 'pending',
+            'reason' => 'Permintaan lama.',
+            'impact_snapshot' => $oldPreview,
+            'preview_hash' => $oldPreview['preview_hash'],
+            'active_lock' => 1,
+            'expires_at' => now()->subMinute(),
+        ]);
+        $reason = 'Permintaan pengganti setelah kedaluwarsa.';
+        $preview = app(AdministratorTransferService::class)->preview($admin, $teacher->id, $reason);
+        $stepUp = \Mockery::mock(AdminStepUpService::class);
+        $stepUp->shouldReceive('consume')->once();
+        $audit = \Mockery::mock(AdminAuditLogger::class);
+        $audit->shouldReceive('record')->once()->andReturn(new AdminAuditEvent);
+        app()->instance(AdminStepUpService::class, $stepUp);
+        app()->instance(AdminAuditLogger::class, $audit);
+
+        $next = app(AdministratorTransferService::class)->create(
+            $admin,
+            $teacher->id,
+            $reason,
+            $preview['preview_hash'],
+            'grant',
+            'api_token',
+            '42',
+        );
+
+        $this->assertSame('expired', $old->fresh()->status);
+        $this->assertNull($old->fresh()->active_lock);
+        $this->assertSame('pending', $next->status);
+        $this->assertSame(1, DB::table('administrator_transfers')->where('active_lock', 1)->count());
+        $this->assertSame(2, DB::table('administrator_transfers')->count());
+    }
+
+    private function createTransferSupportSchema(): void
+    {
+        Schema::create('sessions', function (Blueprint $table): void {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+        Schema::create('user_role_histories', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->foreignId('old_role_id')->nullable();
+            $table->foreignId('new_role_id');
+            $table->foreignId('changed_by')->nullable();
+            $table->timestamp('changed_at');
+            $table->string('reason');
+            $table->timestamp('created_at')->nullable();
+        });
+    }
+
+    /** Create isolated same-school actors with current-year teacher assignments. */
+    private function transferActors(): array
+    {
+        $schoolId = DB::table('schools')->insertGetId([
+            'name' => 'Sekolah Transfer', 'code' => 'TRF01', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $yearId = DB::table('academic_years')->insertGetId([
+            'school_id' => $schoolId, 'name' => '2026/2027', 'is_current' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $classId = DB::table('classes')->insertGetId([
+            'school_id' => $schoolId, 'academic_year_id' => $yearId, 'is_active' => true,
+        ]);
+        $admin = $this->admin();
+        $admin->forceFill(['school_id' => $schoolId])->save();
+        $teacher = User::factory()->create(['school_id' => $schoolId, 'is_active' => true]);
+        $teacherRole = Role::query()->create(['name' => 'Guru', 'slug' => 'teacher']);
+        $teacher->userRoles()->create(['role_id' => $teacherRole->id]);
+        foreach ([$admin, $teacher] as $user) {
+            DB::table('class_members')->insert([
+                'user_id' => $user->id, 'class_id' => $classId, 'school_id' => $schoolId,
+                'member_role' => 'teacher', 'academic_year_id' => $yearId, 'is_active' => true,
+            ]);
+        }
+
+        return [$admin, $teacher, $schoolId];
+    }
+
     private function admin(): User
     {
         $role = Role::query()->create(['name' => 'Administrator', 'slug' => 'admin']);
@@ -991,12 +1234,15 @@ class AdminMfaAuthenticationTest extends TestCase
         });
         Schema::create('classes', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('school_id')->nullable();
             $table->unsignedBigInteger('academic_year_id');
+            $table->boolean('is_active')->default(true);
         });
         Schema::create('class_members', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->unsignedBigInteger('class_id')->nullable();
+            $table->unsignedBigInteger('school_id')->nullable();
             $table->string('member_role')->nullable();
             $table->boolean('is_active')->default(false);
             $table->unsignedBigInteger('academic_year_id');
