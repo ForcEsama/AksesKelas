@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'main.dart';
 import 'student_accessibility_settings_page.dart';
 import 'student_accessibility_state.dart';
+import 'student_api_cache.dart';
 import 'student_engagement_pages.dart';
 import 'student_evaluations_page.dart';
 import 'student_material_detail_page.dart';
 import 'student_materials_page.dart';
 import 'student_my_class_page.dart';
 import 'student_navigation_bar.dart';
+import 'student_subject_detail_page.dart';
 
 /// Parsed student deep-link target used to land directly on a section or material
 /// after authentication and role verification succeed.
@@ -132,6 +134,11 @@ class _StudentShellPageState extends State<StudentShellPage> {
     }
   }
 
+  Future<void> _handleLogout() async {
+    StudentApiCache.clear();
+    await widget.onLogout();
+  }
+
   void _selectSection(StudentNavigationSection section) {
     if (_selectedSection == section && _visitedSections.contains(section)) {
       return;
@@ -155,6 +162,87 @@ class _StudentShellPageState extends State<StudentShellPage> {
   ) {
     Navigator.of(detailContext).popUntil((route) => route.isFirst);
     _selectSection(section);
+  }
+
+  void _openEvaluation(int evaluationId) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: RouteSettings(name: '/evaluasi/$evaluationId'),
+        builder: (detailContext) => _withAccessibility(
+          StudentEvaluationsPage(
+            token: widget.token,
+            endpoint: Uri.parse('$_normalizedApiRoot/student/evaluations'),
+            initialEvaluationId: evaluationId,
+            onSessionInvalid: widget.onSessionInvalid,
+            onLogout: widget.onLogout,
+            onHome: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.home,
+            ),
+            onClass: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.classRoom,
+            ),
+            onMaterials: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.materials,
+            ),
+            onProgress: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.progress,
+            ),
+            onBookmarks: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.bookmarks,
+            ),
+            onNotifications: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.notifications,
+            ),
+            onProfile: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.profile,
+            ),
+            onAccessibility: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.accessibility,
+            ),
+            client: widget.client,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSubject(Map<String, dynamic> subject) {
+    final subjectId = int.tryParse('${subject['id'] ?? 0}') ?? 0;
+    if (subjectId <= 0) {
+      _selectSection(StudentNavigationSection.materials);
+      return;
+    }
+
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: RouteSettings(name: '/materi/mapel/$subjectId'),
+        builder: (detailContext) => _withAccessibility(
+          StudentSubjectDetailPage(
+            token: widget.token,
+            apiRoot: _normalizedApiRoot,
+            subjectId: subjectId,
+            initialSubjectName: '${subject['name'] ?? ''}',
+            initialSubjectCode: '${subject['code'] ?? ''}',
+            onOpenMaterial: _openMaterial,
+            onOpenEvaluation: _openEvaluation,
+            onOpenEvaluations: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.evaluations,
+            ),
+            onSessionInvalid: widget.onSessionInvalid,
+            client: widget.client,
+          ),
+        ),
+      ),
+    );
   }
 
   void _openMaterial(
@@ -187,6 +275,22 @@ class _StudentShellPageState extends State<StudentShellPage> {
             onMaterials: () => _popToShellAndSelect(
               detailContext,
               StudentNavigationSection.materials,
+            ),
+            onProgress: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.progress,
+            ),
+            onBookmarks: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.bookmarks,
+            ),
+            onNotifications: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.notifications,
+            ),
+            onProfile: () => _popToShellAndSelect(
+              detailContext,
+              StudentNavigationSection.profile,
             ),
             onAccessibility: () => _popToShellAndSelect(
               detailContext,
@@ -253,7 +357,7 @@ class _StudentShellPageState extends State<StudentShellPage> {
         onProfile: () => _selectSection(StudentNavigationSection.profile),
         onAccessibility: () =>
             _selectSection(StudentNavigationSection.accessibility),
-        onLogout: widget.onLogout,
+        onLogout: _handleLogout,
       );
 
   Widget _buildTab(StudentNavigationSection section) {
@@ -327,14 +431,18 @@ class _StudentShellPageState extends State<StudentShellPage> {
         onLogout: widget.onLogout,
         onHome: () => _selectSection(StudentNavigationSection.home),
         onMaterials: () => _selectSection(StudentNavigationSection.materials),
+        onOpenSubject: _openSubject,
+        onProgress: () => _selectSection(StudentNavigationSection.progress),
         onAccessibility: () =>
             _selectSection(StudentNavigationSection.accessibility),
         onEvaluations: () =>
             _selectSection(StudentNavigationSection.evaluations),
+        bottomBar: _sharedBottomBar(StudentNavigationSection.classRoom),
         client: widget.client,
       ),
       StudentNavigationSection.materials => StudentMaterialsPage(
         token: widget.token,
+        apiRoot: _normalizedApiRoot,
         materialsEndpoint: Uri.parse('$_normalizedApiRoot/student/materials'),
         myClassEndpoint: Uri.parse('$_normalizedApiRoot/student/my-class'),
         onSessionInvalid: widget.onSessionInvalid,
@@ -342,10 +450,14 @@ class _StudentShellPageState extends State<StudentShellPage> {
         onHome: () => _selectSection(StudentNavigationSection.home),
         onClass: () => _selectSection(StudentNavigationSection.classRoom),
         onOpenMaterial: _openMaterial,
+        onOpenSubject: _openSubject,
+        onOpenEvaluation: _openEvaluation,
+        onProgress: () => _selectSection(StudentNavigationSection.progress),
         onEvaluations: () =>
             _selectSection(StudentNavigationSection.evaluations),
         onAccessibility: () =>
             _selectSection(StudentNavigationSection.accessibility),
+        bottomBar: _sharedBottomBar(StudentNavigationSection.materials),
         client: widget.client,
       ),
       StudentNavigationSection.evaluations => StudentEvaluationsPage(
@@ -356,6 +468,11 @@ class _StudentShellPageState extends State<StudentShellPage> {
         onHome: () => _selectSection(StudentNavigationSection.home),
         onClass: () => _selectSection(StudentNavigationSection.classRoom),
         onMaterials: () => _selectSection(StudentNavigationSection.materials),
+        onProgress: () => _selectSection(StudentNavigationSection.progress),
+        onBookmarks: () => _selectSection(StudentNavigationSection.bookmarks),
+        onNotifications: () =>
+            _selectSection(StudentNavigationSection.notifications),
+        onProfile: () => _selectSection(StudentNavigationSection.profile),
         onAccessibility: () =>
             _selectSection(StudentNavigationSection.accessibility),
         client: widget.client,
@@ -378,6 +495,7 @@ class _StudentShellPageState extends State<StudentShellPage> {
           onSessionInvalid: widget.accessibilityState == null
               ? widget.onSessionInvalid
               : null,
+          bottomBar: _sharedBottomBar(StudentNavigationSection.accessibility),
           client: widget.client,
           sharedState: widget.accessibilityState,
         ),
@@ -397,7 +515,10 @@ class _StudentShellPageState extends State<StudentShellPage> {
         index: _selectedSection.index,
         children: [
           for (final section in StudentNavigationSection.values)
-            _buildTab(section),
+            TickerMode(
+              enabled: section == _selectedSection,
+              child: _buildTab(section),
+            ),
         ],
       ),
     );

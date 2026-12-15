@@ -33,7 +33,7 @@
 <x-web-intro />
 <div class="teacher-app-shell min-h-screen lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]" data-sidebar-collapsed="false">
     @include('teacher.partials.sidebar', ['materialIntent' => $materialIntent])
-    <main class="ak-bg-canvas min-w-0" id="konten-utama">
+    <main class="ak-bg-halftone min-w-0" id="konten-utama">
         <a class="sr-only rounded-md bg-ak-surface px-4 py-3 text-sm font-semibold text-ak-brand focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:outline-2 focus:outline-ak-brand" href="#{{ $contentId }}">Lewati ke konten utama</a>
         <header class="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-4 border-b border-ak-line bg-ak-surface/95 px-4 backdrop-blur-sm sm:px-7 lg:px-10">
             <div class="flex min-w-0 items-center gap-2">

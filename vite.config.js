@@ -10,6 +10,14 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+    build: {
+        rollupOptions: {
+            external: [
+                '/fonts/PlusJakartaSans-Variable.ttf',
+                '/fonts/PlusJakartaSans-Italic-Variable.ttf',
+            ],
+        },
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

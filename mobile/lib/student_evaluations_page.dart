@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
 import 'app_theme.dart';
+import 'editorial_canvas.dart';
 import 'student_navigation_bar.dart';
 
 class StudentEvaluationsPage extends StatefulWidget {
@@ -17,7 +18,12 @@ class StudentEvaluationsPage extends StatefulWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onProgress,
+    this.onBookmarks,
+    this.onNotifications,
+    this.onProfile,
     this.onAccessibility,
+    this.initialEvaluationId,
     this.onSessionInvalid,
     this.onLogout,
     this.client,
@@ -28,7 +34,12 @@ class StudentEvaluationsPage extends StatefulWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onProgress;
+  final VoidCallback? onBookmarks;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onProfile;
   final VoidCallback? onAccessibility;
+  final int? initialEvaluationId;
   final Future<void> Function()? onSessionInvalid;
   final Future<void> Function()? onLogout;
   final http.Client? client;
@@ -78,7 +89,12 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
   @override
   void initState() {
     super.initState();
-    _loadList();
+    final initialId = widget.initialEvaluationId;
+    if (initialId != null && initialId > 0) {
+      _openDetail({'id': initialId});
+    } else {
+      _loadList();
+    }
   }
 
   @override
@@ -543,27 +559,50 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
             : _attempt != null
             ? () => setState(() => _attempt = null)
             : _evaluation != null
-            ? () => setState(() => _evaluation = null)
+            ? () {
+                if (widget.initialEvaluationId != null &&
+                    Navigator.of(context).canPop()) {
+                  Navigator.of(context).maybePop();
+                } else {
+                  setState(() => _evaluation = null);
+                }
+              }
+            : Navigator.of(context).canPop()
+            ? () => Navigator.of(context).maybePop()
             : null,
         icon: const AppIcon(name: AppIconName.arrowLeft),
       ),
     ),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : _error != null
-        ? _errorView()
-        : _showResult
-        ? _resultView()
-        : _attempt != null
-        ? _attemptView()
-        : _evaluation != null
-        ? _detailView()
-        : _listView(),
+    body: EditorialAnimatedCanvas(
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? _errorView()
+          : _showResult
+          ? _resultView()
+          : _attempt != null
+          ? _attemptView()
+          : _evaluation != null
+          ? _detailView()
+          : _listView(),
+    ),
     bottomNavigationBar: StudentNavigationBar(
       selectedSection: StudentNavigationSection.evaluations,
       onHome: () => unawaited(_navigateAfterSaving(widget.onHome)),
       onClass: () => unawaited(_navigateAfterSaving(widget.onClass)),
       onMaterials: () => unawaited(_navigateAfterSaving(widget.onMaterials)),
+      onProgress: widget.onProgress == null
+          ? null
+          : () => unawaited(_navigateAfterSaving(widget.onProgress!)),
+      onBookmarks: widget.onBookmarks == null
+          ? null
+          : () => unawaited(_navigateAfterSaving(widget.onBookmarks!)),
+      onNotifications: widget.onNotifications == null
+          ? null
+          : () => unawaited(_navigateAfterSaving(widget.onNotifications!)),
+      onProfile: widget.onProfile == null
+          ? null
+          : () => unawaited(_navigateAfterSaving(widget.onProfile!)),
       onAccessibility: widget.onAccessibility == null
           ? null
           : () => unawaited(_navigateAfterSaving(widget.onAccessibility!)),
@@ -811,61 +850,436 @@ class _StudentEvaluationsPageState extends State<StudentEvaluationsPage> {
     final item = _evaluation!;
     final canEnter = item['can_start'] == true || item['can_resume'] == true;
     final hasSubmittedAttempt = item['attempt']?['submitted_at'] != null;
+    final statusCode = '${item['student_status'] ?? ''}';
+    final statusLabel = _statusLabel(item['student_status']);
+
+    final surface = AksesKelasColors.surfaceOf(context);
+    final paper = AksesKelasColors.paperOf(context);
+    final line = AksesKelasColors.lineOf(context);
+    final navy = AksesKelasColors.navyOf(context);
+    final ink = AksesKelasColors.inkOf(context);
+    final muted = AksesKelasColors.mutedOf(context);
+    final brand = AksesKelasColors.brandOf(context);
+    final brandSoft = AksesKelasColors.brandSoftOf(context);
+    final tealDark = AksesKelasColors.tealDarkOf(context);
+
+    final (statusBg, statusFg) = switch (statusCode) {
+      'available' || 'in_progress' => (brandSoft, brand),
+      'submitted' => (
+        AksesKelasColors.successSoftOf(context),
+        AksesKelasColors.successOf(context),
+      ),
+      'upcoming' => (
+        AksesKelasColors.warningSoftOf(context),
+        AksesKelasColors.warningOf(context),
+      ),
+      'closed' || 'expired' || 'archived' => (
+        AksesKelasColors.errorSurfaceOf(context),
+        AksesKelasColors.errorTextOf(context),
+      ),
+      _ => (paper, muted),
+    };
+
+    final subjectName =
+        '${item['subject']?['name'] ?? 'Mata pelajaran'}'.toUpperCase();
+    final className = '${item['class']?['name'] ?? ''}'.trim();
+    final kicker = className.isNotEmpty
+        ? '$subjectName · $className'
+        : subjectName;
+    final opensFormatted = _formatWib(item['opens_at']);
+    final closesFormatted = _formatWib(item['closes_at']);
+
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
       children: [
-        Text(
-          '${item['subject']?['name'] ?? 'Mata pelajaran belum tersedia'} · ${item['class']?['name'] ?? 'Kelas belum tersedia'}',
-          style: const TextStyle(color: _blue, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${item['title'] ?? 'Evaluasi'}',
-          style: const TextStyle(
-            fontSize: 24,
-            height: 1.25,
-            fontWeight: FontWeight.w700,
-            color: _navy,
+        EditorialFadeSlide(
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        kicker,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                          color: tealDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: statusFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '${item['title'] ?? 'Evaluasi'}',
+                  style: TextStyle(
+                    fontSize: 22,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: navy,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: paper,
+                    borderRadius: const BorderRadius.horizontal(
+                      right: Radius.circular(10),
+                    ),
+                    border: Border(left: BorderSide(color: brand, width: 3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'PETUNJUK PENGERJAAN',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item['instructions'] ?? 'Jawablah setiap pertanyaan dengan cermat sesuai materi yang telah dipelajari.'}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.55,
+                          color: ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          '${item['instructions'] ?? 'Petunjuk belum tersedia.'}',
-          style: const TextStyle(height: 1.55),
-        ),
-        const SizedBox(height: 20),
-        _metadata('Guru', item['teacher']?['name'] ?? 'Belum tersedia'),
-        _metadata(
-          'Jumlah soal',
-          '${item['question_count'] ?? 'Belum tersedia'}',
-        ),
-        _metadata(
-          'Nilai maksimum',
-          '${item['maximum_points'] ?? 'Belum tersedia'} poin',
-        ),
-        _metadata('Mulai', _formatWib(item['opens_at'])),
-        _metadata('Batas pengiriman', _formatWib(item['closes_at'])),
-        _metadata('Status', _statusLabel(item['student_status'])),
-        if (canEnter)
-          Padding(
-            padding: const EdgeInsets.only(top: 20),
-            child: FilledButton(
-              onPressed: _startOrResume,
-              child: Text(
-                item['can_resume'] == true
-                    ? 'Lanjutkan evaluasi'
-                    : 'Mulai evaluasi',
+        const SizedBox(height: 14),
+        EditorialFadeSlide(
+          delayMs: 50,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: line),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'JUMLAH SOAL',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.9,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${item['question_count'] ?? '—'}',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: navy,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'butir pertanyaan',
+                            style: TextStyle(fontSize: 11.5, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  VerticalDivider(width: 1, thickness: 1, color: line),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'NILAI MAKSIMUM',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.9,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${item['maximum_points'] ?? '—'}',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: brand,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'poin penuh',
+                            style: TextStyle(fontSize: 11.5, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        EditorialFadeSlide(
+          delayMs: 90,
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '02 / JADWAL & PENGAMPU',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                    color: tealDark,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _detailInfoRow(
+                  icon: AppIconName.user,
+                  label: 'Guru pengampu',
+                  value: '${item['teacher']?['name'] ?? 'Belum tersedia'}',
+                  navy: navy,
+                  muted: muted,
+                  brand: brand,
+                  brandSoft: brandSoft,
+                ),
+                Divider(height: 22, color: line),
+                _detailInfoRow(
+                  icon: AppIconName.calendar,
+                  label: 'Waktu mulai',
+                  value: opensFormatted,
+                  navy: navy,
+                  muted: muted,
+                  brand: brand,
+                  brandSoft: brandSoft,
+                ),
+                Divider(height: 22, color: line),
+                _detailInfoRow(
+                  icon: AppIconName.history,
+                  label: 'Batas pengiriman',
+                  value: closesFormatted,
+                  navy: navy,
+                  muted: muted,
+                  brand: brand,
+                  brandSoft: brandSoft,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (canEnter)
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: FilledButton.icon(
+              onPressed: _startOrResume,
+              style: FilledButton.styleFrom(
+                backgroundColor: brand,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const AppIcon(
+                name: AppIconName.play,
+                size: 18,
+                color: Colors.white,
+              ),
+              label: Text(
+                item['can_resume'] == true
+                    ? 'Lanjutkan Evaluasi'
+                    : 'Mulai Evaluasi',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          )
+        else if (!hasSubmittedAttempt)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: statusBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: statusFg.withValues(alpha: 0.28)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: AppIcon(
+                    name: statusCode == 'upcoming'
+                        ? AppIconName.calendar
+                        : AppIconName.info,
+                    size: 18,
+                    color: statusFg,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    statusCode == 'upcoming'
+                        ? 'Evaluasi belum dibuka. Anda dapat mulai mengerjakan pada $opensFormatted.'
+                        : 'Evaluasi ini sudah tidak dapat dikerjakan ($statusLabel).',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                      color: statusFg,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         if (hasSubmittedAttempt)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: OutlinedButton(
-              onPressed: _loadResult,
-              child: const Text('Lihat status dan hasil'),
+            padding: EdgeInsets.only(top: canEnter ? 10 : 0),
+            child: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _loadResult,
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: brand),
+                  foregroundColor: brand,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: AppIcon(
+                  name: AppIconName.check,
+                  size: 18,
+                  color: brand,
+                ),
+                label: const Text(
+                  'Lihat Status & Hasil',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _detailInfoRow({
+    required AppIconName icon,
+    required String label,
+    required String value,
+    required Color navy,
+    required Color muted,
+    required Color brand,
+    required Color brandSoft,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: brandSoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: AppIcon(name: icon, size: 17, color: brand),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: navy,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

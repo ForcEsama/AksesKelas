@@ -45,6 +45,81 @@ function initAkNavigate() {
     let progressBar = null;
     let progressShowTimer = null;
     let progressTrickleTimer = null;
+    let skeletonTimer = null;
+    let lastDocumentPath = `${window.location.pathname}${window.location.search}`;
+    const PAGE_CACHE_TTL_MS = 30000;
+    const PAGE_CACHE_MAX = 16;
+    const pageCache = new Map();
+    const inflightPrefetches = new Map();
+    let prefetchHoverTimer = null;
+
+    function getCachedPage(url) {
+        const entry = pageCache.get(url);
+        if (!entry) return null;
+        if (Date.now() - entry.ts > PAGE_CACHE_TTL_MS) {
+            pageCache.delete(url);
+            return null;
+        }
+        return entry;
+    }
+
+    function setCachedPage(url, html, finalUrl) {
+        if (pageCache.size >= PAGE_CACHE_MAX) {
+            pageCache.delete(pageCache.keys().next().value);
+        }
+        pageCache.set(url, { html, finalUrl, ts: Date.now() });
+    }
+
+    function prefetchUrl(url) {
+        if (!url || getCachedPage(url) || inflightPrefetches.has(url)) return;
+        const promise = fetch(url, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'text/html, application/xhtml+xml',
+                'X-AK-Navigate': '1',
+                'X-AK-Prefetch': '1',
+            },
+        })
+            .then(async (res) => {
+                const ct = res.headers.get('content-type') || '';
+                const resolved = res.url || url;
+                if (
+                    !res.ok ||
+                    !ct.includes('text/html') ||
+                    new URL(resolved, window.location.href).origin !== window.location.origin
+                ) {
+                    return null;
+                }
+                const html = await res.text();
+                setCachedPage(url, html, resolved);
+                if (resolved !== url) setCachedPage(resolved, html, resolved);
+                return { html, finalUrl: resolved };
+            })
+            .catch(() => null)
+            .finally(() => inflightPrefetches.delete(url));
+        inflightPrefetches.set(url, promise);
+    }
+
+    document.addEventListener('pointerover', (event) => {
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        if (!link || !shouldInterceptLink(link)) return;
+        const targetUrl = new URL(link.href, window.location.href);
+        if (isSamePageHashLink(targetUrl, window.location)) return;
+        window.clearTimeout(prefetchHoverTimer);
+        prefetchHoverTimer = window.setTimeout(() => prefetchUrl(targetUrl.href), 55);
+    }, { passive: true });
+
+    document.addEventListener('touchstart', (event) => {
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        if (!link || !shouldInterceptLink(link)) return;
+        const targetUrl = new URL(link.href, window.location.href);
+        if (isSamePageHashLink(targetUrl, window.location)) return;
+        prefetchUrl(targetUrl.href);
+    }, { passive: true });
+
+    document.addEventListener('submit', () => pageCache.clear(), true);
+    window.addEventListener('ak:invalidate-cache', () => pageCache.clear());
 
     stampHistoryState(window.scrollY);
 
@@ -72,10 +147,16 @@ function initAkNavigate() {
         }
 
         event.preventDefault();
+        link.dataset.akPending = '1';
         navigate(targetUrl.href, { historyMode: 'push' });
     });
 
     window.addEventListener('popstate', (event) => {
+        const nextDocumentPath = `${window.location.pathname}${window.location.search}`;
+        if (nextDocumentPath === lastDocumentPath) {
+            return;
+        }
+        lastDocumentPath = nextDocumentPath;
         const savedScrollY = typeof event.state?.scrollY === 'number' ? event.state.scrollY : 0;
         navigate(window.location.href, { historyMode: 'pop', restoreScrollY: savedScrollY });
     });
@@ -146,50 +227,59 @@ function initAkNavigate() {
             stampHistoryState(window.scrollY);
         }
 
-        startProgressBar();
-
         let response;
         let html;
+        let finalUrl = targetUrl;
 
-        try {
-            response = await fetch(targetUrl, {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'text/html, application/xhtml+xml',
-                    'X-AK-Navigate': '1',
-                },
-                signal: controller.signal,
-            });
+        const cached = getCachedPage(targetUrl);
+        if (cached) {
+            html = cached.html;
+            finalUrl = cached.finalUrl;
+            flashQuickProgressBar();
+        } else {
+            startProgressBar();
+            scheduleEditorialSkeleton();
+            try {
+                response = await fetch(targetUrl, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'text/html, application/xhtml+xml',
+                        'X-AK-Navigate': '1',
+                    },
+                    signal: controller.signal,
+                });
 
-            const contentType = response.headers.get('content-type') || '';
-            const finalUrl = response.url || targetUrl;
+                const contentType = response.headers.get('content-type') || '';
+                finalUrl = response.url || targetUrl;
 
-            if (
-                !response.ok ||
-                !contentType.includes('text/html') ||
-                new URL(finalUrl, window.location.href).origin !== window.location.origin
-            ) {
+                if (
+                    !response.ok ||
+                    !contentType.includes('text/html') ||
+                    new URL(finalUrl, window.location.href).origin !== window.location.origin
+                ) {
+                    finishProgressBar();
+                    window.location.assign(targetUrl);
+                    return;
+                }
+
+                html = await response.text();
+                setCachedPage(targetUrl, html, finalUrl);
+                if (finalUrl !== targetUrl) setCachedPage(finalUrl, html, finalUrl);
+            } catch (error) {
+                if (error?.name === 'AbortError') {
+                    return;
+                }
                 finishProgressBar();
                 window.location.assign(targetUrl);
                 return;
             }
-
-            html = await response.text();
-        } catch (error) {
-            if (error?.name === 'AbortError') {
-                return;
-            }
-            finishProgressBar();
-            window.location.assign(targetUrl);
-            return;
         }
 
         if (activeController !== controller) {
             return;
         }
 
-        const finalUrl = response.url || targetUrl;
         const parsedDoc = new DOMParser().parseFromString(html, 'text/html');
 
         if (!parsedDoc?.body) {
@@ -226,8 +316,18 @@ function initAkNavigate() {
             document.adoptNode(node),
         );
         document.body.replaceChildren(...nextNodes);
+        const nextMain = document.querySelector('main');
+        if (nextMain) {
+            nextMain.classList.add('ak-page-enter');
+        }
 
         if (historyMode === 'push') {
+            try {
+                const pushed = new URL(finalUrl, window.location.href);
+                lastDocumentPath = `${pushed.pathname}${pushed.search}`;
+            } catch {
+                // Keep previous path on malformed URL
+            }
             const normalizedCurrent = window.location.href;
             if (finalUrl !== normalizedCurrent) {
                 window.history.pushState({ akNav: true, scrollY: 0 }, '', finalUrl);
@@ -415,21 +515,63 @@ function initAkNavigate() {
         return bar;
     }
 
+    function scheduleEditorialSkeleton() {
+        const currentMain = document.querySelector('main');
+        if (!currentMain) return;
+        currentMain.dataset.akLeaving = '1';
+        currentMain.setAttribute('aria-busy', 'true');
+
+        skeletonTimer = window.setTimeout(() => {
+            const activeMain = document.querySelector('main');
+            if (!activeMain) return;
+            activeMain.removeAttribute('data-ak-leaving');
+            activeMain.innerHTML =
+                '<div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-7 lg:px-10" role="status" aria-live="polite" aria-label="Memuat halaman">' +
+                '<div class="space-y-4 border-b border-ak-line pb-8">' +
+                '<div class="ak-skeleton-block h-3.5 w-32"></div>' +
+                '<div class="ak-skeleton-block h-9 w-2/3 max-w-md"></div>' +
+                '<div class="ak-skeleton-block h-4 w-full max-w-xl"></div>' +
+                '</div>' +
+                '<div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">' +
+                '<div class="ak-skeleton-block h-40"></div>' +
+                '<div class="ak-skeleton-block h-40"></div>' +
+                '<div class="ak-skeleton-block h-40 hidden lg:block"></div>' +
+                '</div>' +
+                '<div class="mt-6 space-y-3">' +
+                '<div class="ak-skeleton-block h-20 w-full"></div>' +
+                '<div class="ak-skeleton-block h-20 w-full"></div>' +
+                '</div></div>';
+        }, 160);
+    }
+
+    function flashQuickProgressBar() {
+        clearProgressTimers();
+        const bar = ensureProgressBar();
+        bar.style.opacity = '1';
+        bar.style.transform = 'scaleX(0.45)';
+        window.requestAnimationFrame(() => {
+            bar.style.transform = 'scaleX(1)';
+            window.setTimeout(() => {
+                if (bar) {
+                    bar.style.opacity = '0';
+                    bar.style.transform = 'scaleX(0)';
+                }
+            }, 180);
+        });
+    }
+
     function startProgressBar() {
         clearProgressTimers();
         const bar = ensureProgressBar();
 
-        // Delay visual indicator slightly so fast local transitions stay crisp without flicker
-        progressShowTimer = window.setTimeout(() => {
-            bar.style.opacity = '1';
-            bar.style.transform = 'scaleX(0.28)';
+        bar.style.opacity = '1';
+        bar.style.transform = 'scaleX(0.24)';
 
-            let progress = 0.28;
-            progressTrickleTimer = window.setInterval(() => {
-                progress = Math.min(0.88, progress + (0.9 - progress) * 0.18);
-                bar.style.transform = `scaleX(${progress.toFixed(3)})`;
-            }, 180);
-        }, 90);
+        let progress = 0.24;
+        progressTrickleTimer = window.setInterval(() => {
+            progress = Math.min(0.88, progress + (0.9 - progress) * 0.18);
+            bar.style.transform = `scaleX(${progress.toFixed(3)})`;
+        }, 160);
     }
 
     function finishProgressBar() {
@@ -457,6 +599,10 @@ function initAkNavigate() {
         if (progressTrickleTimer !== null) {
             window.clearInterval(progressTrickleTimer);
             progressTrickleTimer = null;
+        }
+        if (skeletonTimer !== null) {
+            window.clearTimeout(skeletonTimer);
+            skeletonTimer = null;
         }
     }
 

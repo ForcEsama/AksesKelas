@@ -117,7 +117,7 @@ class StudentMyClassPageTest extends TestCase
     {
         $student = User::where('email', 'student-page@example.test')->firstOrFail();
 
-        app()->instance(StudentDashboardData::class, new class extends StudentDashboardData
+        app()->instance(StudentDashboardData::class, new class(app(\App\Services\EmergencyContentAccess::class)) extends StudentDashboardData
         {
             public function for(User $student, StudentMyClassData $myClassData): array
             {
@@ -233,8 +233,8 @@ class StudentMyClassPageTest extends TestCase
         $this->assertSame(1, preg_match('~<nav[^>]*aria-label="Navigasi siswa"[^>]*>(.*?)</nav>~s', $html, $mobileMatches));
         $mobileMenu = $mobileMatches[1];
 
-        $this->assertSame(5, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
-        $this->assertSame(5, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
+        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $desktopMenu));
+        $this->assertSame(4, preg_match_all('~<a\s[^>]*href="[^"]+"~', $mobileMenu));
         foreach ([
             'Beranda',
             'Kelas Saya',

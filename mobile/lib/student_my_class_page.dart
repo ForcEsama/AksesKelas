@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 
 import 'app_icon.dart';
 import 'app_theme.dart';
+import 'editorial_canvas.dart';
+import 'student_api_cache.dart';
 import 'student_navigation_bar.dart';
 
 class StudentMyClassPage extends StatefulWidget {
@@ -19,8 +21,11 @@ class StudentMyClassPage extends StatefulWidget {
     this.onLogout,
     this.onHome,
     this.onMaterials,
+    this.onOpenSubject,
+    this.onProgress,
     this.onAccessibility,
     this.onEvaluations,
+    this.bottomBar,
     this.client,
   });
 
@@ -31,8 +36,11 @@ class StudentMyClassPage extends StatefulWidget {
   final Future<void> Function()? onLogout;
   final VoidCallback? onHome;
   final VoidCallback? onMaterials;
+  final void Function(Map<String, dynamic> subject)? onOpenSubject;
+  final VoidCallback? onProgress;
   final VoidCallback? onAccessibility;
   final VoidCallback? onEvaluations;
+  final Widget? bottomBar;
   final http.Client? client;
 
   @override
@@ -52,10 +60,20 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
   }
 
   Future<void> loadClass() async {
-    setState(() {
-      loading = true;
-      error = null;
-    });
+    final cached = StudentApiCache.get(widget.token, widget.endpoint);
+    if (cached != null) {
+      setState(() {
+        classInfo = cached['class'] as Map<String, dynamic>?;
+        summary = cached['learning_summary'] as Map<String, dynamic>? ?? {};
+        loading = false;
+        error = null;
+      });
+    } else {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
     final client = widget.client ?? http.Client();
     try {
       final response = await client
@@ -73,11 +91,13 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
         if (data == null) {
           throw const FormatException('Respons kelas tidak valid.');
         }
+        StudentApiCache.set(widget.token, widget.endpoint, data);
         if (!mounted) return;
         setState(() {
           classInfo = data['class'] as Map<String, dynamic>?;
           summary = data['learning_summary'] as Map<String, dynamic>? ?? {};
           loading = false;
+          error = null;
         });
       } else {
         if ((response.statusCode == 401 || response.statusCode == 403) &&
@@ -181,9 +201,10 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
-    body: RefreshIndicator(
-      onRefresh: loadClass,
-      child: ListView(
+    body: EditorialAnimatedCanvas(
+      child: RefreshIndicator(
+        onRefresh: loadClass,
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
           if (loading)
@@ -246,24 +267,38 @@ class _StudentMyClassPageState extends State<StudentMyClassPage> {
                   '${(classInfo!['subjects'] as List? ?? []).length} mata pelajaran',
             ),
             const SizedBox(height: 9),
-            _SubjectList(classInfo: classInfo!),
+            EditorialFadeSlide(
+              delayMs: 80,
+              child: _SubjectList(
+                classInfo: classInfo!,
+                onOpenMaterials: widget.onMaterials,
+                onOpenSubject: widget.onOpenSubject,
+              ),
+            ),
             const SizedBox(height: 20),
             const _ClassSectionTitle(title: 'Progres Pembelajaran'),
             const SizedBox(height: 9),
-            const _ClassProgressCard(),
+            _ClassProgressCard(
+              progressPercent: summary['progress_percent'],
+              onOpenProgress: widget.onProgress,
+            ),
           ],
         ],
       ),
+      ),
     ),
-    bottomNavigationBar: StudentNavigationBar(
-      selectedSection: StudentNavigationSection.classRoom,
-      onHome: widget.onHome ?? () => Navigator.maybePop(context),
-      onClass: () {},
-      onMaterials: widget.onMaterials ?? () {},
-      onAccessibility: widget.onAccessibility,
-      onEvaluations: widget.onEvaluations,
-      onLogout: widget.onLogout,
-    ),
+    bottomNavigationBar:
+        widget.bottomBar ??
+        StudentNavigationBar(
+          selectedSection: StudentNavigationSection.classRoom,
+          onHome: widget.onHome ?? () => Navigator.maybePop(context),
+          onClass: () {},
+          onMaterials: widget.onMaterials ?? () {},
+          onProgress: widget.onProgress,
+          onAccessibility: widget.onAccessibility,
+          onEvaluations: widget.onEvaluations,
+          onLogout: widget.onLogout,
+        ),
   );
 }
 
@@ -563,33 +598,53 @@ class _ClassInfoLine extends StatelessWidget {
 }
 
 class _SubjectList extends StatelessWidget {
-  const _SubjectList({required this.classInfo});
+  const _SubjectList({
+    required this.classInfo,
+    this.onOpenMaterials,
+    this.onOpenSubject,
+  });
   final Map<String, dynamic> classInfo;
+  final VoidCallback? onOpenMaterials;
+  final void Function(Map<String, dynamic> subject)? onOpenSubject;
+
   @override
   Widget build(BuildContext context) {
-    final subjects = classInfo['subjects'] as List? ?? [];
+    final subjects = (classInfo['subjects'] as List? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
     if (subjects.isEmpty) {
       return Container(
-        padding: const EdgeInsets.all(17),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: AksesKelasColors.surfaceOf(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AksesKelasColors.lineOf(context)),
         ),
         child: Row(
           children: [
-            AppIcon(
-              name: AppIconName.book,
-              color: AksesKelasColors.brandOf(context),
-              size: 26,
+            Container(
+              width: 64,
+              height: 52,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AksesKelasColors.paperOf(context),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AksesKelasColors.lineOf(context)),
+              ),
+              child: Image.asset(
+                'assets/images/subjects/subject-general.png',
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    const SizedBox.shrink(),
+              ),
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 14),
             Expanded(
               child: Text(
                 'Mata pelajaran belum ditetapkan untuk kelas ini.',
                 style: TextStyle(
                   color: AksesKelasColors.mutedOf(context),
-                  fontSize: 12,
+                  fontSize: 12.5,
                   height: 1.45,
                 ),
               ),
@@ -598,127 +653,393 @@ class _SubjectList extends StatelessWidget {
         ),
       );
     }
-    return Column(
-      children: [
-        for (final item in subjects)
-          if (item is Map<String, dynamic>) _SubjectCard(subject: item),
-      ],
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useTwoColumns = constraints.maxWidth >= 320;
+        if (!useTwoColumns) {
+          return Column(
+            children: [
+              for (var i = 0; i < subjects.length; i++) ...[
+                _SubjectCard(
+                  indexLabel: (i + 1).toString().padLeft(2, '0'),
+                  subject: subjects[i],
+                  onTap: onOpenSubject != null
+                      ? () => onOpenSubject!(subjects[i])
+                      : onOpenMaterials,
+                ),
+                if (i < subjects.length - 1) const SizedBox(height: 12),
+              ],
+            ],
+          );
+        }
+
+        final rows = <Widget>[];
+        for (var i = 0; i < subjects.length; i += 2) {
+          final hasSecond = i + 1 < subjects.length;
+          rows.add(
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _SubjectCard(
+                      indexLabel: (i + 1).toString().padLeft(2, '0'),
+                      subject: subjects[i],
+                      onTap: onOpenSubject != null
+                          ? () => onOpenSubject!(subjects[i])
+                          : onOpenMaterials,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: hasSecond
+                        ? _SubjectCard(
+                            indexLabel: (i + 2).toString().padLeft(2, '0'),
+                            subject: subjects[i + 1],
+                            onTap: onOpenSubject != null
+                                ? () => onOpenSubject!(subjects[i + 1])
+                                : onOpenMaterials,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+          );
+          if (i + 2 < subjects.length) {
+            rows.add(const SizedBox(height: 12));
+          }
+        }
+        return Column(children: rows);
+      },
     );
   }
 }
 
+class _SubjectArtwork {
+  const _SubjectArtwork({required this.assetPath, required this.fullBleed});
+
+  final String assetPath;
+  final bool fullBleed;
+}
+
 class _SubjectCard extends StatelessWidget {
-  const _SubjectCard({required this.subject});
+  const _SubjectCard({
+    required this.indexLabel,
+    required this.subject,
+    this.onTap,
+  });
+
+  final String indexLabel;
   final Map<String, dynamic> subject;
-  AppIconName subjectIcon() {
+  final VoidCallback? onTap;
+
+  _SubjectArtwork _resolveArtwork() {
     final words = '${subject['code'] ?? ''} ${subject['name'] ?? ''}'
         .toLowerCase();
-    if (words.contains('ipa') || words.contains('sains')) {
-      return AppIconName.flask;
+    if (words.contains('informatika') ||
+        words.contains('koding') ||
+        words.contains('komputer') ||
+        words.contains('tik') ||
+        words.contains('artifisial')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-digital.png',
+        fullBleed: false,
+      );
     }
     if (words.contains('mat')) {
-      return AppIconName.calculator;
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-math-tech.jpg',
+        fullBleed: true,
+      );
     }
-    if (words.contains('bahasa') || words.contains('inggris')) {
-      return AppIconName.language;
+    if (words.contains('ipa') ||
+        words.contains('sains') ||
+        words.contains('fisika') ||
+        words.contains('kimia') ||
+        words.contains('biologi')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-science.jpg',
+        fullBleed: true,
+      );
     }
-    if (words.contains('pjok') || words.contains('olahraga')) {
-      return AppIconName.sports;
+    if (words.contains('seni') ||
+        words.contains('prakarya') ||
+        words.contains('sbdp')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-arts.jpg',
+        fullBleed: true,
+      );
     }
-    return AppIconName.book;
+    if (words.contains('bahasa') ||
+        words.contains('inggris') ||
+        words.contains('indonesia') ||
+        words.contains('sastra')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-language.png',
+        fullBleed: false,
+      );
+    }
+    if (words.contains('pjok') ||
+        words.contains('olahraga') ||
+        words.contains('jasmani')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-sports.png',
+        fullBleed: false,
+      );
+    }
+    if (words.contains('ips') ||
+        words.contains('sosial') ||
+        words.contains('pancasila') ||
+        words.contains('ppkn') ||
+        words.contains('sejarah')) {
+      return const _SubjectArtwork(
+        assetPath: 'assets/images/subjects/subject-social.png',
+        fullBleed: false,
+      );
+    }
+    return const _SubjectArtwork(
+      assetPath: 'assets/images/subjects/subject-general.png',
+      fullBleed: false,
+    );
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.all(11),
-    decoration: BoxDecoration(
-      color: AksesKelasColors.surfaceOf(context),
-      borderRadius: BorderRadius.circular(13),
-      border: Border.all(color: AksesKelasColors.lineOf(context)),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: AksesKelasColors.brandSoftOf(context),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: AppIcon(
-            name: subjectIcon(),
-            color: AksesKelasColors.brandOf(context),
-          ),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Text(
-            '${subject['name'] ?? 'Mata Pelajaran'}',
-            style: TextStyle(
-              color: AksesKelasColors.navyOf(context),
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        AppIcon(
-          name: AppIconName.arrowRight,
-          color: AksesKelasColors.tealDarkOf(context),
-        ),
-      ],
-    ),
-  );
-}
+  Widget build(BuildContext context) {
+    final artwork = _resolveArtwork();
+    final isDark = AksesKelasColors.isDark(context);
+    final surface = AksesKelasColors.surfaceOf(context);
+    final line = AksesKelasColors.lineOf(context);
+    final navy = AksesKelasColors.navyOf(context);
+    final tealDark = AksesKelasColors.tealDarkOf(context);
+    final code = ((subject['code'] as String?) ?? '').trim();
+    final name = '${subject['name'] ?? 'Mata Pelajaran'}';
 
-class _ClassProgressCard extends StatelessWidget {
-  const _ClassProgressCard();
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AksesKelasColors.surfaceOf(context),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AksesKelasColors.lineOf(context)),
-    ),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 78,
-          height: 78,
-          child: Stack(
-            alignment: Alignment.center,
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: AksesKelasColors.navy.withValues(alpha: 0.05),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircularProgressIndicator(
-                value: 1,
-                strokeWidth: 8,
-                color: AksesKelasColors.lineOf(context),
-                backgroundColor: AksesKelasColors.lineOf(context),
+              AspectRatio(
+                aspectRatio: 4 / 3,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: isDark
+                          ? const Color(0xff14223b)
+                          : const Color(0xffeef5fe),
+                      child: artwork.fullBleed
+                          ? Image.asset(
+                              artwork.assetPath,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  const SizedBox.shrink(),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Image.asset(
+                                artwork.assetPath,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: surface.withValues(alpha: isDark ? 0.88 : 0.92),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: line),
+                        ),
+                        child: Text(
+                          indexLabel,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: tealDark,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Text(
-                '—',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
+              Divider(height: 1, thickness: 1, color: line),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (code.isNotEmpty) ...[
+                            Text(
+                              code.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.9,
+                                color: tealDark,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                          ],
+                          Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: navy,
+                              fontSize: 13.5,
+                              height: 1.25,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (onTap != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Buka materi →',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AksesKelasColors.brandOf(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 15),
-        Expanded(
-          child: Text(
-            'Data progres pembelajaran belum tersedia.',
-            style: TextStyle(
-              color: AksesKelasColors.mutedOf(context),
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
+      ),
+    );
+  }
+}
+
+class _ClassProgressCard extends StatelessWidget {
+  const _ClassProgressCard({this.progressPercent, this.onOpenProgress});
+
+  final dynamic progressPercent;
+  final VoidCallback? onOpenProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = int.tryParse('${progressPercent ?? ''}');
+    final hasPct = pct != null;
+    final clamped = (pct ?? 0).clamp(0, 100);
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onOpenProgress,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AksesKelasColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AksesKelasColors.lineOf(context)),
         ),
-      ],
-    ),
-  );
+        child: Row(
+          children: [
+            SizedBox(
+              width: 72,
+              height: 72,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    value: hasPct ? clamped / 100 : 0,
+                    strokeWidth: 7,
+                    color: AksesKelasColors.brandOf(context),
+                    backgroundColor: AksesKelasColors.lineOf(context),
+                  ),
+                  Text(
+                    hasPct ? '$clamped%' : '—',
+                    style: TextStyle(
+                      color: AksesKelasColors.navyOf(context),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasPct
+                        ? 'Capaian belajar kelas saat ini $clamped%.'
+                        : 'Pantau ringkasan progres materi dan evaluasi kelas.',
+                    style: TextStyle(
+                      color: AksesKelasColors.inkOf(context),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.45,
+                    ),
+                  ),
+                  if (onOpenProgress != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Lihat detail progres →',
+                      style: TextStyle(
+                        color: AksesKelasColors.brandOf(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _NoClassState extends StatelessWidget {

@@ -1,27 +1,72 @@
-<x-student.layout title="Materi Pembelajaran" active-page="materials" :accessibility-preferences="$studentAccessibilityPreferences">
+<x-student.layout title="Materi & Evaluasi" active-page="materials" :accessibility-preferences="$studentAccessibilityPreferences">
     <x-student.page-header
         number="03"
-        kicker="Ruang belajar"
-        title="Materi Pembelajaran"
-        description="Materi yang diterbitkan untuk kelas aktif Anda."
+        kicker="Mata Pelajaran, Pertemuan & Evaluasi"
+        title="Materi Pembelajaran & Evaluasi"
+        description="Pilih mata pelajaran untuk belajar per pertemuan sampai akhir semester, atau buka daftar evaluasi, kuis, UTS, dan UAS kelas Anda."
     />
 
-    <section class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-7 sm:py-16 lg:px-10">
-        <div class="mb-8 flex flex-col gap-5 border-b border-ak-line pb-8 sm:flex-row sm:items-end sm:justify-between" aria-label="Filter materi">
+    <section class="mx-auto w-full max-w-7xl px-4 py-10 sm:px-7 sm:py-12 lg:px-10">
+        <div class="mb-8 flex flex-col gap-5 border-b border-ak-line pb-6 lg:flex-row lg:items-end lg:justify-between">
             <div class="min-w-0">
-                <p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">03.1 / Kelas aktif</p>
-                <h2 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl" id="materials-class-name">Materi untuk kelas Anda</h2>
-                <p class="mt-1.5 text-sm text-ak-muted" id="materials-class-meta">Daftar materi yang tersedia akan ditampilkan di sini.</p>
+                <p class="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">
+                    <span class="h-px w-6 bg-ak-teal-dark" aria-hidden="true"></span>
+                    <span id="materials-semester-kicker">03.1 / Ruang belajar terpadu</span>
+                </p>
+                <h2 class="mt-2 text-2xl font-semibold tracking-tight text-ak-navy sm:text-3xl" id="materials-class-name">Mata Pelajaran &amp; Evaluasi</h2>
+                <p class="mt-1.5 text-sm text-ak-muted" id="materials-class-meta">Buka mata pelajaran untuk melihat alur pertemuan, atau pindah ke tab Evaluasi &amp; Tugas.</p>
             </div>
-            <label class="grid w-full gap-1.5 text-sm font-semibold text-ak-navy sm:max-w-xs" for="materials-subject">Mata pelajaran
-                <select class="min-h-11 rounded-lg border border-ak-line bg-white px-3 text-sm font-normal text-ak-ink disabled:bg-ak-paper disabled:text-ak-muted" id="materials-subject" disabled>
-                    <option value="">Semua mata pelajaran</option>
-                </select>
-            </label>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="inline-flex rounded-xl border border-ak-line bg-ak-surface p-1" role="tablist" aria-label="Tampilan Materi dan Evaluasi">
+                    <button
+                        type="button"
+                        role="tab"
+                        id="ak-tab-subjects"
+                        data-hub-tab="subjects"
+                        aria-selected="true"
+                        class="min-h-10 rounded-lg bg-ak-brand px-4 text-xs font-semibold text-white transition-colors sm:text-sm"
+                    >
+                        Mata Pelajaran
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        id="ak-tab-evaluations"
+                        data-hub-tab="evaluations"
+                        aria-selected="false"
+                        class="min-h-10 rounded-lg px-4 text-xs font-semibold text-ak-muted transition-colors hover:text-ak-navy sm:text-sm"
+                    >
+                        Evaluasi &amp; Tugas
+                    </button>
+                </div>
+
+                <label class="sr-only" for="materials-search">Cari mata pelajaran atau evaluasi</label>
+                <input
+                    id="materials-search"
+                    type="search"
+                    placeholder="Cari mapel atau evaluasi…"
+                    class="min-h-11 w-full rounded-xl border border-ak-line bg-ak-surface px-3.5 text-sm font-normal text-ak-navy focus:border-ak-brand focus:outline-none sm:w-60"
+                >
+            </div>
         </div>
 
-        <div id="materials-state" class="min-w-0" role="status" aria-live="polite" aria-busy="true">
-            <div class="border-b border-ak-line py-10 text-sm text-ak-muted">Memuat materi pembelajaran…</div>
+        <div
+            id="materials-state"
+            class="min-w-0"
+            data-subjects-endpoint="{{ url('/api/student/lms/subjects') }}"
+            data-evaluations-endpoint="{{ url('/api/student/evaluations') }}"
+            data-materials-fallback="{{ url('/api/student/materials') }}"
+            data-subject-detail-base="{{ url('/materi/mapel') }}"
+            data-evaluation-detail-base="{{ url('/evaluasi') }}"
+            data-illustration="{{ asset('images/illustrations/digital-learning.png') }}"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+        >
+            <div class="ak-surface-elevated rounded-2xl border border-ak-line p-8 text-sm text-ak-muted">
+                Memuat mata pelajaran &amp; evaluasi…
+            </div>
         </div>
     </section>
 
@@ -29,108 +74,228 @@
         <script>
         (() => {
             const state = document.getElementById('materials-state');
-            const subjectSelect = document.getElementById('materials-subject');
-            const className = document.getElementById('materials-class-name');
-            const classMeta = document.getElementById('materials-class-meta');
-            const icon = (name, classes = 'size-5 shrink-0') => `<svg class="${classes}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#lucide-${name}"></use></svg>`;
-            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
-            const typeLabel = (type) => ({ text: 'Bacaan', link: 'Tautan', pdf: 'PDF', image: 'Gambar', video: 'Video' })[type] || 'Materi';
-            let currentPage = 1;
-            let lastPage = 1;
-            let loaded = [];
-            let classAvailable = false;
-            const endpoint = (base, params = {}) => {
-                const url = new URL(base, window.location.origin);
-                Object.entries(params).forEach(([key, value]) => { if (value !== null && value !== '') url.searchParams.set(key, value); });
-                return url;
+            const classNameEl = document.getElementById('materials-class-name');
+            const classMetaEl = document.getElementById('materials-class-meta');
+            const kickerEl = document.getElementById('materials-semester-kicker');
+            const searchInput = document.getElementById('materials-search');
+            const tabButtons = Array.from(document.querySelectorAll('[data-hub-tab]'));
+            if (!state) return;
+
+            const subjectsEndpoint = state.dataset.subjectsEndpoint;
+            const evaluationsEndpoint = state.dataset.evaluationsEndpoint;
+            const subjectDetailBase = state.dataset.subjectDetailBase;
+            const evaluationDetailBase = state.dataset.evaluationDetailBase;
+            const illustration = state.dataset.illustration;
+
+            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]);
+            const icon = (name, cls = 'size-4 shrink-0') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#lucide-${name}"></use></svg>`;
+            const formatDate = (iso) => {
+                if (!iso) return '—';
+                const d = new Date(iso);
+                if (Number.isNaN(d.getTime())) return esc(iso);
+                return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
             };
-            const getJson = async (url) => {
-                const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-                let body;
-                try { body = await response.json(); } catch (_) { throw new Error('Respons server tidak dapat dibaca. Coba lagi.'); }
-                if (response.status === 401) throw new Error('Sesi Anda telah berakhir. Silakan masuk kembali.');
-                if (response.status === 403) throw new Error('Akun ini tidak memiliki akses siswa atau sedang tidak aktif.');
-                if (response.status === 409) throw new Error(body.message || 'Data kelas belum konsisten. Hubungi administrator sekolah.');
-                if (!response.ok) throw new Error(response.status >= 500 ? 'Server sedang mengalami kendala. Coba lagi beberapa saat.' : (body.message || 'Permintaan tidak dapat diproses.'));
-                return body;
+
+            const initialTab = new URLSearchParams(window.location.search).get('tab') === 'evaluasi' ? 'evaluations' : 'subjects';
+            let activeTab = initialTab;
+            let subjectsPayload = null;
+            let allSubjects = [];
+            let allEvaluations = [];
+            let evaluationsLoaded = false;
+
+            const syncTabs = () => {
+                tabButtons.forEach((btn) => {
+                    const selected = btn.dataset.hubTab === activeTab;
+                    btn.setAttribute('aria-selected', String(selected));
+                    btn.className = selected
+                        ? 'min-h-10 rounded-lg bg-ak-brand px-4 text-xs font-semibold text-white transition-colors sm:text-sm'
+                        : 'min-h-10 rounded-lg px-4 text-xs font-semibold text-ak-muted transition-colors hover:text-ak-navy sm:text-sm';
+                });
             };
-            const renderCards = () => {
-                if (!loaded.length) {
-                    state.innerHTML = `<section class="materials-empty grid items-center gap-10 border-b border-ak-line py-12 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.5fr)]"><div><p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">Materi / Kosong</p><h2 class="mt-3 text-3xl font-semibold tracking-tight text-ak-navy">Belum ada materi</h2><p class="mt-3 max-w-xl text-base leading-7 text-ak-muted">${classAvailable ? 'Belum ada materi yang diterbitkan untuk mata pelajaran kelas Anda.' : 'Anda belum memiliki kelas aktif. Materi akan tersedia setelah kelas ditetapkan.'}</p></div><img class="mx-auto h-auto w-full max-w-60 object-contain" src="{{ asset('images/illustrations/digital-learning.png') }}" alt="" aria-hidden="true" width="395" height="300" loading="lazy"></section>`;
+
+            const renderSubjects = () => {
+                const query = (searchInput?.value || '').trim().toLowerCase();
+                const filtered = query
+                    ? allSubjects.filter((s) => `${s.name} ${s.code || ''}`.toLowerCase().includes(query))
+                    : allSubjects;
+
+                if (!subjectsPayload?.has_class) {
+                    state.innerHTML = `<section class="ak-surface-elevated grid items-center gap-8 rounded-2xl border border-ak-line p-8 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.5fr)]">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">Kelas aktif</p>
+                            <h2 class="mt-2 text-2xl font-semibold text-ak-navy">Belum ada kelas aktif</h2>
+                            <p class="mt-2 max-w-xl text-sm leading-6 text-ak-muted">Daftar mata pelajaran dan pertemuan per semester akan tampil setelah sekolah menetapkan kelas aktif Anda.</p>
+                        </div>
+                        <img class="mx-auto h-auto w-full max-w-56 object-contain" src="${illustration}" alt="" aria-hidden="true" width="395" height="300" loading="lazy">
+                    </section>`;
                     return;
                 }
-                const rows = loaded.map((material, index) => {
-                    const publishedAt = material.published_at ? new Date(material.published_at) : null;
-                    const publishedDate = publishedAt && !Number.isNaN(publishedAt.getTime())
-                        ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(publishedAt)
-                        : null;
-                    const detailUrl = `{{ url('/materi') }}/${encodeURIComponent(material.id)}`;
-                    const contentKind = ['text', 'link', 'pdf', 'image', 'video'].includes(material.content_type) ? material.content_type : 'other';
-                    const number = String(index + 1).padStart(2, '0');
-                    return `<li class="materials-card materials-card--${contentKind} grid gap-4 py-7 transition-colors sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-6"><span class="text-2xl font-semibold leading-none tracking-tight tabular-nums text-ak-brand sm:pt-1">${number}</span><div class="min-w-0"><div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold uppercase tracking-[0.06em] text-ak-teal-dark"><span>${escapeHtml(material.subject?.name || 'Mata pelajaran belum tersedia')}</span><span aria-hidden="true">·</span><span class="text-ak-muted">${escapeHtml(typeLabel(material.content_type))}</span>${publishedDate ? `<span aria-hidden="true">·</span><time class="font-medium normal-case tracking-normal text-ak-muted" datetime="${escapeHtml(material.published_at)}">${escapeHtml(publishedDate)}</time>` : ''}</div><h2 class="mt-2 text-xl font-semibold leading-snug tracking-tight text-ak-navy sm:text-2xl"><a class="materials-detail-card-link rounded-sm transition-colors hover:text-ak-brand focus-visible:underline" href="${escapeHtml(detailUrl)}">${escapeHtml(material.title)}</a></h2>${material.description ? `<p class="mt-2 max-w-2xl text-sm leading-6 text-ak-muted">${escapeHtml(material.description)}</p>` : ''}</div><div class="sm:pt-1"><a class="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ak-brand transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="${escapeHtml(detailUrl)}">Buka materi ${icon('arrow-right', 'size-4 shrink-0')}</a></div></li>`;
+
+                if (!filtered.length) {
+                    state.innerHTML = `<div class="ak-surface-elevated rounded-2xl border border-ak-line p-8 text-sm text-ak-muted">Tidak ada mata pelajaran yang cocok dengan pencarian Anda.</div>`;
+                    return;
+                }
+
+                const cards = filtered.map((subject, idx) => {
+                    const num = String(idx + 1).padStart(2, '0');
+                    const href = `${subjectDetailBase}/${encodeURIComponent(subject.id)}`;
+                    const pct = Math.min(100, Math.max(0, Number(subject.progress_percent || 0)));
+                    const nextMeeting = subject.next_meeting;
+                    const badges = [];
+                    if (subject.meetings_total > 0) badges.push(`${subject.meetings_total} pertemuan`);
+                    if (subject.materials_total > 0) badges.push(`${subject.materials_total} materi`);
+                    if (subject.assignments_total > 0) badges.push(`${subject.assignments_total} tugas/PR`);
+                    if (subject.evaluations_total > 0) badges.push(`${subject.evaluations_total} evaluasi`);
+                    if (subject.has_uts) badges.push('UTS');
+                    if (subject.has_uas) badges.push('UAS');
+
+                    return `<li>
+                        <a href="${href}" class="ak-surface-elevated group flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-ak-line bg-ak-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-ak-brand/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand">
+                            <div class="p-6">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="text-xs font-bold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">${num}${subject.code ? ` · ${esc(subject.code)}` : ''}</span>
+                                    <span class="rounded-lg bg-ak-brand-soft px-2.5 py-0.5 text-xs font-bold tabular-nums text-ak-brand">${pct}%</span>
+                                </div>
+
+                                <h3 class="mt-3 text-xl font-semibold leading-snug tracking-tight text-ak-navy transition-colors group-hover:text-ak-brand">${esc(subject.name)}</h3>
+
+                                <div class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-ak-brand-soft">
+                                    <div class="h-full rounded-full bg-ak-brand transition-all" style="width: ${pct}%"></div>
+                                </div>
+
+                                <div class="mt-4 flex flex-wrap gap-1.5">
+                                    ${badges.length
+                                        ? badges.map((b) => `<span class="rounded-md border border-ak-line bg-ak-paper/70 px-2 py-0.5 text-[11px] font-medium text-ak-ink">${esc(b)}</span>`).join('')
+                                        : '<span class="text-xs text-ak-muted">Siap diakses</span>'}
+                                </div>
+
+                                ${nextMeeting ? `<p class="mt-4 border-t border-ak-line/70 pt-3 text-xs text-ak-muted">Lanjut: <strong class="font-semibold text-ak-navy">Pertemuan ${String(nextMeeting.week_number).padStart(2, '0')} · ${esc(nextMeeting.title)}</strong></p>` : ''}
+                            </div>
+
+                            <div class="flex items-center justify-between border-t border-ak-line bg-ak-paper/45 px-6 py-3.5 text-xs font-semibold text-ak-brand">
+                                <span>Buka alur pertemuan</span>
+                                ${icon('arrow-right', 'size-4 shrink-0 transition-transform group-hover:translate-x-0.5')}
+                            </div>
+                        </a>
+                    </li>`;
                 }).join('');
-                state.innerHTML = `<ol class="divide-y divide-ak-line border-b border-ak-line">${rows}</ol>${currentPage < lastPage ? '<div class="mt-8 flex justify-center"><button class="inline-flex min-h-11 items-center rounded-lg border border-ak-line bg-ak-surface px-5 text-sm font-semibold text-ak-brand transition-colors hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" type="button" data-more>Muat materi berikutnya</button></div>' : ''}`;
+
+                state.innerHTML = `<ol class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">${cards}</ol>`;
             };
-            const loadPage = async (page = 1, append = false) => {
-                if (page === 1) {
-                    state.setAttribute('aria-busy', 'true');
-                    state.innerHTML = '<div class="border-b border-ak-line py-10 text-sm text-ak-muted"><span class="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-ak-line border-t-ak-brand motion-reduce:animate-none" aria-hidden="true"></span>Memuat materi pembelajaran…</div>';
+
+            const renderEvaluations = () => {
+                const query = (searchInput?.value || '').trim().toLowerCase();
+                const filtered = query
+                    ? allEvaluations.filter((ev) => `${ev.title} ${ev.subject?.name || ''}`.toLowerCase().includes(query))
+                    : allEvaluations;
+
+                if (!filtered.length) {
+                    state.innerHTML = `<div class="ak-surface-elevated rounded-2xl border border-ak-line p-8 text-sm text-ak-muted">Belum ada evaluasi atau tugas yang tersedia untuk kelas aktif Anda.</div>`;
+                    return;
                 }
+
+                const statusMap = {
+                    available: { label: 'Bisa dikerjakan', cls: 'bg-ak-brand-soft text-ak-brand' },
+                    in_progress: { label: 'Sedang dikerjakan', cls: 'bg-amber-50 text-amber-800' },
+                    submitted: { label: 'Terkirim', cls: 'bg-ak-teal-soft text-ak-teal-dark' },
+                    published: { label: 'Hasil terbit', cls: 'bg-ak-teal-soft text-ak-teal-dark' },
+                    upcoming: { label: 'Akan datang', cls: 'bg-ak-paper text-ak-muted' },
+                    closed: { label: 'Ditutup', cls: 'bg-rose-50 text-rose-700' },
+                };
+
+                const rows = filtered.map((ev, idx) => {
+                    const num = String(idx + 1).padStart(2, '0');
+                    const href = `${evaluationDetailBase}/${encodeURIComponent(ev.id)}`;
+                    const st = statusMap[ev.student_status || ev.status] || { label: 'Tersedia', cls: 'bg-ak-brand-soft text-ak-brand' };
+                    return `<li class="flex flex-wrap items-center justify-between gap-4 p-5 sm:px-6">
+                        <div class="flex min-w-0 items-start gap-4">
+                            <span class="pt-0.5 text-sm font-bold tabular-nums text-ak-teal-dark">${num}</span>
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold uppercase tracking-[0.08em] text-ak-muted">${esc(ev.subject?.name || 'Mata Pelajaran')}${ev.closes_at ? ` · Batas ${formatDate(ev.closes_at)}` : ''}</p>
+                                <a href="${href}" class="mt-1 block text-base font-semibold text-ak-navy hover:text-ak-brand">${esc(ev.title)}</a>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="rounded-lg px-2.5 py-1 text-xs font-semibold ${st.cls}">${esc(st.label)}</span>
+                            <a href="${href}" class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-ak-brand px-4 text-xs font-semibold text-white hover:bg-ak-brand-dark">
+                                <span>Buka</span>
+                                ${icon('arrow-right', 'size-3.5 shrink-0')}
+                            </a>
+                        </div>
+                    </li>`;
+                }).join('');
+
+                state.innerHTML = `<ol class="ak-surface-elevated divide-y divide-ak-line overflow-hidden rounded-2xl border border-ak-line bg-ak-surface">${rows}</ol>`;
+            };
+
+            const loadEvaluations = async () => {
+                state.setAttribute('aria-busy', 'true');
+                state.innerHTML = '<div class="ak-surface-elevated rounded-2xl border border-ak-line p-8 text-sm text-ak-muted">Memuat daftar evaluasi…</div>';
                 try {
-                    const body = await getJson(endpoint('{{ url('/api/student/materials') }}', { per_page: 15, subject_id: subjectSelect.value, page }));
-                    const pagination = body.data || {};
-                    const rows = Array.isArray(pagination.data) ? pagination.data : [];
-                    currentPage = Number(pagination.current_page || page);
-                    lastPage = Number(pagination.last_page || currentPage);
-                    loaded = append ? [...loaded, ...rows] : rows;
-                    renderCards();
+                    const res = await fetch(`${evaluationsEndpoint}?per_page=50`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json.message || 'Evaluasi belum dapat dimuat.');
+                    const data = json.data || {};
+                    allEvaluations = Array.isArray(data.data) ? data.data : (Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []));
+                    evaluationsLoaded = true;
+                    renderEvaluations();
                     state.setAttribute('aria-busy', 'false');
-                } catch (error) {
+                } catch (err) {
                     state.setAttribute('aria-busy', 'false');
-                    if (error.message.startsWith('Sesi Anda') || error.message.startsWith('Akun ini')) {
-                        loaded = [];
-                        state.innerHTML = `<section class="materials-error border-y border-red-200 py-10" role="alert"><span class="grid size-11 place-items-center rounded-lg bg-red-50 text-red-800">${icon('circle-alert')}</span><h2 class="mt-4 text-2xl font-semibold text-ak-navy">Akses materi terhenti</h2><p class="mt-2 text-sm leading-6 text-ak-muted">${escapeHtml(error.message)}</p>${error.message.startsWith('Sesi Anda') ? '<a class="mt-5 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark" href="{{ route('login') }}">Masuk kembali</a>' : ''}</section>`;
-                        return;
-                    }
-                    if (page > 1 && loaded.length) {
-                        state.insertAdjacentHTML('beforeend', `<p class="mt-5 border-y border-red-200 bg-red-50 px-5 py-4 text-sm text-red-900" role="alert">${escapeHtml(error.message)} <button class="ml-2 inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark" type="button" data-retry-more>Coba lagi</button></p>`);
-                    } else {
-                        state.innerHTML = `<section class="materials-error border-y border-red-200 py-10" role="alert"><span class="grid size-11 place-items-center rounded-lg bg-red-50 text-red-800">${icon('circle-alert')}</span><h2 class="mt-4 text-2xl font-semibold text-ak-navy">Materi belum dapat dimuat</h2><p class="mt-2 text-sm leading-6 text-ak-muted">${escapeHtml(error.message)}</p><div class="mt-5 flex flex-wrap gap-3"><button class="inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark" type="button" data-retry>Coba lagi</button>${error.message.startsWith('Sesi Anda') ? '<a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="{{ route('login') }}">Masuk kembali</a>' : ''}</div></section>`;
-                    }
+                    state.innerHTML = `<div class="ak-surface-elevated rounded-2xl border border-rose-200 p-6 text-sm text-rose-700">${esc(err.message)}</div>`;
                 }
             };
-            const loadClass = async () => {
+
+            const loadSubjects = async () => {
                 state.setAttribute('aria-busy', 'true');
                 try {
-                    const body = await getJson('{{ url('/api/student/my-class') }}');
-                    const classroom = body.data?.class;
-                    if (classroom) {
-                        classAvailable = true;
-                        className.textContent = `Kelas ${classroom.name}`;
-                        classMeta.textContent = `${classroom.school?.name || 'Sekolah belum tersedia'} · Tahun ajaran ${classroom.academic_year || 'Belum tersedia'}`;
-                        const subjects = Array.isArray(classroom.subjects) ? classroom.subjects : [];
-                        subjectSelect.innerHTML = '<option value="">Semua mata pelajaran</option>' + subjects.map((subject) => `<option value="${escapeHtml(subject.id)}">${escapeHtml(subject.name)}</option>`).join('');
-                        subjectSelect.disabled = subjects.length === 0;
-                    } else {
-                        classAvailable = false;
-                        className.textContent = 'Belum ada kelas aktif';
-                        classMeta.textContent = 'Materi akan tersedia setelah sekolah menetapkan kelas Anda.';
-                        subjectSelect.disabled = true;
+                    const res = await fetch(subjectsEndpoint, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json.message || 'Daftar mata pelajaran belum dapat dimuat.');
+
+                    subjectsPayload = json.data || {};
+                    allSubjects = Array.isArray(subjectsPayload.subjects) ? subjectsPayload.subjects : [];
+
+                    if (subjectsPayload.class) {
+                        classNameEl.textContent = `Materi & Evaluasi Kelas ${subjectsPayload.class.name}`;
+                        const semLabel = subjectsPayload.semester ? subjectsPayload.semester.name : `Tahun ajaran ${subjectsPayload.class.academic_year}`;
+                        kickerEl.textContent = `03.1 / ${semLabel}`;
+                        classMetaEl.textContent = `${allSubjects.length} mata pelajaran · klik mapel untuk melihat pertemuan sampai akhir semester, atau buka tab Evaluasi & Tugas.`;
                     }
-                    await loadPage();
+
+                    if (activeTab === 'subjects') {
+                        renderSubjects();
+                        state.setAttribute('aria-busy', 'false');
+                    } else {
+                        await loadEvaluations();
+                    }
+                } catch (err) {
                     state.setAttribute('aria-busy', 'false');
-                } catch (error) {
-                    state.setAttribute('aria-busy', 'false');
-                    state.innerHTML = `<section class="materials-error border-y border-red-200 py-10" role="alert"><span class="grid size-11 place-items-center rounded-lg bg-red-50 text-red-800">${icon('circle-alert')}</span><h2 class="mt-4 text-2xl font-semibold text-ak-navy">Materi belum dapat dimuat</h2><p class="mt-2 text-sm leading-6 text-ak-muted">${escapeHtml(error.message)}</p><div class="mt-5 flex flex-wrap gap-3"><button class="inline-flex min-h-11 items-center rounded-lg bg-ak-brand px-4 text-sm font-semibold text-white hover:bg-ak-brand-dark" type="button" data-retry>Coba lagi</button>${error.message.startsWith('Sesi Anda') ? '<a class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="{{ route('login') }}">Masuk kembali</a>' : ''}</div></section>`;
+                    state.innerHTML = `<div class="ak-surface-elevated rounded-2xl border border-rose-200 p-6 text-sm text-rose-700">${esc(err.message)}</div>`;
                 }
             };
-            subjectSelect.addEventListener('change', () => { loaded = []; currentPage = 1; loadPage(); });
-            state.addEventListener('click', (event) => {
-                if (event.target.closest('[data-more]')) loadPage(currentPage + 1, true);
-                if (event.target.closest('[data-retry-more]')) loadPage(currentPage + 1, true);
-                if (event.target.closest('[data-retry]')) loadClass();
+
+            tabButtons.forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    activeTab = btn.dataset.hubTab;
+                    syncTabs();
+                    if (activeTab === 'subjects') {
+                        renderSubjects();
+                    } else if (!evaluationsLoaded) {
+                        await loadEvaluations();
+                    } else {
+                        renderEvaluations();
+                    }
+                });
             });
-            loadClass();
+
+            searchInput?.addEventListener('input', () => {
+                if (activeTab === 'subjects') renderSubjects();
+                else renderEvaluations();
+            });
+
+            syncTabs();
+            loadSubjects();
         })();
         </script>
     </x-slot:bodyEnd>

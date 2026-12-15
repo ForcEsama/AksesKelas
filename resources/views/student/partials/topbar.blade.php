@@ -8,32 +8,35 @@
         ->implode('');
     $activeKey = $activePage ?? null;
     $navItems = [
-        ['key' => 'dashboard', 'label' => 'Beranda', 'route' => 'student.dashboard'],
-        ['key' => 'my-class', 'label' => 'Kelas Saya', 'route' => 'student.my-class'],
-        ['key' => 'materials', 'label' => 'Materi', 'route' => 'student.materials'],
-        ['key' => 'evaluations', 'label' => 'Evaluasi', 'route' => 'student.evaluations'],
-        ['key' => 'progress', 'label' => 'Progres', 'route' => 'student.progress'],
+        ['key' => 'dashboard', 'label' => 'Beranda', 'route' => 'student.dashboard', 'matches' => ['dashboard']],
+        ['key' => 'my-class', 'label' => 'Kelas Saya', 'route' => 'student.my-class', 'matches' => ['my-class']],
+        ['key' => 'materials', 'label' => 'Materi & Evaluasi', 'route' => 'student.materials', 'matches' => ['materials', 'evaluations']],
+        ['key' => 'progress', 'label' => 'Progres', 'route' => 'student.progress', 'matches' => ['progress']],
     ];
     $accountMenuItems = [
+        ['key' => 'learning-plan', 'label' => 'Rencana Belajar', 'icon' => 'calendar-days', 'route' => 'student.learning-plan'],
         ['key' => 'bookmarks', 'label' => 'Bookmark Materi', 'icon' => 'bookmark', 'route' => 'student.bookmarks'],
         ['key' => 'profile', 'label' => 'Profil Saya', 'icon' => 'user-round', 'route' => 'student.profile'],
         ['key' => 'accessibility-settings', 'label' => 'Pengaturan Aksesibilitas', 'icon' => 'accessibility', 'route' => 'student.accessibility-settings'],
     ];
-    $isAccountMenuActive = in_array($activeKey, ['bookmarks', 'profile', 'accessibility-settings'], true);
+    $isAccountMenuActive = in_array($activeKey, ['learning-plan', 'bookmarks', 'profile', 'accessibility-settings'], true);
 @endphp
 
-<header class="sticky top-0 z-30 border-b border-ak-line bg-ak-surface/95 backdrop-blur-sm">
+<header class="ak-nav-shell z-30" data-ak-navbar>
+    <div class="ak-nav-bar">
     <div class="mx-auto flex min-h-16 w-full max-w-7xl items-center gap-4 px-4 sm:px-7 lg:px-10">
         <a class="flex min-h-11 shrink-0 items-center rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('student.dashboard') }}" aria-label="AksesKelas, beranda siswa">
             <x-brand-logo />
         </a>
 
-        <nav class="ml-6 hidden items-center gap-1 lg:flex" aria-label="Menu siswa">
+        <nav class="relative ml-6 hidden items-center gap-1 lg:flex" aria-label="Menu siswa" data-ak-nav-track>
+            <span class="ak-nav-indicator" data-ak-nav-indicator aria-hidden="true"></span>
             @foreach ($navItems as $item)
+                @php $isNavActive = in_array($activeKey, $item['matches'], true); @endphp
                 <a
-                    class="flex min-h-11 items-center rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand {{ $activeKey === $item['key'] ? 'bg-ak-brand-soft/80 font-semibold text-ak-brand' : 'font-medium text-ak-ink hover:bg-ak-brand-soft/60 hover:text-ak-brand' }}"
+                    class="ak-nav-link flex min-h-11 items-center rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand {{ $isNavActive ? 'font-semibold text-ak-brand' : 'font-medium text-ak-ink hover:text-ak-brand' }}"
                     href="{{ route($item['route']) }}"
-                    @if ($activeKey === $item['key']) aria-current="page" @endif
+                    @if ($isNavActive) aria-current="page" @endif
                 >
                     {{ $item['label'] }}
                 </a>
@@ -114,6 +117,10 @@
                 </div>
             </div>
         </div>
+    </div>
+    <div class="ak-nav-progress-track" aria-hidden="true">
+        <span class="ak-nav-progress-fill" data-ak-nav-progress></span>
+    </div>
     </div>
 </header>
 
@@ -256,8 +263,24 @@
         }).join('')}</div>`;
     };
 
-    const loadNotifications = async () => {
+    const NOTIF_CACHE_KEY = 'ak_student_notifs_cache_v1';
+    const NOTIF_CACHE_TTL_MS = 45000;
+
+    const loadNotifications = async (force = false) => {
         if (!notifBody) return;
+        if (!force) {
+            try {
+                const raw = window.sessionStorage.getItem(NOTIF_CACHE_KEY);
+                if (raw) {
+                    const cached = JSON.parse(raw);
+                    if (cached && Date.now() - cached.ts < NOTIF_CACHE_TTL_MS && Array.isArray(cached.items)) {
+                        notifItems = cached.items;
+                        renderNotifications();
+                        return;
+                    }
+                }
+            } catch (_) {}
+        }
         try {
             const response = await fetch(listUrl, {
                 headers: { Accept: 'application/json' },
@@ -268,6 +291,9 @@
                 throw new Error(payload?.message || 'Gagal memuat notifikasi.');
             }
             notifItems = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+            try {
+                window.sessionStorage.setItem(NOTIF_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: notifItems }));
+            } catch (_) {}
             renderNotifications();
         } catch (error) {
             notifBody.innerHTML = `
@@ -281,6 +307,9 @@
     const markReadKeys = async (keys) => {
         if (!Array.isArray(keys) || keys.length === 0) return;
         notifItems = notifItems.map((item) => keys.includes(item.key) ? { ...item, is_read: true } : item);
+        try {
+            window.sessionStorage.setItem(NOTIF_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: notifItems }));
+        } catch (_) {}
         renderNotifications();
         try {
             await fetch(readUrl, {

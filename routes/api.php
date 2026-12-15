@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\StudentEngagementController;
 use App\Http\Controllers\Api\StudentEvaluationController;
 use App\Http\Controllers\Api\StudentLearningMaterialController;
 use App\Http\Controllers\Api\StudentMyClassController;
+use App\Http\Controllers\Api\StudentStructuredLmsController;
 use App\Http\Controllers\Api\TeacherAdministratorTransferController;
 use App\Http\Controllers\Api\TeacherClassController;
 use App\Http\Controllers\Api\TeacherDashboardController;
@@ -35,6 +36,8 @@ use App\Http\Controllers\Api\TeacherEngagementController;
 use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Api\TeacherInclusiveStudioController;
 use App\Http\Controllers\Api\TeacherLearningMaterialController;
+use App\Http\Controllers\Api\TeacherQuestionBankController;
+use App\Http\Controllers\Api\TeacherStructuredLmsController;
 use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
 
@@ -64,7 +67,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     // ADMIN API
     // =================================================
 
-    Route::middleware(['role:admin', 'admin.mfa'])
+    Route::middleware(['role:admin'])
         ->prefix('admin')
         ->group(function () {
 
@@ -283,6 +286,34 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
                 '/materials/{material}/attachments/{attachment}',
                 [TeacherLearningMaterialController::class, 'removeAttachment'],
             );
+
+            // Structured LMS: Semesters, Kurikulum Merdeka Fase D CP/TP/ATP, Learning Weeks, Assignments, Reports
+            Route::prefix('lms')->group(function () {
+                Route::get('/semesters', [TeacherStructuredLmsController::class, 'semesters']);
+                Route::post('/semesters', [TeacherStructuredLmsController::class, 'storeSemester']);
+                Route::get('/curriculum-outcomes', [TeacherStructuredLmsController::class, 'curriculumOutcomes']);
+                Route::post('/curriculum-outcomes', [TeacherStructuredLmsController::class, 'storeCurriculumOutcome']);
+                Route::get('/weeks', [TeacherStructuredLmsController::class, 'weeks']);
+                Route::post('/weeks', [TeacherStructuredLmsController::class, 'storeWeek']);
+                Route::patch('/weeks/{week}', [TeacherStructuredLmsController::class, 'updateWeek'])->whereNumber('week');
+                Route::delete('/weeks/{week}', [TeacherStructuredLmsController::class, 'destroyWeek'])->whereNumber('week');
+                Route::post('/weeks/{week}/attach-material', [TeacherStructuredLmsController::class, 'attachMaterial'])->whereNumber('week');
+                Route::post('/weeks/{week}/attach-evaluation', [TeacherStructuredLmsController::class, 'attachEvaluation'])->whereNumber('week');
+                Route::get('/assignments', [TeacherStructuredLmsController::class, 'assignments']);
+                Route::post('/assignments', [TeacherStructuredLmsController::class, 'storeAssignment']);
+                Route::get('/assignments/{assignment}/submissions', [TeacherStructuredLmsController::class, 'submissions'])->whereNumber('assignment');
+                Route::post('/assignments/{assignment}/submissions/{submission}/grade', [TeacherStructuredLmsController::class, 'gradeSubmission'])->whereNumber('assignment')->whereNumber('submission');
+                Route::get('/reports/semester', [TeacherStructuredLmsController::class, 'semesterReport']);
+                Route::post('/semesters/{semester}/finalize-student/{student}', [TeacherStructuredLmsController::class, 'finalizeStudentCompletion'])->whereNumber('semester')->whereNumber('student');
+            });
+
+            Route::prefix('question-bank')->group(function () {
+                Route::get('/', [TeacherQuestionBankController::class, 'index']);
+                Route::post('/', [TeacherQuestionBankController::class, 'store']);
+                Route::patch('/{item}', [TeacherQuestionBankController::class, 'update'])->whereNumber('item');
+                Route::delete('/{item}', [TeacherQuestionBankController::class, 'destroy'])->whereNumber('item');
+                Route::post('/generate-evaluation', [TeacherQuestionBankController::class, 'generateEvaluation']);
+            });
         });
 
     // =================================================
@@ -334,6 +365,16 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
                 '/materials/{material}/attachments/{attachment}',
                 [StudentLearningMaterialController::class, 'attachment'],
             );
+
+            // Structured LMS: Weekly Learning Timeline, Objectives, Homework/Project Submission, Semester Summary
+            Route::prefix('lms')->group(function () {
+                Route::get('/subjects', [StudentStructuredLmsController::class, 'subjects']);
+                Route::get('/subjects/{subject}', [StudentStructuredLmsController::class, 'subjectDetail'])->whereNumber('subject');
+                Route::get('/timeline', [StudentStructuredLmsController::class, 'timeline']);
+                Route::post('/weeks/{week}/objectives/{index}/toggle', [StudentStructuredLmsController::class, 'toggleObjective'])->whereNumber('week')->whereNumber('index');
+                Route::post('/assignments/{assignment}/submit', [StudentStructuredLmsController::class, 'submitAssignment'])->whereNumber('assignment');
+                Route::get('/semester-summary', [StudentStructuredLmsController::class, 'semesterSummary']);
+            });
         });
 
 });

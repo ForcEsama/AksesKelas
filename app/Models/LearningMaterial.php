@@ -16,6 +16,7 @@ class LearningMaterial extends Model
     public const STATUSES = ['draft', 'published', 'archived'];
 
     protected $fillable = [
+        'learning_week_id',
         'title',
         'description',
         'content_type',
@@ -38,6 +39,11 @@ class LearningMaterial extends Model
     public function classSubject(): BelongsTo
     {
         return $this->belongsTo(ClassSubject::class);
+    }
+
+    public function learningWeek(): BelongsTo
+    {
+        return $this->belongsTo(LearningWeek::class);
     }
 
     public function creator(): BelongsTo

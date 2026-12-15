@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'auth_session.dart';
 import 'app_icon.dart';
 import 'app_theme.dart';
+import 'editorial_canvas.dart';
 import 'app_theme_controller.dart';
 import 'splash_intro_screen.dart';
 import 'student_my_class_page.dart';
@@ -32,7 +33,7 @@ class _AdminMfaException implements Exception {
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8000/api',
+  defaultValue: 'http://192.168.18.31:8000/api',
 );
 
 abstract final class _LoginColors {
@@ -1373,19 +1374,58 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             .toList();
     final accessibilityState = StudentAccessibilityScope.maybeOf(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final schoolName =
+        dashboard?['student']?['school_name'] as String? ??
+        'Sekolah belum tersedia';
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor:
             Theme.of(context).appBarTheme.backgroundColor ??
             colorScheme.surface,
-        title: Text(
-          'AksesKelas',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            color: colorScheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: AksesKelasColors.lineOf(context),
           ),
+        ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AksesKelasColors.brandSoftOf(context),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AksesKelasColors.lineOf(context)),
+              ),
+              child: Image.asset(
+                'assets/images/logo/akseskelas-icon.png',
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => AppIcon(
+                  name: AppIconName.book,
+                  size: 16,
+                  color: AksesKelasColors.brandOf(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'AksesKelas',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.35,
+                color: AksesKelasColors.navyOf(context),
+              ),
+            ),
+          ],
         ),
         actions: [
           const ThemeToggleButton(),
@@ -1396,7 +1436,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                 : 'Notifikasi belum tersedia',
             icon: AppIcon(
               name: AppIconName.notifications,
-              color: colorScheme.primary,
+              color: AksesKelasColors.navyOf(context),
+              size: 20,
             ),
           ),
           IconButton(
@@ -1404,32 +1445,69 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             tooltip: 'Keluar',
             icon: AppIcon(
               name: AppIconName.logout,
-              color: AksesKelasColors.brandOf(context),
+              color: AksesKelasColors.mutedOf(context),
+              size: 20,
             ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: loadDashboard,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+      body: EditorialAnimatedCanvas(
+        child: RefreshIndicator(
+          onRefresh: loadDashboard,
+          child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
           children: [
+            Row(
+              children: [
+                Container(
+                  width: 18,
+                  height: 1.5,
+                  color: AksesKelasColors.tealDarkOf(context),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '01 / RUANG BELAJAR',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: AksesKelasColors.tealDarkOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             Text(
-              'Halo, $studentName 👋',
+              'Selamat datang,',
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AksesKelasColors.mutedOf(context),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              studentName,
+              style: TextStyle(
+                fontSize: 28,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.4,
+                height: 1.12,
+                letterSpacing: -0.65,
                 color: AksesKelasColors.navyOf(context),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
-              dashboard?['student']?['school_name'] as String? ??
-                  'Sekolah belum tersedia',
-              style: TextStyle(color: AksesKelasColors.mutedOf(context)),
+              schoolName,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AksesKelasColors.mutedOf(context),
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             if (!online)
               const _StatusStrip(
                 text: 'Mode offline · data terakhir mungkin belum diperbarui',
@@ -1446,69 +1524,110 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                 },
               ),
             if (loading)
-              const Padding(
-                padding: EdgeInsets.all(36),
-                child: Center(child: CircularProgressIndicator()),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 28,
+                ),
+                decoration: BoxDecoration(
+                  color: AksesKelasColors.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AksesKelasColors.lineOf(context)),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AksesKelasColors.brandOf(context),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Memuat ruang belajar Anda…',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AksesKelasColors.mutedOf(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             if (!loading && error != null)
               _ErrorCard(message: error!, onRetry: loadDashboard),
             if (!loading && error == null) ...[
-              _MobileClassCard(
-                classInfo: classInfo,
-                illustration: illustrationUri,
-                onTap: _openClass,
+              EditorialFadeSlide(
+                child: _MobileClassCard(
+                  classInfo: classInfo,
+                  illustration: illustrationUri,
+                  onTap: _openClass,
+                  onOpenMaterials: _openMaterials,
+                ),
               ),
-              const SizedBox(height: 20),
-              const _SectionTitle(title: 'Ringkasan Aktivitas'),
-              const SizedBox(height: 10),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: .78,
-                children: [
-                  _MetricTile(
+              const SizedBox(height: 26),
+              const _EditorialSectionHeader(
+                number: '02',
+                title: 'Ringkasan Aktivitas',
+              ),
+              const SizedBox(height: 12),
+              EditorialFadeSlide(
+                delayMs: 80,
+                child: _EditorialMetricGrid(
+                items: [
+                  _EditorialMetricItem(
                     icon: AppIconName.book,
-                    label: 'Materi',
+                    label: 'MATERI',
                     value: value(metrics['materials_total']),
-                    color: AksesKelasColors.brandOf(context),
+                    accent: AksesKelasColors.brandOf(context),
                     onTap: _openMaterials,
                   ),
-                  _MetricTile(
+                  _EditorialMetricItem(
                     icon: AppIconName.assignments,
-                    label: 'Tugas',
+                    label: 'TUGAS AKTIF',
                     value: value(metrics['active_tasks']),
-                    color: AksesKelasColors.navyOf(context),
+                    accent: AksesKelasColors.navyOf(context),
                     onTap: _openEvaluations,
                   ),
-                  _MetricTile(
+                  _EditorialMetricItem(
                     icon: AppIconName.shield,
-                    label: 'Evaluasi',
+                    label: 'EVALUASI',
                     value: value(metrics['evaluations_total']),
-                    color: AksesKelasColors.tealDarkOf(context),
+                    accent: AksesKelasColors.tealDarkOf(context),
                     onTap: _openEvaluations,
                   ),
-                  _MetricTile(
+                  _EditorialMetricItem(
                     icon: AppIconName.progress,
-                    label: 'Progres',
+                    label: 'PROGRES',
                     value: metrics['progress_percent'] == null
                         ? '—'
                         : '${metrics['progress_percent']}%',
-                    color: AksesKelasColors.brandOf(context),
+                    accent: AksesKelasColors.brandOf(context),
                     onTap: _openClass,
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-              _SectionTitle(
+              ),
+              const SizedBox(height: 26),
+              const _EditorialSectionHeader(
+                number: '03',
+                title: 'Progres Belajar',
+              ),
+              const SizedBox(height: 12),
+              _ProgressCard(metrics: metrics, value: value),
+              const SizedBox(height: 26),
+              _EditorialSectionHeader(
+                number: '04',
                 title: 'Tugas Mendatang',
                 trailing: upcomingTasks.isEmpty
-                    ? 'Belum tersedia'
+                    ? 'Kosong'
                     : '${upcomingTasks.length} aktif',
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               if (upcomingTasks.isEmpty)
                 const _EmptyCard(
                   icon: AppIconName.calendar,
@@ -1517,13 +1636,16 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               else
                 _DashboardListCard(
                   items: [
-                    for (final item in upcomingTasks)
+                    for (var i = 0; i < upcomingTasks.length; i++)
                       _DashboardItemRow(
+                        indexLabel: (i + 1).toString().padLeft(2, '0'),
                         eyebrow:
-                            (item['subject_name'] as String?) ??
+                            (upcomingTasks[i]['subject_name'] as String?) ??
                             'Mata pelajaran',
-                        title: (item['title'] as String?) ?? 'Evaluasi',
-                        badge: switch (item['status']) {
+                        title:
+                            (upcomingTasks[i]['title'] as String?) ??
+                            'Evaluasi',
+                        badge: switch (upcomingTasks[i]['status']) {
                           'in_progress' => 'Sedang dikerjakan',
                           'upcoming' => 'Akan datang',
                           _ => 'Bisa dikerjakan',
@@ -1532,57 +1654,55 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                       ),
                   ],
                 ),
-              const SizedBox(height: 22),
-              const _SectionTitle(title: 'Progres Belajar'),
-              const SizedBox(height: 8),
-              _ProgressCard(metrics: metrics, value: value),
-              const SizedBox(height: 22),
-              _SectionTitle(
+              const SizedBox(height: 26),
+              _EditorialSectionHeader(
+                number: '05',
                 title: 'Rekomendasi Belajar',
-                trailing: recommendations.isEmpty
-                    ? 'Lihat semua'
-                    : '${recommendations.length} materi · Lihat semua',
+                actionLabel: 'Lihat semua',
+                onAction: _openRecommendations,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               if (recommendations.isEmpty && recommendationsData == null)
                 const _EmptyCard(
                   icon: AppIconName.sparkles,
-                  text: 'Rekomendasi belum dapat dimuat. Tarik layar ke bawah untuk mencoba lagi.',
+                  text:
+                      'Rekomendasi belum dapat dimuat. Tarik layar ke bawah untuk mencoba lagi.',
                 )
               else if (recommendations.isEmpty)
                 const _EmptyCard(
                   icon: AppIconName.sparkles,
-                  text: 'Belum ada materi untuk disarankan pada kelas aktif Anda.',
+                  text:
+                      'Belum ada materi untuk disarankan pada kelas aktif Anda.',
                 )
               else
                 _DashboardListCard(
                   items: [
-                    for (final item in recommendations)
+                    for (var i = 0; i < recommendations.length; i++)
                       _DashboardItemRow(
+                        indexLabel: (i + 1).toString().padLeft(2, '0'),
                         eyebrow:
-                            (item['subject_name'] as String?) ??
+                            (recommendations[i]['subject_name'] as String?) ??
                             'Mata pelajaran',
-                        title: (item['title'] as String?) ?? 'Materi',
+                        title:
+                            (recommendations[i]['title'] as String?) ??
+                            'Materi',
                         badge:
-                            (item['reason'] as String?) ?? 'Materi kelas aktif',
-                        onTap: () => _openMaterial(item, classInfo),
+                            (recommendations[i]['reason'] as String?) ??
+                            'Materi kelas aktif',
+                        onTap: () =>
+                            _openMaterial(recommendations[i], classInfo),
                       ),
                   ],
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _openRecommendations,
-                  icon: const AppIcon(name: AppIconName.arrowRight),
-                  label: const Text('Buka semua rekomendasi'),
-                ),
-              ),
-              const SizedBox(height: 22),
-              _SectionTitle(
+              const SizedBox(height: 26),
+              _EditorialSectionHeader(
+                number: '06',
                 title: 'Aktivitas Terbaru',
-                trailing: recentActivities.isEmpty ? 'Belum tersedia' : null,
+                trailing: recentActivities.isEmpty
+                    ? 'Belum ada'
+                    : '${recentActivities.length} catatan',
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               if (recentActivities.isEmpty)
                 const _EmptyCard(
                   icon: AppIconName.history,
@@ -1591,18 +1711,24 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               else
                 _DashboardListCard(
                   items: [
-                    for (final item in recentActivities)
+                    for (var i = 0; i < recentActivities.length; i++)
                       _DashboardItemRow(
+                        indexLabel: (i + 1).toString().padLeft(2, '0'),
                         eyebrow:
-                            (item['subject_name'] as String?) ??
+                            (recentActivities[i]['subject_name'] as String?) ??
                             'Mata pelajaran',
-                        title: (item['title'] as String?) ?? 'Aktivitas',
-                        badge: (item['status_label'] as String?) ?? 'Tercatat',
+                        title:
+                            (recentActivities[i]['title'] as String?) ??
+                            'Aktivitas',
+                        badge:
+                            (recentActivities[i]['status_label'] as String?) ??
+                            'Tercatat',
                       ),
                   ],
                 ),
             ],
           ],
+        ),
         ),
       ),
       bottomNavigationBar:
@@ -1625,201 +1751,531 @@ class _MobileClassCard extends StatelessWidget {
     required this.classInfo,
     required this.illustration,
     this.onTap,
+    this.onOpenMaterials,
   });
+
   final Map<String, dynamic>? classInfo;
   final Uri illustration;
   final VoidCallback? onTap;
+  final VoidCallback? onOpenMaterials;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        height: 154,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AksesKelasColors.navy, AksesKelasColors.brandDark],
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.network(
-              illustration.toString(),
-              fit: BoxFit.cover,
-              alignment: Alignment.centerRight,
-              errorBuilder: (context, error, stackTrace) => const SizedBox(),
-            ),
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0xf0172554),
-                    Color(0xc8173da8),
-                    Colors.transparent,
-                  ],
-                  stops: [0, .54, 1],
+  Widget build(BuildContext context) {
+    final isDark = AksesKelasColors.isDark(context);
+    final surface = AksesKelasColors.surfaceOf(context);
+    final paper = AksesKelasColors.paperOf(context);
+    final line = AksesKelasColors.lineOf(context);
+    final navy = AksesKelasColors.navyOf(context);
+    final muted = AksesKelasColors.mutedOf(context);
+    final brandSolid = AksesKelasColors.brandSolidOf(context);
+    final tealDark = AksesKelasColors.tealDarkOf(context);
+    final tealSoft = AksesKelasColors.tealSoftOf(context);
+    final className = classInfo?['name'] as String? ?? 'Belum ada kelas aktif';
+    final academicYear =
+        classInfo?['academic_year'] as String? ?? 'Belum tersedia';
+    final homeroom =
+        (classInfo?['homeroom_teacher'] as String?) ?? 'Belum tersedia';
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: AksesKelasColors.navy.withValues(alpha: 0.06),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
                 ),
-              ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'KELAS AKTIF',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.15,
+                        color: tealDark,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (classInfo != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tealSoft,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: tealDark,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Aktif',
+                              style: TextStyle(
+                                color: tealDark,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            className,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              height: 1.1,
+                              letterSpacing: -0.55,
+                              color: navy,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Tahun ajaran $academicYear',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      width: 78,
+                      height: 78,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: paper,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: line),
+                      ),
+                      child: Image.network(
+                        illustration.toString(),
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Center(
+                          child: AppIcon(
+                            name: AppIconName.graduationCap,
+                            size: 28,
+                            color: AksesKelasColors.brandOf(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: onTap,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brandSolid,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Lihat kelas',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 6),
+                            AppIcon(
+                              name: AppIconName.arrowRight,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onOpenMaterials ?? onTap,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: navy,
+                          side: BorderSide(color: line),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'Buka materi',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: paper.withValues(alpha: isDark ? 0.55 : 0.65),
+              border: Border(top: BorderSide(color: line)),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
                 children: [
-                  const Text(
-                    'KELAS AKTIF',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Wali kelas',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            homeroom,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: navy,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    classInfo?['name'] as String? ?? 'Belum ada kelas aktif',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
+                  VerticalDivider(width: 1, thickness: 1, color: line),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tahun ajaran',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            academicYear,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: navy,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    classInfo?['academic_year'] as String? ??
-                        'Tahun ajaran belum tersedia',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                  Text(
-                    'Wali kelas: ${classInfo?['homeroom_teacher'] ?? 'Belum tersedia'}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            if (classInfo != null)
-              const Positioned(right: 12, top: 12, child: _ActivePill()),
-          ],
-        ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _ActivePill extends StatelessWidget {
-  const _ActivePill();
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: const Color(0xffb7f5cf),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: const Text(
-      'Aktif',
-      style: TextStyle(
-        color: Color(0xff146b3b),
-        fontWeight: FontWeight.w800,
-        fontSize: 11,
-      ),
-    ),
-  );
-}
+class _EditorialSectionHeader extends StatelessWidget {
+  const _EditorialSectionHeader({
+    required this.number,
+    required this.title,
+    this.trailing,
+    this.actionLabel,
+    this.onAction,
+  });
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.trailing});
+  final String number;
   final String title;
   final String? trailing;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Text(
+  Widget build(BuildContext context) {
+    final tealDark = AksesKelasColors.tealDarkOf(context);
+    final navy = AksesKelasColors.navyOf(context);
+    final muted = AksesKelasColors.mutedOf(context);
+    final brand = AksesKelasColors.brandOf(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(width: 14, height: 1.5, color: tealDark),
+            const SizedBox(width: 7),
+            Text(
+              number,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.1,
+                color: tealDark,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const Spacer(),
+            if (actionLabel != null && onAction != null)
+              InkWell(
+                onTap: onAction,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        actionLabel!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: brand,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      AppIcon(
+                        name: AppIconName.arrowRight,
+                        size: 14,
+                        color: brand,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (trailing != null)
+              Text(
+                trailing!,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Text(
           title,
           style: TextStyle(
-            color: AksesKelasColors.navyOf(context),
+            fontSize: 18,
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.25,
-            fontSize: 16,
+            letterSpacing: -0.35,
+            color: navy,
           ),
         ),
-      ),
-      if (trailing != null)
-        Text(
-          trailing!,
-          style: TextStyle(
-            color: AksesKelasColors.mutedOf(context),
-            fontWeight: FontWeight.w600,
-            fontSize: 11,
-          ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
+class _EditorialMetricItem {
+  const _EditorialMetricItem({
     required this.icon,
     required this.label,
     required this.value,
-    required this.color,
+    required this.accent,
     this.onTap,
   });
+
   final AppIconName icon;
   final String label;
   final String value;
-  final Color color;
+  final Color accent;
   final VoidCallback? onTap;
+}
+
+class _EditorialMetricGrid extends StatelessWidget {
+  const _EditorialMetricGrid({required this.items});
+
+  final List<_EditorialMetricItem> items;
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: AksesKelasColors.surfaceOf(context),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: AksesKelasColors.lineOf(context)),
-    ),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
+  Widget build(BuildContext context) {
+    final surface = AksesKelasColors.surfaceOf(context);
+    final line = AksesKelasColors.lineOf(context);
+
+    Widget buildCell(_EditorialMetricItem item) => Expanded(
+      child: InkWell(
+        onTap: item.onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: AksesKelasColors.mutedOf(context),
+                      ),
+                    ),
+                  ),
+                  AppIcon(name: item.icon, size: 16, color: item.accent),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        height: 1.05,
+                        letterSpacing: -0.5,
+                        color: AksesKelasColors.navyOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  AppIcon(
+                    name: AppIconName.arrowRight,
+                    size: 14,
+                    color: AksesKelasColors.mutedOf(context),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Material(
+        color: Colors.transparent,
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AppIcon(name: icon, color: color, size: 21),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AksesKelasColors.navyOf(context),
+            IntrinsicHeight(
+              child: Row(
+                children: [
+                  buildCell(items[0]),
+                  VerticalDivider(width: 1, thickness: 1, color: line),
+                  buildCell(items[1]),
+                ],
               ),
             ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                color: AksesKelasColors.mutedOf(context),
-                fontWeight: FontWeight.w500,
+            Divider(height: 1, thickness: 1, color: line),
+            IntrinsicHeight(
+              child: Row(
+                children: [
+                  buildCell(items[2]),
+                  VerticalDivider(width: 1, thickness: 1, color: line),
+                  buildCell(items[3]),
+                ],
               ),
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _DashboardListCard extends StatelessWidget {
@@ -1827,31 +2283,41 @@ class _DashboardListCard extends StatelessWidget {
   final List<_DashboardItemRow> items;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: AksesKelasColors.surfaceOf(context),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AksesKelasColors.lineOf(context)),
-    ),
-    child: Column(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          items[i],
-          if (i < items.length - 1) const Divider(height: 1),
-        ],
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final line = AksesKelasColors.lineOf(context);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AksesKelasColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              items[i],
+              if (i < items.length - 1)
+                Divider(height: 1, thickness: 1, color: line),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _DashboardItemRow extends StatelessWidget {
   const _DashboardItemRow({
+    required this.indexLabel,
     required this.eyebrow,
     required this.title,
     required this.badge,
     this.onTap,
   });
 
+  final String indexLabel;
   final String eyebrow;
   final String title;
   final String badge;
@@ -1861,10 +2327,23 @@ class _DashboardItemRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(
+              indexLabel,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AksesKelasColors.tealDarkOf(context),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1876,8 +2355,8 @@ class _DashboardItemRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: AksesKelasColors.tealDarkOf(context),
+                    letterSpacing: 0.8,
+                    color: AksesKelasColors.mutedOf(context),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1886,30 +2365,47 @@ class _DashboardItemRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
+                    height: 1.3,
                     color: AksesKelasColors.navyOf(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AksesKelasColors.brandSoftOf(context),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AksesKelasColors.brandOf(context),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AksesKelasColors.brandSoftOf(context),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Text(
-              badge,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: AksesKelasColors.brandOf(context),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AppIcon(
+                name: AppIconName.arrowRight,
+                size: 16,
+                color: AksesKelasColors.mutedOf(context),
               ),
             ),
-          ),
+          ],
         ],
       ),
     ),
@@ -1920,113 +2416,128 @@ class _ProgressCard extends StatelessWidget {
   const _ProgressCard({required this.metrics, required this.value});
   final Map<String, dynamic> metrics;
   final String Function(dynamic) value;
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AksesKelasColors.surfaceOf(context),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AksesKelasColors.lineOf(context)),
-    ),
-    child: Column(
-      children: [
-        Row(
+  Widget build(BuildContext context) {
+    final rawPercent = metrics['progress_percent'];
+    final ratio = rawPercent is num
+        ? (rawPercent.toDouble() / 100).clamp(0.0, 1.0)
+        : 0.0;
+    final percentText = rawPercent == null ? '—' : '$rawPercent%';
+    final line = AksesKelasColors.lineOf(context);
+    final navy = AksesKelasColors.navyOf(context);
+    final muted = AksesKelasColors.mutedOf(context);
+
+    Widget statColumn(String label, String statValue) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 84,
-              height: 84,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircularProgressIndicator(
-                    value: metrics['progress_percent'] == null
-                        ? 0
-                        : (metrics['progress_percent'] as num) / 100,
-                    strokeWidth: 8,
-                    backgroundColor: AksesKelasColors.brandSoftOf(context),
-                    color: AksesKelasColors.brandOf(context),
-                  ),
-                  Text(
-                    metrics['progress_percent'] == null
-                        ? '—'
-                        : '${metrics['progress_percent']}%',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AksesKelasColors.navyOf(context),
-                    ),
-                  ),
-                ],
+            Text(
+              statValue,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: navy,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                children: [
-                  _ProgressLine(
-                    label: 'Materi tersedia',
-                    value: value(metrics['materials_total']),
-                    color: AksesKelasColors.brandOf(context),
-                  ),
-                  _ProgressLine(
-                    label: 'Tugas selesai',
-                    value: value(metrics['tasks_completed']),
-                    color: AksesKelasColors.tealDarkOf(context),
-                  ),
-                  _ProgressLine(
-                    label: 'Evaluasi selesai',
-                    value: value(metrics['evaluations_completed']),
-                    color: AksesKelasColors.navyOf(context),
-                  ),
-                ],
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.25,
+                fontWeight: FontWeight.w500,
+                color: muted,
               ),
             ),
           ],
         ),
-      ],
-    ),
-  );
-}
+      ),
+    );
 
-class _ProgressLine extends StatelessWidget {
-  const _ProgressLine({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-  final String label;
-  final String value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: AksesKelasColors.inkOf(context),
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AksesKelasColors.surfaceOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      percentText,
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.8,
+                        color: navy,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Penyelesaian kelas',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 8,
+                    backgroundColor: AksesKelasColors.brandSoftOf(context),
+                    color: AksesKelasColors.brandSolidOf(context),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 11,
-            color: AksesKelasColors.navyOf(context),
+          Divider(height: 1, thickness: 1, color: line),
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                statColumn('Materi tersedia', value(metrics['materials_total'])),
+                VerticalDivider(width: 1, thickness: 1, color: line),
+                statColumn('Tugas selesai', value(metrics['tasks_completed'])),
+                VerticalDivider(width: 1, thickness: 1, color: line),
+                statColumn(
+                  'Evaluasi selesai',
+                  value(metrics['evaluations_completed']),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _EmptyCard extends StatelessWidget {
@@ -2036,22 +2547,37 @@ class _EmptyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     decoration: BoxDecoration(
       color: AksesKelasColors.surfaceOf(context),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       border: Border.all(color: AksesKelasColors.lineOf(context)),
     ),
     child: Row(
       children: [
-        AppIcon(name: icon, color: AksesKelasColors.brandOf(context)),
-        const SizedBox(width: 10),
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AksesKelasColors.brandSoftOf(context),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Center(
+            child: AppIcon(
+              name: icon,
+              size: 17,
+              color: AksesKelasColors.brandOf(context),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             text,
             style: TextStyle(
               color: AksesKelasColors.mutedOf(context),
-              fontSize: 12,
+              fontSize: 12.5,
+              height: 1.45,
             ),
           ),
         ),
@@ -2065,26 +2591,57 @@ class _ErrorCard extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          const AppIcon(
-            name: AppIconName.cloudOff,
-            color: Color(0xffd54c52),
-            size: 36,
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: AksesKelasColors.surfaceOf(context),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AksesKelasColors.errorBorderOf(context)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AksesKelasColors.errorSurfaceOf(context),
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const AppIcon(name: AppIconName.refresh),
-            label: const Text('Coba lagi'),
+          child: Center(
+            child: AppIcon(
+              name: AppIconName.cloudOff,
+              color: AksesKelasColors.errorTextOf(context),
+              size: 20,
+            ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Dashboard belum dapat dimuat',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AksesKelasColors.navyOf(context),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          message,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: AksesKelasColors.mutedOf(context),
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: onRetry,
+          icon: const AppIcon(name: AppIconName.refresh, size: 16),
+          label: const Text('Coba lagi'),
+        ),
+      ],
     ),
   );
 }

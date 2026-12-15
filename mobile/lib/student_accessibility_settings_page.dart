@@ -27,6 +27,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
     this.client,
     this.sharedState,
     this.onEvaluations,
+    this.bottomBar,
     super.key,
   });
 
@@ -41,6 +42,7 @@ class StudentAccessibilitySettingsPage extends StatefulWidget {
   final http.Client? client;
   final StudentAccessibilityState? sharedState;
   final VoidCallback? onEvaluations;
+  final Widget? bottomBar;
 
   @override
   State<StudentAccessibilitySettingsPage> createState() =>
@@ -798,6 +800,7 @@ class _StudentAccessibilitySettingsPageState
                       ],
                     ),
                   ),
+                  widget.bottomBar ??
                   StudentNavigationBar(
                     selectedSection: StudentNavigationSection.accessibility,
                     onHome: widget.onHome,

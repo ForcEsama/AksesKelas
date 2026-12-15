@@ -33,10 +33,10 @@
         @vite($viteEntries)
     @endif
 </head>
-<body class="ak-bg-canvas font-sans text-ak-ink" @include('student.partials.accessibility-attributes', $accessibilityAttrsParams)>
+<body class="bg-ak-paper font-sans text-ak-ink" @include('student.partials.accessibility-attributes', $accessibilityAttrsParams)>
 @include('components.lucide-sprite')
 <x-web-intro />
-<div class="ak-bg-canvas min-h-screen">
+<div class="ak-bg-halftone min-h-screen">
     <a class="sr-only rounded-md bg-ak-surface px-4 py-3 text-sm font-semibold text-ak-brand focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:border focus:border-ak-brand" href="#page-content">Lewati ke konten utama</a>
     @include('student.partials.topbar', $topbarParams)
     <main class="min-w-0 pb-24 lg:pb-16" id="main-content">

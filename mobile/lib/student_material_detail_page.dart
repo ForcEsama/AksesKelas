@@ -12,14 +12,15 @@ import 'package:url_launcher/url_launcher.dart';
 import 'accessibility_preferences.dart';
 import 'app_icon.dart';
 import 'app_theme.dart';
+import 'student_api_cache.dart';
 import 'student_material_editorial.dart';
 import 'student_material_video.dart';
 import 'student_navigation_bar.dart';
 import 'student_accessibility_state.dart';
+import 'student_offline_store.dart';
 
 const _mediumBlue = AksesKelasColors.brand;
 const _darkBlue = AksesKelasColors.navy;
-const _surface = AksesKelasColors.surface;
 
 enum _FailureKind {
   unauthorized,
@@ -49,6 +50,10 @@ class StudentMaterialDetailPage extends StatefulWidget {
     required this.onHome,
     required this.onClass,
     required this.onMaterials,
+    this.onProgress,
+    this.onBookmarks,
+    this.onNotifications,
+    this.onProfile,
     this.onLogout,
     this.onAccessibility,
     this.onEvaluations,
@@ -65,6 +70,10 @@ class StudentMaterialDetailPage extends StatefulWidget {
   final VoidCallback onHome;
   final VoidCallback onClass;
   final VoidCallback onMaterials;
+  final VoidCallback? onProgress;
+  final VoidCallback? onBookmarks;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onProfile;
   final Future<void> Function()? onLogout;
   final VoidCallback? onAccessibility;
   final VoidCallback? onEvaluations;
@@ -98,6 +107,8 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
   _MaterialLearningMode _activeMode = _MaterialLearningMode.standard;
   bool _bookmarked = false;
   bool _completed = false;
+  bool _savedOffline = false;
+  bool _loadedFromOffline = false;
   _DetailFailure? _failure;
   bool _loading = true;
   int _detailRequestVersion = 0;
@@ -265,6 +276,26 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
           ? material['is_bookmarked'] as bool
           : await _readBookmarkState(bookmarkId);
       final isCompleted = material['is_completed'] == true;
+      final savedOffline = await StudentOfflineStore.isSaved(
+        widget.token,
+        bookmarkId,
+      );
+      if (savedOffline) {
+        unawaited(
+          StudentOfflineStore.saveMaterial(widget.token, bookmarkId, material),
+        );
+      }
+      final rawUrl = widget.detailEndpoint.toString();
+      final apiCut = rawUrl.indexOf('/student/materials/');
+      if (apiCut > 0) {
+        unawaited(
+          StudentOfflineStore.flushQueue(
+            token: widget.token,
+            client: _client,
+            apiRoot: rawUrl.substring(0, apiCut),
+          ),
+        );
+      }
       if (!mounted || requestVersion != _detailRequestVersion) return;
 
       setState(() {
@@ -273,6 +304,8 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         _activeMode = initialMode;
         _bookmarked = isBookmarked;
         _completed = isCompleted;
+        _savedOffline = savedOffline;
+        _loadedFromOffline = false;
         _loading = false;
       });
     } on _SessionHandled {
@@ -283,6 +316,35 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         });
       }
     } on _DetailFailure catch (failure) {
+      if (failure.kind == _FailureKind.network) {
+        final fallbackId = widget.detailEndpoint.pathSegments.isNotEmpty
+            ? widget.detailEndpoint.pathSegments.last
+            : widget.detailEndpoint.path;
+        final offlineMat = await StudentOfflineStore.getMaterial(
+          widget.token,
+          fallbackId,
+        );
+        if (offlineMat != null &&
+            mounted &&
+            requestVersion == _detailRequestVersion) {
+          final parsedBody =
+              (offlineMat['content_type']?.toString() ?? '') == 'text'
+              ? ParsedMaterialBody.parse(offlineMat['body']?.toString())
+              : null;
+          setState(() {
+            _material = offlineMat;
+            _parsedBody = parsedBody;
+            _activeMode = _MaterialLearningMode.standard;
+            _bookmarked = offlineMat['is_bookmarked'] == true;
+            _completed = offlineMat['is_completed'] == true;
+            _savedOffline = true;
+            _loadedFromOffline = true;
+            _failure = null;
+            _loading = false;
+          });
+          return;
+        }
+      }
       if (mounted && requestVersion == _detailRequestVersion) {
         setState(() {
           _failure = failure;
@@ -504,10 +566,62 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
         final serverValue = body['data']?['is_completed'] == true;
+        StudentApiCache.invalidateMatching(widget.token, '/student/lms/');
+        StudentApiCache.invalidateMatching(widget.token, '/student/progress');
         if (mounted) setState(() => _completed = serverValue);
       }
     } catch (_) {
-      if (mounted) setState(() => _completed = !nextValue);
+      final matId = _material?['id'];
+      if (matId != null) {
+        await StudentOfflineStore.enqueueAction(
+          widget.token,
+          path: '/student/materials/$matId/progress',
+          payload: {'is_completed': nextValue},
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Status selesai disimpan ke antrean sinkronisasi offline.',
+                ),
+              ),
+            );
+        }
+      } else if (mounted) {
+        setState(() => _completed = !nextValue);
+      }
+    }
+  }
+
+  Future<void> _toggleSaveOffline() async {
+    final material = _material;
+    if (material == null) return;
+    final idKey = material['id']?.toString() ?? widget.detailEndpoint.path;
+    if (_savedOffline) {
+      await StudentOfflineStore.removeMaterial(widget.token, idKey);
+      if (!mounted) return;
+      setState(() {
+        _savedOffline = false;
+        _loadedFromOffline = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Materi dihapus dari simpanan offline.')),
+        );
+    } else {
+      await StudentOfflineStore.saveMaterial(widget.token, idKey, material);
+      if (!mounted) return;
+      setState(() => _savedOffline = true);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Materi tersimpan untuk dibaca offline.'),
+          ),
+        );
     }
   }
 
@@ -1514,17 +1628,32 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _surface,
+    backgroundColor: AksesKelasColors.surfaceOf(context),
     appBar: AppBar(
       title: const Text('Detail Materi'),
-      backgroundColor: Colors.white,
-      foregroundColor: _darkBlue,
+      backgroundColor: AksesKelasColors.surfaceOf(context),
+      foregroundColor: AksesKelasColors.navyOf(context),
       elevation: 0,
       leading: IconButton(
         tooltip: 'Kembali ke daftar materi',
         icon: const AppIcon(name: AppIconName.arrowLeft),
         onPressed: () => Navigator.maybePop(context),
       ),
+      actions: [
+        if (_material != null)
+          IconButton(
+            tooltip: _savedOffline
+                ? 'Tersimpan offline (ketuk untuk hapus)'
+                : 'Simpan materi untuk dibaca offline',
+            onPressed: _toggleSaveOffline,
+            icon: AppIcon(
+              name: _savedOffline ? AppIconName.check : AppIconName.arrowDown,
+              color: _savedOffline
+                  ? AksesKelasColors.successOf(context)
+                  : AksesKelasColors.brandOf(context),
+            ),
+          ),
+      ],
     ),
     body: _loading
         ? const Center(child: CircularProgressIndicator(color: _mediumBlue))
@@ -1540,7 +1669,37 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
-              children: [_renderMaterial(_material!)],
+              children: [
+                if (_loadedFromOffline)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    color: AksesKelasColors.warningSoftOf(context),
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          name: AppIconName.cloudOff,
+                          size: 16,
+                          color: AksesKelasColors.warningOf(context),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Mode Offline · Menampilkan salinan materi tersimpan di perangkat.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AksesKelasColors.warningOf(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                _renderMaterial(_material!),
+              ],
             ),
           ),
     bottomNavigationBar: StudentNavigationBar(
@@ -1548,6 +1707,10 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
       onHome: widget.onHome,
       onClass: widget.onClass,
       onMaterials: widget.onMaterials,
+      onProgress: widget.onProgress,
+      onBookmarks: widget.onBookmarks,
+      onNotifications: widget.onNotifications,
+      onProfile: widget.onProfile,
       onAccessibility: widget.onAccessibility,
       onEvaluations: widget.onEvaluations,
       onLogout: widget.onLogout,

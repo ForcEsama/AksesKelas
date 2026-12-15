@@ -201,7 +201,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      expect(find.text('Halo, Sinta 👋'), findsOneWidget);
+      expect(find.text('Sinta'), findsOneWidget);
     });
   });
 }

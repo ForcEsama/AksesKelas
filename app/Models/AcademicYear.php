@@ -41,4 +41,9 @@ class AcademicYear extends Model
     {
         return $this->hasMany(ClassMember::class);
     }
+
+    public function semesters(): HasMany
+    {
+        return $this->hasMany(Semester::class)->orderBy('term_number');
+    }
 }

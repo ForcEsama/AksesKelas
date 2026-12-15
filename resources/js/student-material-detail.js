@@ -65,7 +65,12 @@ if (!detailRoot) return;
         (url) => `<a class="font-medium text-ak-brand underline decoration-ak-brand/40 underline-offset-4 hover:text-ak-brand-dark" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`
     );
 
-    const formatInlineText = (rawLine) => linkifyUrls(formatMathHtml(escapeHtml(rawLine)));
+    const formatBoldHtml = (html) => String(html ?? '').replace(
+        /\*\*([^*\n]+)\*\*/g,
+        '<strong class="font-semibold text-ak-navy">$1</strong>'
+    );
+
+    const formatInlineText = (rawLine) => formatBoldHtml(linkifyUrls(formatMathHtml(escapeHtml(rawLine))));
 
     const formatLabeledLine = (rawLine) => {
         const match = rawLine.match(/^([^:\n]{2,56}):\s+(.+)$/);
@@ -92,6 +97,13 @@ if (!detailRoot) return;
 
             while (i < lines.length) {
                 const line = lines[i];
+
+                const mdHeadingMatch = line.match(/^#{2,4}\s+(.+)$/);
+                if (mdHeadingMatch) {
+                    parts.push(`<h3 class="mt-7 mb-2.5 text-lg font-semibold tracking-tight text-ak-navy first:mt-0 sm:text-xl">${formatInlineText(mdHeadingMatch[1].trim())}</h3>`);
+                    i += 1;
+                    continue;
+                }
 
                 if (line.startsWith('- ')) {
                     const items = [];
@@ -327,12 +339,12 @@ if (!detailRoot) return;
         }
 
         const embed = video.youtubeId
-            ? `<div class="overflow-hidden border border-ak-line bg-black"><iframe class="aspect-video w-full" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeId)}?rel=0" title="Video pembelajaran: ${escapeHtml(video.title)}" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
+            ? `<div class="overflow-hidden rounded-xl border border-ak-line bg-black shadow-sm"><iframe class="aspect-video w-full" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtubeId)}?rel=0" title="Video pembelajaran: ${escapeHtml(video.title)}" width="1280" height="720" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
             : '';
 
         return `<div class="min-w-0 space-y-5">` +
             embed +
-            `<div class="border border-ak-line bg-ak-paper p-5 sm:p-6">` +
+            `<div class="rounded-xl border border-ak-line bg-ak-paper/80 p-5 sm:p-6">` +
             `<p class="text-xs font-semibold uppercase tracking-[0.1em] text-ak-teal-dark">Sumber video terverifikasi · ${escapeHtml(video.provider)}</p>` +
             `<h3 class="mt-2 text-lg font-semibold leading-snug text-ak-navy sm:text-xl">${escapeHtml(video.title)}</h3>` +
             (video.relevance ? `<p class="mt-2 max-w-[65ch] text-sm leading-6 text-ak-ink">${escapeHtml(video.relevance)}</p>` : '') +
@@ -345,39 +357,96 @@ if (!detailRoot) return;
             `</div></div>`;
     }
 
-    function editorialRow(num, label, heading, innerHtml, extraAttrs = '') {
-        return `<section class="grid gap-5 border-b border-ak-line py-9 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12" ${extraAttrs}><div class="min-w-0"><p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">${num} / ${label}</p><h2 class="mt-2 text-xl font-semibold tracking-tight text-ak-navy">${heading}</h2></div><div class="min-w-0">${innerHtml}</div></section>`;
+    function editorialRow(num, label, heading, innerHtml, extraAttrs = '', id = '') {
+        const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
+        return `<section${idAttr} class="scroll-mt-28 grid gap-5 border-b border-ak-line py-9 last:border-b-0 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12" ${extraAttrs}><div class="min-w-0 lg:sticky lg:top-24"><p class="text-xs font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark">${num} / ${label}</p><h2 class="mt-2 text-xl font-semibold tracking-tight text-ak-navy">${heading}</h2></div><div class="min-w-0">${innerHtml}</div></section>`;
+    }
+
+    function renderMetadataGrid(raw) {
+        const rows = [];
+        let note = '';
+        String(raw ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).forEach((line) => {
+            const idx = line.indexOf(':');
+            if (idx === -1) return;
+            const key = line.slice(0, idx).trim();
+            const val = line.slice(idx + 1).trim();
+            if (!key || !val) return;
+            if (/^catatan kurikulum$/i.test(key)) {
+                note = val;
+            } else {
+                rows.push({ key, val });
+            }
+        });
+        if (!rows.length) {
+            return `<div class="materials-detail-text max-w-[68ch] space-y-4 text-base leading-8 text-ak-ink">${renderEditorialBlocks(raw)}</div>`;
+        }
+        return `<div class="space-y-4">` +
+            `<dl class="grid gap-4 sm:grid-cols-2">${rows.map((item) => `<div class="rounded-xl border border-ak-line bg-ak-paper/70 px-4 py-3.5"><dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-ak-muted">${escapeHtml(item.key)}</dt><dd class="mt-1.5 text-sm font-medium leading-6 text-ak-navy">${formatInlineText(item.val)}</dd></div>`).join('')}</dl>` +
+            (note ? `<p class="border-l-2 border-ak-teal-dark bg-ak-paper/60 px-4 py-3 text-xs leading-6 text-ak-muted"><strong class="font-semibold text-ak-navy">Catatan Kurikulum:</strong> ${formatInlineText(note)}</p>` : '') +
+            `</div>`;
+    }
+
+    function renderGlossaryGrid(raw) {
+        const items = String(raw ?? '')
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line.startsWith('- '))
+            .map((line) => {
+                const body = line.slice(2).trim();
+                const idx = body.indexOf(':');
+                if (idx === -1) return null;
+                return { term: body.slice(0, idx).trim(), def: body.slice(idx + 1).trim() };
+            })
+            .filter(Boolean);
+
+        if (!items.length) {
+            return `<div class="materials-detail-text max-w-[68ch] space-y-4 text-base leading-8 text-ak-ink">${renderEditorialBlocks(raw)}</div>`;
+        }
+
+        return `<dl class="materials-detail-text grid gap-4 sm:grid-cols-2">${items.map((item) => `<div class="rounded-xl border border-ak-line border-l-2 border-l-ak-brand bg-ak-paper/75 p-4 sm:p-5"><dt class="text-sm font-semibold text-ak-navy">${formatInlineText(item.term)}</dt><dd class="mt-1.5 text-sm leading-6 text-ak-ink">${formatInlineText(item.def)}</dd></div>`).join('')}</dl>`;
     }
 
     function renderStructuredSections(sections, video, startSection) {
         const order = [
-            ['INFORMASI MATERI', 'Identitas', 'Informasi materi'],
-            ['TUJUAN PEMBELAJARAN', 'Capaian', 'Tujuan pembelajaran'],
-            ['PENJELASAN MATERI', 'Mode standar', 'Pembahasan mendalam & contoh'],
-            ['KONSEP KUNCI & GLOSARIUM', 'Istilah', 'Konsep kunci & glosarium'],
-            ['RANGKUMAN & PERTANYAAN ULASAN', 'Refleksi', 'Rangkuman & pertanyaan ulasan'],
-            ['REFERENSI KURIKULUM', 'Sumber resmi', 'Referensi buku & CP Fase D'],
+            ['INFORMASI MATERI', 'Identitas', 'Informasi materi', 'sec-identitas'],
+            ['TUJUAN PEMBELAJARAN', 'Capaian', 'Tujuan pembelajaran', 'sec-tujuan'],
+            ['PENJELASAN MATERI', 'Mode standar', 'Pembahasan mendalam & contoh', 'sec-pembahasan'],
+            ['KONSEP KUNCI & GLOSARIUM', 'Istilah', 'Konsep kunci & glosarium', 'sec-glosarium'],
+            ['RANGKUMAN & PERTANYAAN ULASAN', 'Refleksi', 'Rangkuman & pertanyaan ulasan', 'sec-rangkuman'],
+            ['REFERENSI KURIKULUM', 'Sumber resmi', 'Referensi buku & CP Fase D', 'sec-referensi'],
         ];
         let idx = startSection;
         let html = '';
+        const navItems = [];
 
-        order.forEach(([key, kicker, heading]) => {
+        order.forEach(([key, kicker, heading, anchorId]) => {
             if (!sections[key]) return;
             const num = String(idx++).padStart(2, '0');
-            html += editorialRow(
-                num,
-                kicker,
-                heading,
-                `<div class="materials-detail-text max-w-[65ch] space-y-5 text-base leading-8 text-ak-ink sm:text-[1.0625rem]">${renderEditorialBlocks(sections[key])}</div>`
-            );
+            navItems.push({ num, label: kicker, id: anchorId });
+
+            let contentHtml;
+            if (key === 'INFORMASI MATERI') {
+                contentHtml = renderMetadataGrid(sections[key]);
+            } else if (key === 'KONSEP KUNCI & GLOSARIUM') {
+                contentHtml = renderGlossaryGrid(sections[key]);
+            } else {
+                contentHtml = `<div class="materials-detail-text max-w-[68ch] space-y-5 text-base leading-8 text-ak-ink sm:text-[1.0625rem]">${renderEditorialBlocks(sections[key])}</div>`;
+            }
+
+            html += editorialRow(num, kicker, heading, contentHtml, '', anchorId);
 
             if (key === 'PENJELASAN MATERI' && video) {
                 const videoNum = String(idx++).padStart(2, '0');
-                html += editorialRow(videoNum, 'Video belajar', 'Video pembelajaran terkait', renderVideoCard(video));
+                navItems.push({ num: videoNum, label: 'Video belajar', id: 'sec-video' });
+                html += editorialRow(videoNum, 'Video belajar', 'Video pembelajaran terkait', renderVideoCard(video), '', 'sec-video');
             }
         });
 
-        return { html, nextSection: idx };
+        const jumpBar = navItems.length > 1
+            ? `<nav aria-label="Daftar bagian materi" class="flex items-center gap-2 overflow-x-auto border-b border-ak-line py-4"><span class="shrink-0 text-[11px] font-semibold uppercase tracking-[0.1em] text-ak-muted">Bagian:</span>${navItems.map((item) => `<button type="button" data-jump-section="${item.id}" class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-ak-line bg-ak-paper/80 px-3 text-xs font-semibold text-ak-navy transition-colors hover:border-ak-brand/40 hover:bg-ak-brand-soft hover:text-ak-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand"><span class="tabular-nums text-ak-teal-dark">${item.num}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>`
+            : '';
+
+        return { html: jumpBar + html, nextSection: idx };
     }
 
     function renderModePanel(material, sections, video, activeMode, ttsSupported) {
@@ -737,6 +806,14 @@ if (!detailRoot) return;
             if (modeRoot) {
                 modeRoot.innerHTML = renderModePanel(material, sections, video, activeMode, audioSupported);
                 bindTtsControls();
+                modeRoot.querySelectorAll('[data-jump-section]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const target = document.getElementById(btn.dataset.jumpSection || '');
+                        if (!target) return;
+                        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                        target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+                    });
+                });
             }
             detailState.querySelectorAll('[data-format-mode]').forEach((button) => {
                 const isSelected = button.dataset.formatMode === activeMode;
@@ -771,7 +848,7 @@ if (!detailRoot) return;
             modeButton('visual', 'Visual & Video', hasVisual) +
             `<a class="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft" href="${escapeHtml(evaluationsUrl)}">Lihat tugas &amp; evaluasi ${icon('arrow-right', 'size-4 shrink-0')}</a>` +
             `</div></div></header>` +
-            `<div class="mx-auto w-full max-w-6xl px-4 sm:px-7 lg:px-10" data-mode-body></div>` +
+            `<div class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-7 lg:px-10"><div class="rounded-2xl border border-ak-line bg-ak-surface/95 px-5 shadow-sm sm:px-8 lg:px-10" data-mode-body></div></div>` +
             `<section class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-7 lg:px-10" aria-labelledby="ai-explanation-title" data-ai-explanation>` +
             `<div class="max-w-3xl border-t border-ak-line pt-6"><p class="text-xs font-semibold uppercase tracking-[0.1em] text-ak-teal-dark">Bantuan memahami materi</p><h2 class="mt-2 text-xl font-semibold text-ak-navy" id="ai-explanation-title">Jelaskan pilihan teks</h2><p class="mt-2 text-sm leading-6 text-ak-muted">Pilih kata atau kutipan dari isi materi, lalu pilih jenis penjelasan. Teks hanya dikirim setelah Anda memberi persetujuan di bawah.</p>` +
             `<p class="mt-3 text-sm text-ak-muted" role="status" aria-live="polite" data-ai-provider-status>Memeriksa ketersediaan bantuan AI…</p>` +

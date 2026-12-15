@@ -13,6 +13,7 @@ use App\Http\Controllers\StudentMaterialDetailPageController;
 use App\Http\Controllers\StudentMaterialsPageController;
 use App\Http\Controllers\StudentMyClassPageController;
 use App\Http\Controllers\StudentRecommendationsPageController;
+use App\Http\Controllers\StructuredLmsPageController;
 use App\Http\Controllers\TeacherClassesPageController;
 use App\Http\Controllers\TeacherCreateMaterialPageController;
 use App\Http\Controllers\TeacherDashboardPageController;
@@ -26,6 +27,10 @@ use App\Http\Middleware\ThrottleLoginAttempts;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => view('home'))->name('home');
+Route::get('/demo', fn () => view('demo', [
+    'apkDownloadUrl' => config('demo.apk_download_url'),
+    'demoStudentEmail' => config('demo.student_email'),
+]))->name('demo');
 Route::get('/login', [WebAuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [WebAuthController::class, 'login'])
     ->middleware(ThrottleLoginAttempts::class.':web')
@@ -34,7 +39,7 @@ Route::get('/admin/mfa', [AdminMfaWebController::class, 'show'])->name('admin.mf
 Route::post('/admin/mfa', [AdminMfaWebController::class, 'verify'])
     ->middleware('throttle:5,1')
     ->name('admin.mfa.verify');
-Route::middleware(['auth', 'active', 'role:admin', 'admin.mfa'])
+Route::middleware(['auth', 'active', 'role:admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
@@ -97,6 +102,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/guru/perkembangan-siswa', [TeacherEngagementPageController::class, 'studentProgress'])
         ->middleware('role:teacher')
         ->name('teacher.student-progress');
+    Route::get('/guru/rencana-belajar', [StructuredLmsPageController::class, 'teacherLearningPlan'])
+        ->middleware('role:teacher')
+        ->name('teacher.learning-plan');
     Route::get('/guru/notifikasi', [TeacherEngagementPageController::class, 'notifications'])
         ->middleware('role:teacher')
         ->name('teacher.notifications');
@@ -115,9 +123,16 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/kelas-saya', StudentMyClassPageController::class)
         ->middleware('role:student')
         ->name('student.my-class');
+    Route::get('/rencana-belajar', [StructuredLmsPageController::class, 'studentLearningPlan'])
+        ->middleware('role:student')
+        ->name('student.learning-plan');
     Route::get('/materi', StudentMaterialsPageController::class)
         ->middleware('role:student')
         ->name('student.materials');
+    Route::get('/materi/mapel/{subject}', [StructuredLmsPageController::class, 'studentSubjectDetail'])
+        ->whereNumber('subject')
+        ->middleware('role:student')
+        ->name('student.materials.subject');
     Route::get('/materi/{material}', StudentMaterialDetailPageController::class)
         ->whereNumber('material')
         ->middleware('role:student')

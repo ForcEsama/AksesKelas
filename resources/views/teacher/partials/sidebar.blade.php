@@ -112,6 +112,9 @@
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand {{ $onEvaluations ? 'bg-ak-brand-soft text-ak-brand' : '' }}" href="{{ route('teacher.evaluations.index') }}" @if ($onEvaluations) aria-current="page" @endif aria-label="Evaluasi dan Penilaian" title="Evaluasi dan Penilaian">
                     <x-icon name="clipboard-list" class="size-5 shrink-0" /><span class="teacher-nav-label">Evaluasi &amp; Penilaian</span>
                 </a></li>
+                <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.learning-plan') }}" @if (request()->routeIs('teacher.learning-plan')) aria-current="page" @endif aria-label="Rencana Belajar dan Kurikulum" title="Rencana Belajar dan Kurikulum">
+                    <x-icon name="calendar-days" class="size-5 shrink-0" /><span class="teacher-nav-label">Rencana Belajar</span>
+                </a></li>
                 <li><a class="teacher-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-ak-muted transition-colors hover:bg-ak-brand-soft hover:text-ak-brand" href="{{ route('teacher.student-progress') }}" @if (request()->routeIs('teacher.student-progress')) aria-current="page" @endif aria-label="Perkembangan Siswa" title="Perkembangan Siswa">
                     <x-icon name="chart-no-axes-combined" class="size-5 shrink-0" /><span class="teacher-nav-label">Perkembangan Siswa</span>
                 </a></li>

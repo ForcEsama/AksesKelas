@@ -68,6 +68,7 @@ flutter:
   assets:
     - assets/images/login/login-illustration-mobile.png
     - assets/images/logo/akseskelas-icon.png
+    - assets/images/subjects/
 
   fonts:
     - family: Plus Jakarta Sans

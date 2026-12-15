@@ -17,6 +17,7 @@ use App\Services\StudentMyClassData;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -27,6 +28,14 @@ class StudentEngagementController extends Controller
     public function progress(Request $request, StudentMyClassData $myClassData, EmergencyContentAccess $emergencyAccess): JsonResponse
     {
         $student = $request->user();
+        if (! app()->runningUnitTests()) {
+            $ver = (int) Cache::get("ak:lms:timeline:ver:{$student->id}", 1);
+            $cacheKey = "ak:student:progress:v{$ver}:u{$student->id}";
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return ApiResponse::success('Progres belajar berhasil diambil.', $cached);
+            }
+        }
         try {
             $classData = $myClassData->for($student)['class'];
         } catch (MyClassDataConflict $exception) {
@@ -159,7 +168,7 @@ class StudentEngagementController extends Controller
         $totalUnits = $materialsTotal + $evaluationsTotal;
         $completedUnits = $materialsCompleted + $evaluationsCompleted;
 
-        return ApiResponse::success('Progres belajar berhasil diambil.', [
+        $payload = [
             'has_class' => true,
             'class_name' => $classData['name'],
             'academic_year' => $classData['academic_year'],
@@ -173,7 +182,14 @@ class StudentEngagementController extends Controller
             'subjects' => $subjects,
             'evaluation_results' => $evaluationResults,
             'material_history' => $materialHistory,
-        ]);
+        ];
+
+        if (! app()->runningUnitTests()) {
+            $ver = (int) Cache::get("ak:lms:timeline:ver:{$student->id}", 1);
+            Cache::put("ak:student:progress:v{$ver}:u{$student->id}", $payload, now()->addSeconds(45));
+        }
+
+        return ApiResponse::success('Progres belajar berhasil diambil.', $payload);
     }
 
     public function toggleMaterialProgress(Request $request, LearningMaterial $material): JsonResponse
@@ -201,6 +217,8 @@ class StudentEngagementController extends Controller
         $record->completed_at = $nextCompleted ? now() : null;
         $record->last_accessed_at = now();
         $record->save();
+
+        app(\App\Services\StructuredLmsService::class)->invalidateStudentTimelineCache($request->user()->id);
 
         return ApiResponse::success('Status progres materi diperbarui.', [
             'material_id' => $material->id,
@@ -285,7 +303,7 @@ class StudentEngagementController extends Controller
 
     public function profile(Request $request, StudentMyClassData $myClassData): JsonResponse
     {
-        $student = $request->user()->loadMissing('school:id,name');
+        $student = $request->user()->loadMissing('school:id,name,is_active');
         try {
             $classData = $myClassData->for($student)['class'];
         } catch (MyClassDataConflict $exception) {
@@ -335,6 +353,13 @@ class StudentEngagementController extends Controller
     public function notifications(Request $request, StudentMyClassData $myClassData, EmergencyNotificationFeed $emergencyFeed, EmergencyContentAccess $emergencyAccess): JsonResponse
     {
         $student = $request->user();
+        if (! app()->runningUnitTests()) {
+            $ver = (int) Cache::get("ak:lms:timeline:ver:{$student->id}", 1);
+            $cached = Cache::get("ak:student:notifs:v{$ver}:u{$student->id}");
+            if (is_array($cached)) {
+                return ApiResponse::success('Notifikasi berhasil diambil.', $cached);
+            }
+        }
         try {
             $classData = $myClassData->for($student)['class'];
         } catch (MyClassDataConflict $exception) {
@@ -412,10 +437,17 @@ class StudentEngagementController extends Controller
             ->take(20)
             ->values();
 
-        return ApiResponse::success('Notifikasi berhasil diambil.', [
+        $notifPayload = [
             'unread_count' => $sorted->where('is_read', false)->count(),
             'items' => $sorted->all(),
-        ]);
+        ];
+
+        if (! app()->runningUnitTests()) {
+            $ver = (int) Cache::get("ak:lms:timeline:ver:{$student->id}", 1);
+            Cache::put("ak:student:notifs:v{$ver}:u{$student->id}", $notifPayload, now()->addSeconds(45));
+        }
+
+        return ApiResponse::success('Notifikasi berhasil diambil.', $notifPayload);
     }
 
     public function markNotificationsRead(Request $request, EmergencyNotificationFeed $emergencyFeed): JsonResponse
@@ -439,6 +471,8 @@ class StudentEngagementController extends Controller
                 ['read_at' => $now],
             );
         }
+
+        app(\App\Services\StructuredLmsService::class)->invalidateStudentTimelineCache((int) $userId);
 
         return ApiResponse::success('Notifikasi ditandai sudah dibaca.', ['marked' => count($validated['keys'])]);
     }

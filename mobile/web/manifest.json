@@ -1,11 +1,11 @@
 {
-    "name": "akseskelas_mobile",
-    "short_name": "akseskelas_mobile",
+    "name": "Akses Kelas",
+    "short_name": "Akses Kelas",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#EBF5FE",
+    "theme_color": "#1D4ED8",
+    "description": "Akses Kelas — Platform Pembelajaran Inklusif SMP.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

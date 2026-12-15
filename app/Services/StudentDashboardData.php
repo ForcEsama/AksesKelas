@@ -8,6 +8,7 @@ use App\Models\EvaluationAttempt;
 use App\Models\LearningMaterial;
 use App\Models\StudentMaterialProgress;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class StudentDashboardData
@@ -19,6 +20,22 @@ class StudentDashboardData
      * published learning materials, and published evaluations.
      */
     public function for(User $student, StudentMyClassData $myClassData): array
+    {
+        if (app()->runningUnitTests()) {
+            return $this->compute($student, $myClassData);
+        }
+
+        $ver = (int) Cache::get("ak:lms:timeline:ver:{$student->id}", 1);
+        $cacheKey = "ak:student:dashboard:v{$ver}:u{$student->id}";
+
+        return Cache::remember(
+            $cacheKey,
+            now()->addSeconds(45),
+            fn () => $this->compute($student, $myClassData),
+        );
+    }
+
+    private function compute(User $student, StudentMyClassData $myClassData): array
     {
         $student->loadMissing('school:id,name,is_active');
         $classData = $myClassData->for($student)['class'];
@@ -56,6 +73,7 @@ class StudentDashboardData
                 $materialsTotal = (clone $materialsQuery)->count();
 
                 $recommendationItems = (clone $materialsQuery)
+                    ->select(['id', 'class_subject_id', 'title', 'description', 'content_type', 'published_at'])
                     ->with('classSubject.subject:id,name')
                     ->orderByDesc('published_at')
                     ->orderByDesc('id')

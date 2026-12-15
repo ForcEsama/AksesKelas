@@ -51,7 +51,7 @@
             </div>
         </aside>
 
-        <div class="ak-bg-canvas min-w-0">
+        <div class="ak-bg-halftone min-w-0">
             <header class="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-ak-line bg-ak-surface/95 px-4 backdrop-blur-sm sm:px-7 lg:px-10">
                 <details class="relative lg:hidden">
                     <summary class="inline-flex min-h-11 items-center rounded-lg border border-ak-line px-3 text-sm font-medium text-ak-navy">Menu</summary>

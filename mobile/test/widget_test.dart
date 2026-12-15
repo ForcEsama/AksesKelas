@@ -54,7 +54,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Halo, Sinta 👋'), findsOneWidget);
+    expect(find.text('Sinta'), findsOneWidget);
     expect(find.text('VII B'), findsOneWidget);
     expect(find.text('Test School'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, -520));

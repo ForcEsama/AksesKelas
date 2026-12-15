@@ -90,6 +90,15 @@ class _TeacherWorkspacePageState extends State<TeacherWorkspacePage> {
           ),
           _moreItem(
             sheetContext,
+            'Rencana Belajar & Semester',
+            AppIconName.calendar,
+            () => _openDataPage(
+              'Rencana Belajar & Semester',
+              'lms/semester-report',
+            ),
+          ),
+          _moreItem(
+            sheetContext,
             'Perkembangan Siswa',
             AppIconName.progress,
             () => _openDataPage('Perkembangan Siswa', 'student-progress'),

@@ -14,6 +14,7 @@ class EvaluationQuestion extends Model
     public const TYPES = ['multiple_choice', 'true_false', 'short_answer'];
 
     protected $fillable = [
+        'question_bank_item_id',
         'position',
         'type',
         'prompt',
@@ -34,6 +35,11 @@ class EvaluationQuestion extends Model
     public function evaluation(): BelongsTo
     {
         return $this->belongsTo(Evaluation::class);
+    }
+
+    public function questionBankItem(): BelongsTo
+    {
+        return $this->belongsTo(QuestionBankItem::class);
     }
 
     public function options(): HasMany

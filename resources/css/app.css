@@ -769,3 +769,455 @@ html[data-ak-intro-done='1'] .ak-web-intro {
         display: none !important;
     }
 }
+
+.ak-dome-fill-dark {
+    display: none;
+}
+
+:root[data-theme='dark'] .ak-dome-fill-light {
+    display: none;
+}
+
+:root[data-theme='dark'] .ak-dome-fill-dark {
+    display: block;
+}
+
+.ak-dome-bevel {
+    stroke: rgb(255 255 255 / 0.92);
+}
+
+:root[data-theme='dark'] .ak-dome-bevel {
+    stroke: rgb(148 163 184 / 0.16);
+}
+
+.ak-dome-copy {
+    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-dome-copy.is-switching {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ak-dome-copy {
+        transition-duration: 1ms !important;
+    }
+}
+
+/* Homepage-only Architectural Swiss Grid + Breathing Light / Cursor Spotlight (scoped to home.blade.php) */
+@keyframes ak-grid-breathe {
+    0% {
+        transform: translate3d(-8%, -6%, 0) scale(1);
+        opacity: 0.78;
+    }
+    50% {
+        transform: translate3d(8%, 6%, 0) scale(1.08);
+        opacity: 1;
+    }
+    100% {
+        transform: translate3d(-8%, -6%, 0) scale(1);
+        opacity: 0.78;
+    }
+}
+
+.ak-home-grid-bg {
+    --ak-spot-x: 52%;
+    --ak-spot-y: 28%;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background: linear-gradient(155deg, #fcfdff 0%, #f4f8ff 54%, #f6fbfd 100%);
+}
+
+.ak-home-grid-bg__glow {
+    position: absolute;
+    inset: -14%;
+    background:
+        radial-gradient(46rem 32rem at 22% 18%, rgb(59 130 246 / 0.16), transparent 64%),
+        radial-gradient(44rem 30rem at 82% 76%, rgb(73 187 189 / 0.18), transparent 64%);
+    filter: blur(54px);
+    will-change: transform, opacity;
+    animation: ak-grid-breathe 18s ease-in-out infinite;
+}
+
+.ak-home-grid-bg__lines {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(to right, rgb(23 37 84 / 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(23 37 84 / 0.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(85% 75% at 50% 35%, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.35) 68%, transparent 100%);
+    mask-image: radial-gradient(85% 75% at 50% 35%, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.35) 68%, transparent 100%);
+}
+
+.ak-home-grid-bg__spotlight {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(to right, rgb(29 78 216 / 0.26) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(73 187 189 / 0.24) 1px, transparent 1px),
+        radial-gradient(24rem circle at var(--ak-spot-x) var(--ak-spot-y), rgb(59 130 246 / 0.12), transparent 68%);
+    background-size: 56px 56px, 56px 56px, 100% 100%;
+    -webkit-mask-image: radial-gradient(26rem circle at var(--ak-spot-x) var(--ak-spot-y), rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.45) 42%, transparent 74%);
+    mask-image: radial-gradient(26rem circle at var(--ak-spot-x) var(--ak-spot-y), rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.45) 42%, transparent 74%);
+}
+
+:root[data-theme='dark'] .ak-home-grid-bg {
+    background: linear-gradient(155deg, #050a16 0%, #091327 54%, #06121f 100%);
+}
+
+:root[data-theme='dark'] .ak-home-grid-bg__glow {
+    background:
+        radial-gradient(48rem 34rem at 22% 18%, rgb(37 99 235 / 0.34), transparent 64%),
+        radial-gradient(46rem 32rem at 82% 76%, rgb(45 212 191 / 0.22), transparent 64%);
+}
+
+:root[data-theme='dark'] .ak-home-grid-bg__lines {
+    background-image:
+        linear-gradient(to right, rgb(148 163 184 / 0.085) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(148 163 184 / 0.085) 1px, transparent 1px);
+}
+
+:root[data-theme='dark'] .ak-home-grid-bg__spotlight {
+    background-image:
+        linear-gradient(to right, rgb(96 165 250 / 0.38) 1px, transparent 1px),
+        linear-gradient(to bottom, rgb(45 212 191 / 0.32) 1px, transparent 1px),
+        radial-gradient(24rem circle at var(--ak-spot-x) var(--ak-spot-y), rgb(59 130 246 / 0.20), transparent 68%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ak-home-grid-bg__glow {
+        animation: none !important;
+    }
+}
+
+/* Post-login Animated Halftone background (Student, Teacher, Admin) */
+@keyframes ak-halftone-wash {
+    0% {
+        background-position: 0% 20%, 100% 80%, 50% 50%;
+    }
+    50% {
+        background-position: 100% 75%, 0% 25%, 60% 40%;
+    }
+    100% {
+        background-position: 0% 20%, 100% 80%, 50% 50%;
+    }
+}
+
+@keyframes ak-halftone-wave {
+    0% {
+        background-position: 0px 0px, 9px 9px;
+        -webkit-mask-position: 0% 0%, 100% 100%;
+        mask-position: 0% 0%, 100% 100%;
+    }
+    50% {
+        background-position: 18px 9px, 27px 18px;
+        -webkit-mask-position: 100% 45%, 0% 55%;
+        mask-position: 100% 45%, 0% 55%;
+    }
+    100% {
+        background-position: 36px 18px, 45px 27px;
+        -webkit-mask-position: 0% 0%, 100% 100%;
+        mask-position: 0% 0%, 100% 100%;
+    }
+}
+
+.ak-bg-halftone {
+    position: relative;
+    isolation: isolate;
+    overflow-x: clip;
+    background-color: #f0f6ff;
+}
+
+.ak-bg-halftone::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background-image:
+        radial-gradient(54rem 36rem at 12% 16%, rgb(29 78 216 / 0.16), transparent 64%),
+        radial-gradient(50rem 34rem at 88% 82%, rgb(73 187 189 / 0.20), transparent 62%),
+        linear-gradient(135deg, #f3f8ff 0%, #e9f2fe 52%, #edf8f8 100%);
+    background-size: 160% 160%, 160% 160%, 100% 100%;
+    animation: ak-halftone-wash 22s ease-in-out infinite;
+}
+
+.ak-bg-halftone::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+        radial-gradient(circle at center, rgb(29 78 216 / 0.28) 2.2px, transparent 2.6px),
+        radial-gradient(circle at center, rgb(73 187 189 / 0.26) 1.6px, transparent 2px);
+    background-size: 18px 18px, 18px 18px;
+    background-position: 0px 0px, 9px 9px;
+    -webkit-mask-image:
+        radial-gradient(44rem 34rem at 16% 18%, rgb(0 0 0 / 0.95) 0%, rgb(0 0 0 / 0.35) 50%, transparent 78%),
+        radial-gradient(46rem 36rem at 86% 78%, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.3) 52%, transparent 80%);
+    mask-image:
+        radial-gradient(44rem 34rem at 16% 18%, rgb(0 0 0 / 0.95) 0%, rgb(0 0 0 / 0.35) 50%, transparent 78%),
+        radial-gradient(46rem 36rem at 86% 78%, rgb(0 0 0 / 0.9) 0%, rgb(0 0 0 / 0.3) 52%, transparent 80%);
+    -webkit-mask-size: 155% 155%, 155% 155%;
+    mask-size: 155% 155%, 155% 155%;
+    animation: ak-halftone-wave 20s ease-in-out infinite;
+}
+
+.ak-bg-halftone .ak-bg-header,
+.ak-bg-halftone .ak-bg-hero {
+    background-color: rgb(255 255 255 / 0.24);
+    background-image: none;
+    animation: none;
+}
+
+.ak-bg-halftone .ak-bg-header::before,
+.ak-bg-halftone .ak-bg-header::after,
+.ak-bg-halftone .ak-bg-hero::before,
+.ak-bg-halftone .ak-bg-hero::after {
+    display: none;
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-bg-halftone {
+    background-color: #070f1e;
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-bg-halftone::before {
+    background-image:
+        radial-gradient(54rem 36rem at 14% 16%, rgb(29 78 216 / 0.34), transparent 64%),
+        radial-gradient(50rem 34rem at 86% 82%, rgb(45 212 191 / 0.22), transparent 62%),
+        linear-gradient(135deg, #060d1c 0%, #0b162d 52%, #071924 100%);
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-bg-halftone::after {
+    background-image:
+        radial-gradient(circle at center, rgb(96 165 250 / 0.34) 2.2px, transparent 2.6px),
+        radial-gradient(circle at center, rgb(45 212 191 / 0.26) 1.6px, transparent 2px);
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-bg-halftone .ak-bg-header,
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-bg-halftone .ak-bg-hero {
+    background-color: rgb(7 15 30 / 0.3);
+    background-image: none;
+}
+
+body[data-ak-contrast-mode='high'] .ak-bg-halftone::before,
+body[data-ak-contrast-mode='high'] .ak-bg-halftone::after {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ak-bg-halftone::before,
+    .ak-bg-halftone::after {
+        animation: none !important;
+    }
+}
+
+/* Adaptive Floating Navbar (Floating Morph + Sliding Indicator + Progress Hairline) */
+.ak-nav-shell {
+    position: sticky;
+    top: 0;
+    padding: 0;
+    transition: padding 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-nav-shell[data-scrolled='true'] {
+    padding: 0.625rem 0.75rem 0;
+}
+
+@media (min-width: 640px) {
+    .ak-nav-shell[data-scrolled='true'] {
+        padding: 0.75rem 1.25rem 0;
+    }
+}
+
+.ak-nav-bar {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: auto;
+    border: 1px solid transparent;
+    border-bottom-color: rgb(214 228 242 / 0.85);
+    border-radius: 0;
+    background-color: rgb(255 255 255 / 0.76);
+    backdrop-filter: blur(14px) saturate(1.15);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    box-shadow: 0 0 0 0 transparent;
+    transition:
+        max-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 280ms ease,
+        background-color 280ms ease,
+        box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-nav-shell[data-scrolled='true'] .ak-nav-bar {
+    max-width: 72rem;
+    border-radius: 1rem;
+    border-color: rgb(214 228 242 / 0.95);
+    background-color: rgb(255 255 255 / 0.88);
+    box-shadow:
+        0 1px 2px rgb(23 37 84 / 0.06),
+        0 14px 32px -14px rgb(23 37 84 / 0.22);
+}
+
+.ak-nav-indicator {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    z-index: 0;
+    height: 2.25rem;
+    border-radius: 0.625rem;
+    background-color: var(--color-ak-brand-soft);
+    border: 1px solid rgb(29 78 216 / 0.14);
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, width, opacity;
+    transition:
+        transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms ease;
+}
+
+.ak-nav-link {
+    position: relative;
+    z-index: 1;
+}
+
+.ak-nav-link[data-ak-nav-active='true'],
+.ak-nav-link[aria-current='page'] {
+    color: var(--color-ak-brand);
+    font-weight: 600;
+}
+
+.ak-nav-progress-track {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+    pointer-events: none;
+}
+
+.ak-nav-progress-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+    background: linear-gradient(90deg, var(--color-ak-brand) 0%, var(--color-ak-teal) 100%);
+    transition: opacity 200ms ease;
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-nav-bar {
+    border-bottom-color: rgb(35 50 77 / 0.88);
+    background-color: rgb(11 18 32 / 0.72);
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-nav-shell[data-scrolled='true'] .ak-nav-bar {
+    border-color: rgb(56 82 128 / 0.55);
+    background-color: rgb(15 24 42 / 0.86);
+    box-shadow:
+        0 1px 2px rgb(2 6 23 / 0.55),
+        0 16px 38px -14px rgb(2 6 23 / 0.78);
+}
+
+:root[data-theme='dark'] body:not([data-ak-contrast-mode='high']) .ak-nav-indicator {
+    background-color: rgb(59 130 246 / 0.18);
+    border-color: rgb(96 165 250 / 0.28);
+}
+
+body[data-ak-contrast-mode='high'] .ak-nav-bar {
+    background-color: var(--color-ak-surface);
+    border-bottom-color: var(--color-ak-line);
+    backdrop-filter: none;
+}
+
+body[data-ak-contrast-mode='high'] .ak-nav-shell[data-scrolled='true'] .ak-nav-bar {
+    border-color: var(--color-ak-line);
+}
+
+/* ============================================================================
+ * Page Transition System: Progress Beam, Editorial Skeleton & Crisp Reveal
+ * ============================================================================ */
+
+#ak-nav-progress {
+    background: linear-gradient(90deg, var(--color-ak-brand) 0%, var(--color-ak-teal) 100%);
+    box-shadow: 0 0 10px rgb(29 78 216 / 0.35);
+}
+
+a[data-ak-pending='1'] {
+    opacity: 0.72;
+    transition: opacity 120ms ease;
+}
+
+main[data-ak-leaving='1'] {
+    opacity: 0.58;
+    transition: opacity 140ms ease-out;
+}
+
+@keyframes ak-page-enter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 7px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.ak-page-enter {
+    animation: ak-page-enter 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ak-skeleton-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.ak-skeleton-block {
+    border-radius: 0.75rem;
+    background: linear-gradient(
+        100deg,
+        rgb(214 228 242 / 0.55) 25%,
+        rgb(235 245 254 / 0.95) 50%,
+        rgb(214 228 242 / 0.55) 75%
+    );
+    background-size: 200% 100%;
+    animation: ak-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+:root[data-theme='dark'] .ak-skeleton-block {
+    background: linear-gradient(
+        100deg,
+        rgb(30 41 59 / 0.7) 25%,
+        rgb(51 65 85 / 0.85) 50%,
+        rgb(30 41 59 / 0.7) 75%
+    );
+    background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ak-nav-shell,
+    .ak-nav-bar,
+    .ak-nav-indicator,
+    .ak-nav-progress-fill,
+    .ak-page-enter,
+    .ak-skeleton-block {
+        transition: none !important;
+        animation: none !important;
+    }
+}

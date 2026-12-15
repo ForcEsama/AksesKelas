@@ -10,7 +10,21 @@ class Evaluation extends Model
 {
     public const STATUSES = ['draft', 'published', 'archived'];
 
+    public const ASSESSMENT_CATEGORIES = [
+        'practice',
+        'quiz',
+        'homework',
+        'uts_pts',
+        'uas_pas',
+        'final_project',
+        'remedial',
+        'enrichment',
+    ];
+
     protected $fillable = [
+        'semester_id',
+        'learning_week_id',
+        'assessment_category',
         'title',
         'instructions',
         'opens_at',
@@ -35,6 +49,16 @@ class Evaluation extends Model
     public function classSubject(): BelongsTo
     {
         return $this->belongsTo(ClassSubject::class);
+    }
+
+    public function semester(): BelongsTo
+    {
+        return $this->belongsTo(Semester::class);
+    }
+
+    public function learningWeek(): BelongsTo
+    {
+        return $this->belongsTo(LearningWeek::class);
     }
 
     public function creator(): BelongsTo
