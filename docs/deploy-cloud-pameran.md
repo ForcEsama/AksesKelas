@@ -15,9 +15,9 @@ Panduan ini menyiapkan **Opsi 1**: Website + REST API Laravel di **Render (Grati
    CREATE DATABASE IF NOT EXISTS akseskelas_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
 5. *(Opsional — paling cepat agar data demo langsung sama persis dengan lokal)*:
-   Import dump database lokal `akseskelas_db.sql` ke TiDB Cloud dari terminal lokal:
+   Import dump database lokal `akseskelas_db.sql` ke TiDB Cloud dari PowerShell (tanpa tanda `< >` di sekitar host/user, dan gunakan `cmd /c` karena PowerShell tidak mendukung operator `<`):
    ```powershell
-   mysql --host=<TIDB_HOST> --port=4000 --user=<TIDB_USERNAME> --password --ssl-mode=REQUIRED akseskelas_db < akseskelas_db.sql
+   cmd /c "mysql --host=TIDB_HOST --port=4000 --user=TIDB_USERNAME --password --ssl-mode=REQUIRED akseskelas_db < akseskelas_db.sql"
    ```
    *(Atau jalankan migration + seeder setelah Render aktif.)*
 

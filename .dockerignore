@@ -9,6 +9,7 @@ mobile
 screenshots
 tests
 akseskelas_db.sql
+akseskelas_tidb.sql
 *.log
 .env
 .env.*
