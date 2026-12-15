@@ -15,7 +15,8 @@ class DemoLandingPageTest extends TestCase
 
         $response
             ->assertOk()
-            ->assertSee('Masuk Demo Website')
+            ->assertSee('Buka Demo Website')
+            ->assertSee('href="'.route('home').'"', false)
             ->assertSee('APK Android tersedia di stan pameran');
     }
 
