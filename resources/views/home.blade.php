@@ -64,7 +64,7 @@
 <header class="ak-nav-shell z-40" data-ak-navbar data-ak-nav-scrollspy="true">
     <div class="ak-nav-bar">
         <div class="mx-auto flex min-h-16 w-full max-w-7xl min-w-0 items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
-            <a class="flex min-h-11 min-w-0 shrink items-center rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('home') }}" aria-label="AksesKelas, beranda">
+            <a class="flex min-h-11 shrink-0 items-center rounded-lg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" href="{{ route('home') }}" aria-label="AksesKelas, beranda">
                 <x-brand-logo />
             </a>
 
@@ -79,7 +79,10 @@
             <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <x-theme-toggle />
                 @auth
-                    <a class="inline-flex min-h-11 items-center justify-center rounded-xl bg-ak-brand px-3 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand sm:px-4" href="{{ route('auth.success') }}">Buka dashboard</a>
+                    <a class="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl bg-ak-brand px-3 text-xs font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand sm:px-4 sm:text-sm" href="{{ route('auth.success') }}">
+                        <span class="sm:hidden">Dashboard</span>
+                        <span class="hidden sm:inline">Buka dashboard</span>
+                    </a>
                 @else
                     <a class="inline-flex min-h-11 items-center justify-center rounded-xl bg-ak-brand px-3 text-sm font-semibold text-white transition-colors hover:bg-ak-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand sm:px-4" href="{{ route('login') }}">Masuk</a>
                 @endauth
@@ -168,14 +171,14 @@
     @endphp
 
     <section
-        class="relative flex h-[620px] w-full min-w-0 max-w-full scroll-mt-20 flex-col items-center justify-center overflow-hidden border-b border-ak-line/80 px-4 py-10 sm:h-[700px] sm:py-12 lg:h-[760px]"
+        class="relative flex h-[760px] w-full min-w-0 max-w-full scroll-mt-20 flex-col items-center justify-center overflow-hidden border-b border-ak-line/80 px-4 py-10 sm:h-[700px] sm:py-12 lg:h-[760px]"
         id="beranda"
         aria-labelledby="hero-title"
         data-ak-orbit-hero
     >
         <div class="relative flex w-full max-w-7xl flex-1 items-center justify-center">
             <div
-                class="relative z-20 mx-auto flex max-w-[330px] flex-col items-center px-4 text-center sm:max-w-[520px] lg:max-w-[620px]"
+                class="relative z-30 mx-auto flex max-w-[330px] flex-col items-center px-4 text-center sm:max-w-[520px] lg:max-w-[620px]"
                 data-ak-orbit-center
                 style="opacity: 0; transform: scale(0.92) translateY(16px); pointer-events: none;"
             >
@@ -264,12 +267,12 @@
         ];
 
         const MOBILE_TARGETS = [
-            { x: -102, y: -175, startScale: 1.18, endScale: 0.64 },
-            { x: 0, y: -222, startScale: 0.64, endScale: 0.58 },
-            { x: 102, y: -175, startScale: 0.64, endScale: 0.56 },
-            { x: 102, y: 188, startScale: 0.64, endScale: 0.64 },
-            { x: -102, y: 188, startScale: 0.64, endScale: 0.6 },
-            { x: 0, y: 228, startScale: 0.64, endScale: 0.56 },
+            { x: -112, y: -252, startScale: 1.08, endScale: 0.56 },
+            { x: 0, y: -294, startScale: 0.58, endScale: 0.54 },
+            { x: 112, y: -252, startScale: 0.58, endScale: 0.52 },
+            { x: 112, y: 254, startScale: 0.58, endScale: 0.56 },
+            { x: -112, y: 254, startScale: 0.58, endScale: 0.54 },
+            { x: 0, y: 296, startScale: 0.58, endScale: 0.52 },
         ];
 
         const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -12,8 +12,9 @@
     :accessibility-preferences="$studentAccessibilityPreferences"
     :scripts="['resources/js/student-dashboard.js']"
 >
-    <section class="ak-bg-hero border-b border-ak-line" aria-labelledby="active-class-title">
-        <div class="mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-7 sm:py-12 lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-10 lg:py-14">
+    <section class="ak-pixel-sky-hero border-b border-ak-line" aria-labelledby="active-class-title">
+        <x-student.pixel-sky-backdrop />
+        <div class="relative z-10 mx-auto grid w-full max-w-7xl gap-8 px-4 py-10 sm:px-7 sm:py-12 lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-10 lg:py-14">
             <div class="min-w-0 lg:col-span-7">
                 <div class="inline-flex items-center gap-2.5 rounded-full border border-ak-line bg-ak-surface/80 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] tabular-nums text-ak-teal-dark backdrop-blur-sm">
                     <span class="size-1.5 rounded-full bg-ak-teal-dark" aria-hidden="true"></span>

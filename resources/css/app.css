@@ -1210,13 +1210,196 @@ main[data-ak-leaving='1'] {
     background-size: 200% 100%;
 }
 
+.ak-pixel-sky-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background-color: #d3e9ff;
+    transition: background-color 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='dark'] .ak-pixel-sky-hero {
+    background-color: #091326;
+}
+
+.ak-pixel-sky-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.ak-pixel-sky-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+.ak-pixel-sky-day {
+    opacity: 1;
+    transition: opacity 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ak-pixel-sky-night {
+    opacity: 0;
+    transition: opacity 780ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='dark'] .ak-pixel-sky-day {
+    opacity: 0;
+}
+
+:root[data-theme='dark'] .ak-pixel-sky-night {
+    opacity: 1;
+}
+
+.ak-pixel-sun {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    transition:
+        transform 820ms cubic-bezier(0.32, 0.08, 0.24, 1),
+        opacity 680ms ease;
+    will-change: transform, opacity;
+}
+
+:root[data-theme='dark'] .ak-pixel-sun {
+    transform: translate3d(16px, 94px, 0);
+    opacity: 0;
+}
+
+.ak-pixel-moon {
+    transform: translate3d(-16px, 94px, 0);
+    opacity: 0;
+    transition:
+        transform 820ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 680ms ease;
+    will-change: transform, opacity;
+}
+
+:root[data-theme='dark'] .ak-pixel-moon {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+}
+
+.ak-pixel-sky-twilight {
+    opacity: 0;
+    will-change: opacity;
+}
+
+@keyframes ak-pixel-twilight-flash {
+    0% {
+        opacity: 0;
+    }
+    42% {
+        opacity: 0.92;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+.ak-pixel-sky-backdrop[data-sky-transition='sunset'] .ak-pixel-sky-twilight,
+.ak-pixel-sky-backdrop[data-sky-transition='sunrise'] .ak-pixel-sky-twilight {
+    animation: ak-pixel-twilight-flash 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ak-pixel-sky-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        100deg,
+        rgb(235 245 254 / 0.52) 0%,
+        rgb(235 245 254 / 0.24) 48%,
+        rgb(235 245 254 / 0.06) 100%
+    );
+    transition: background 780ms ease;
+}
+
+:root[data-theme='dark'] .ak-pixel-sky-scrim {
+    background: linear-gradient(
+        100deg,
+        rgb(6 12 26 / 0.56) 0%,
+        rgb(6 12 26 / 0.24) 50%,
+        rgb(6 12 26 / 0.08) 100%
+    );
+}
+
+@keyframes ak-pixel-cloud-drift {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+    50% {
+        transform: translate3d(14px, 0, 0);
+    }
+}
+
+@keyframes ak-pixel-star-twinkle {
+    0%,
+    100% {
+        opacity: 0.92;
+    }
+    50% {
+        opacity: 0.28;
+    }
+}
+
+.ak-pixel-cloud-slow {
+    animation: ak-pixel-cloud-drift 36s steps(14) infinite;
+    will-change: transform;
+}
+
+.ak-pixel-cloud-fast {
+    animation: ak-pixel-cloud-drift 24s steps(14) infinite reverse;
+    will-change: transform;
+}
+
+.ak-pixel-star-a {
+    animation: ak-pixel-star-twinkle 4.2s steps(3) infinite;
+}
+
+.ak-pixel-star-b {
+    animation: ak-pixel-star-twinkle 5.6s steps(3) infinite 1.8s;
+}
+
+/* Pause hidden layer animations so inactive sky consumes zero CPU/GPU */
+:root[data-theme='dark'] .ak-pixel-sky-day .ak-pixel-cloud-slow,
+:root[data-theme='dark'] .ak-pixel-sky-day .ak-pixel-cloud-fast,
+:root:not([data-theme='dark']) .ak-pixel-sky-night .ak-pixel-cloud-slow,
+:root:not([data-theme='dark']) .ak-pixel-sky-night .ak-pixel-star-a,
+:root:not([data-theme='dark']) .ak-pixel-sky-night .ak-pixel-star-b {
+    animation-play-state: paused;
+}
+
+body[data-ak-contrast-mode='high'] .ak-pixel-sky-hero {
+    background-color: var(--color-ak-surface) !important;
+}
+
+body[data-ak-contrast-mode='high'] .ak-pixel-sky-backdrop {
+    display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ak-nav-shell,
     .ak-nav-bar,
     .ak-nav-indicator,
     .ak-nav-progress-fill,
     .ak-page-enter,
-    .ak-skeleton-block {
+    .ak-skeleton-block,
+    .ak-pixel-sky-hero,
+    .ak-pixel-sky-day,
+    .ak-pixel-sky-night,
+    .ak-pixel-sun,
+    .ak-pixel-moon,
+    .ak-pixel-sky-twilight,
+    .ak-pixel-cloud-slow,
+    .ak-pixel-cloud-fast,
+    .ak-pixel-star-a,
+    .ak-pixel-star-b {
         transition: none !important;
         animation: none !important;
     }
