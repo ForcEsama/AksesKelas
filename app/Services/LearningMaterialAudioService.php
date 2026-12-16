@@ -22,7 +22,7 @@ class LearningMaterialAudioService
             return false;
         }
 
-        if ((bool) config('learning_material_audio.edge.allow_all_published') && (bool) $material->is_published) {
+        if ((bool) config('learning_material_audio.edge.allow_all_published') && $material->status === 'published') {
             return true;
         }
 

@@ -871,18 +871,28 @@ if (!detailRoot) return;
                         }
                         return;
                     }
-                    if (!response.ok || !response.headers.get('content-type')?.includes('audio/mpeg')) throw new Error('Audio provider unavailable');
-                    const objectUrl = URL.createObjectURL(await response.blob());
+                    const contentType = response.headers.get('content-type') || '';
+                    if (!response.ok || !/(audio\/mpeg|audio\/mp3)/i.test(contentType)) throw new Error('Audio provider unavailable');
+                    const audioBuffer = await response.arrayBuffer();
+                    if (version !== audioRequestVersion) return;
+                    const audioBlob = new Blob([audioBuffer], { type: 'audio/mpeg' });
+                    const objectUrl = URL.createObjectURL(audioBlob);
                     audioBlobCache.set(objectUrl, objectUrl);
                     audioEl.src = objectUrl;
+                    audioEl.preservesPitch = true;
                     audioEl.playbackRate = Number(speedSelect.value) || 1;
+                    audioEl.load();
                     audioEl.classList.remove('hidden');
                     activeAudioElement = audioEl;
+                    pauseBtn.disabled = false;
+                    repeatBtn.disabled = false;
+                    pauseBtn.textContent = 'Jeda';
                     try {
                         await audioEl.play();
-                        status.textContent = 'Status: Memutar audio server. Materi ini diizinkan untuk pemrosesan suara eksternal.';
+                        status.textContent = `Status: Memutar suara ${voice === 'male' ? 'Ardi' : 'Gadis'} (Bahasa Indonesia).`;
                     } catch (_) {
-                        status.textContent = 'Status: Audio siap. Tekan Putar pada pemutar audio untuk mulai mendengarkan.';
+                        pauseBtn.textContent = 'Putar';
+                        status.textContent = 'Status: Audio Bahasa Indonesia siap. Tekan tombol Putar pada pemutar audio di bawah.';
                     }
                 } catch (_) {
                     if (version === audioRequestVersion) await playLocal(text, version, voice);
@@ -912,7 +922,9 @@ if (!detailRoot) return;
             }
             buttonRow?.append(makeButton('Bacakan teks terpilih', () => selectedText ? read(selectedText, true) : (status.textContent = 'Status: Pilih teks materi terlebih dahulu, lalu coba lagi.')));
             buttonRow?.append(makeButton('Hentikan bacaan', () => { stop(); pauseBtn.disabled = true; repeatBtn.disabled = true; status.textContent = 'Status: Pembacaan dihentikan.'; }));
-            audioEl.addEventListener('ended', () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.disabled = true; });
+            audioEl.addEventListener('play', () => { pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; });
+            audioEl.addEventListener('pause', () => { if (!audioEl.ended) { pauseBtn.textContent = 'Lanjutkan'; } });
+            audioEl.addEventListener('ended', () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; });
             panel.querySelectorAll('input[name="tts-voice-choice"]').forEach((radio) => radio.addEventListener('change', () => { stop(); status.textContent = 'Status: Suara berubah. Tekan Putar bacaan untuk memulai kembali.'; }));
         };
         const renderBody = () => {
