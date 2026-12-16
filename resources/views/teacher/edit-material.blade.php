@@ -10,7 +10,7 @@
         subtitle="Perubahan disimpan ke materi ini tanpa mengubah kelas atau kepemilikannya."
     />
 
-    <div class="mx-auto w-full max-w-4xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
+    <div class="mx-auto w-full max-w-6xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
         <section class="border-l-2 border-ak-brand pl-5" aria-labelledby="material-identity-title">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
@@ -60,7 +60,7 @@
 
             <div data-format-fields="text">
                 <label class="mb-2 block text-sm font-semibold text-ak-navy" for="body">Isi materi <span aria-hidden="true">*</span></label>
-                <textarea class="min-h-48 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 py-2.5 text-sm leading-6 text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="body" name="body" maxlength="200000" aria-required="true" aria-describedby="error-body"></textarea>
+                <x-teacher.material-body-editor />
                 <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-body" data-field-error="body"></p>
             </div>
 
@@ -93,7 +93,7 @@
         </form>
     </div>
 
-    <section id="inclusive-studio" class="mx-auto mb-10 w-full max-w-4xl space-y-5 px-4 sm:px-7 lg:px-10" aria-labelledby="studio-title">
+    <section id="inclusive-studio" class="mx-auto mb-10 w-full max-w-6xl space-y-5 px-4 sm:px-7 lg:px-10" aria-labelledby="studio-title">
         <div class="border-t border-ak-line pt-6"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">Studio Konten Inklusif</p><h2 class="mt-1 text-xl font-semibold text-ak-navy" id="studio-title">Tinjau versi sederhana</h2><p class="mt-2 text-sm leading-6 text-ak-muted">Konten asli tetap tersimpan. Persetujuan simplifikasi terpisah dari publikasi materi.</p></div>
         <div id="studio-actions" class="hidden space-y-4 rounded-xl border border-ak-line bg-ak-surface p-5">
             <label class="flex gap-3 text-sm leading-6 text-ak-ink"><input id="studio-external-consent" class="mt-1 size-4" type="checkbox"><span>Saya mengizinkan isi materi ini dikirim ke penyedia AI eksternal untuk satu permintaan simplifikasi. Teks asli tidak akan ditimpa.</span></label>
@@ -102,7 +102,17 @@
                 <div><h3 class="mb-2 font-semibold text-ak-navy">Asli</h3><pre id="studio-original" class="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-ak-paper p-4 text-sm leading-6"></pre></div>
                 <div><label for="studio-simplified" class="mb-2 block font-semibold text-ak-navy">Hasil simplifikasi — dapat diedit</label><textarea id="studio-simplified" class="min-h-64 w-full rounded-lg border border-ak-line p-3 text-sm leading-6" maxlength="200000"></textarea></div>
             </div>
-            <article id="studio-student-preview" class="hidden border-t border-ak-line pt-4" aria-label="Pratinjau isi untuk Siswa"><h3 class="font-semibold text-ak-navy">Pratinjau baca Siswa · Mode Sederhana</h3><p class="mt-1 text-xs text-ak-muted">Konten akan tersedia setelah Guru menyetujui versi dan materi terbit.</p><div id="studio-preview-body" class="mt-3 max-w-[65ch] whitespace-pre-wrap text-base leading-7 text-ak-ink"></div></article>
+            <article id="studio-student-preview" class="hidden overflow-hidden rounded-2xl border border-ak-line bg-ak-paper/40" aria-label="Pratinjau isi untuk Siswa">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ak-line bg-ak-surface px-5 py-3">
+                    <div>
+                        <p class="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-ak-teal-dark">Pratinjau Baca Siswa</p>
+                        <h3 class="text-sm font-bold text-ak-navy">Tampilan Mode Sederhana di Layar Siswa</h3>
+                    </div>
+                    <span class="rounded-full bg-ak-teal-soft px-3 py-1 text-xs font-semibold text-ak-teal-dark">Mode Sederhana</span>
+                </div>
+                <p class="border-b border-ak-line/60 bg-ak-paper/60 px-5 py-2 text-xs text-ak-muted">Konten ini akan tampil di layar Siswa setelah Guru menyetujui versi dan materi berstatus Terbit.</p>
+                <div id="studio-preview-body" class="p-5 sm:p-6"></div>
+            </article>
             <p id="studio-status" class="text-sm" role="status" aria-live="polite"></p>
             <div class="flex flex-wrap gap-3">
                 <button id="studio-check" class="min-h-11 rounded-lg border border-ak-line px-4 text-sm font-semibold text-ak-brand" type="button">Periksa aksesibilitas</button>
@@ -338,7 +348,15 @@
         studioSimplified.value = revision?.simplified_body ?? '';
         studioComparison.classList.toggle('hidden', !studioRevisionId);
         studioPreview.classList.toggle('hidden', !studioRevisionId);
-        studioPreviewBody.textContent = revision?.simplified_body ?? '';
+        if (window.akRenderMaterialPreview) {
+            window.akRenderMaterialPreview(studioPreviewBody, revision?.simplified_body ?? '', {
+                title: original?.title || '',
+                description: original?.description || '',
+            });
+        } else {
+            studioPreviewBody.textContent = revision?.simplified_body ?? '';
+        }
+        window.akSyncMaterialPreview?.();
         studioSave.classList.toggle('hidden', !studioRevisionId || revision?.review_status === 'approved');
         studioApprove.classList.toggle('hidden', !studioRevisionId || revision?.review_status === 'approved');
         studioStatus.textContent = revision ? `Status tinjauan: ${revision.review_status}.` : 'Belum ada hasil simplifikasi yang disimpan.';
@@ -692,7 +710,15 @@
             const revision = await studioRequest('simplification', { external_processing_approved: true });
             studioRevisionId = revision.id; studioOriginal.textContent = original.body; studioSimplified.value = revision.simplified_body;
             studioComparison.classList.remove('hidden'); studioSave.classList.remove('hidden'); studioApprove.classList.remove('hidden');
-            studioPreview.classList.remove('hidden'); studioPreviewBody.textContent = revision.simplified_body || '';
+            studioPreview.classList.remove('hidden');
+            if (window.akRenderMaterialPreview) {
+                window.akRenderMaterialPreview(studioPreviewBody, revision.simplified_body || '', {
+                    title: original?.title || '',
+                    description: original?.description || '',
+                });
+            } else {
+                studioPreviewBody.textContent = revision.simplified_body || '';
+            }
             studioStatus.textContent = 'Draft AI siap. Tinjau dan edit sebelum menyimpan atau menyetujui.';
             studioConsent.checked = false;
         } catch (error) { studioStatus.textContent = error.message; }
@@ -703,7 +729,16 @@
         try { const revision = await studioRequest(`simplification/${studioRevisionId}/save`, { simplified_body: studioSimplified.value }); studioStatus.textContent = `Tinjauan tersimpan (${revision.review_status}).`; }
         catch (error) { studioStatus.textContent = error.message; }
     });
-    studioSimplified.addEventListener('input', () => { studioPreviewBody.textContent = studioSimplified.value; });
+    studioSimplified.addEventListener('input', () => {
+        if (window.akRenderMaterialPreview) {
+            window.akRenderMaterialPreview(studioPreviewBody, studioSimplified.value, {
+                title: original?.title || '',
+                description: original?.description || '',
+            });
+        } else {
+            studioPreviewBody.textContent = studioSimplified.value;
+        }
+    });
     studioApprove.addEventListener('click', async () => {
         if (!studioRevisionId) return;
         try { await studioRequest(`simplification/${studioRevisionId}/approve`); studioStatus.textContent = original.status === 'published' ? 'Versi disetujui. Siswa dapat melihatnya pada Mode Sederhana.' : 'Versi disetujui. Publikasikan materi melalui tombol Publikasikan di atas agar tersedia untuk Siswa.'; studioApprove.classList.add('hidden'); studioSave.classList.add('hidden'); }

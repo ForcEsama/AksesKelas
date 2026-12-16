@@ -4,7 +4,7 @@ import sys
 import edge_tts
 
 
-def split_chunks(text: str, max_len: int = 360) -> list[str]:
+def split_chunks(text: str, max_len: int = 650) -> list[str]:
     sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text.strip()) if s.strip()]
     chunks: list[str] = []
     current = ""
@@ -36,7 +36,7 @@ async def main() -> None:
     with open(input_path, "r", encoding="utf-8") as fh:
         text = fh.read().strip()
     chunks = split_chunks(text)
-    sem = asyncio.Semaphore(4)
+    sem = asyncio.Semaphore(6)
     audio_parts = await asyncio.gather(*(synth_chunk(sem, c, voice) for c in chunks))
     with open(output_path, "wb") as out:
         for part in audio_parts:

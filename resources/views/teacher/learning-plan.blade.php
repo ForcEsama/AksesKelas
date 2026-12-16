@@ -1,7 +1,7 @@
 <x-teacher.layout title="Rencana Belajar & Kurikulum" :teacher-name="$teacherName" content-id="teacher-lms-content">
     <x-teacher.page-header
         eyebrow="Kurikulum Merdeka · Fase D (SMP/MTs)"
-        title="Rencana Belajar &amp; Penjadwalan Semester"
+        title="Rencana Belajar & Penjadwalan Semester"
         subtitle="Atur kalender semester fleksibel, petakan CP/TP/ATP, susun minggu pembelajaran, jadwalkan PR/proyek/remedial dengan rubrik, dan pantau laporan progres kelas."
     />
 

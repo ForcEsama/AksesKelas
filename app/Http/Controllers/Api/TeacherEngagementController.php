@@ -121,7 +121,8 @@ class TeacherEngagementController extends Controller
                 ->whereIn('student_id', $studentIds)
                 ->whereIn('evaluation_id', $evaluationIds)
                 ->whereNotNull('submitted_at')
-                ->get(['student_id', 'evaluation_id', 'final_score', 'submitted_at'])
+                ->withSum('answers as computed_score', 'points_awarded')
+                ->get(['id', 'student_id', 'evaluation_id', 'submitted_at'])
                 ->groupBy('student_id')
             : collect();
 
@@ -157,9 +158,9 @@ class TeacherEngagementController extends Controller
             $evaluationsTotal = $classEvaluationIds->count();
             $evaluationsCompleted = $studentAttempts->pluck('evaluation_id')->unique()->count();
 
-            $scoredAttempts = $studentAttempts->whereNotNull('final_score');
+            $scoredAttempts = $studentAttempts->whereNotNull('computed_score');
             $averageScore = $scoredAttempts->isNotEmpty()
-                ? round((float) $scoredAttempts->avg('final_score'), 1)
+                ? round((float) $scoredAttempts->avg('computed_score'), 1)
                 : null;
 
             $lastMaterialAt = $studentProgress->max('last_accessed_at') ?? $studentProgress->max('completed_at');

@@ -842,6 +842,44 @@ if (!detailRoot) return;
                 window.speechSynthesis.cancel();
                 speakNext();
             };
+            const audioMemoryCache = new Map();
+            const audioPendingCache = new Map();
+
+            const fetchFullAudioBlob = (voice) => {
+                const cacheKey = `${material.id}:${voice}`;
+                if (audioMemoryCache.has(cacheKey)) {
+                    return Promise.resolve(audioMemoryCache.get(cacheKey));
+                }
+                if (audioPendingCache.has(cacheKey)) {
+                    return audioPendingCache.get(cacheKey);
+                }
+
+                const endpoint = `${detailEndpoint.replace(/\/$/, '')}/audio`;
+                const pending = fetch(`${endpoint}?voice=${encodeURIComponent(voice)}`, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'audio/mpeg, application/json' },
+                }).then(async (response) => {
+                    if ([401, 403, 404, 409, 422].includes(response.status)) {
+                        const err = new Error('Audio access restricted');
+                        err.httpStatus = response.status;
+                        throw err;
+                    }
+                    const contentType = response.headers.get('content-type') || '';
+                    if (!response.ok || !/(audio\/mpeg|audio\/mp3)/i.test(contentType)) {
+                        throw new Error('Audio provider unavailable');
+                    }
+                    const blob = new Blob([await response.arrayBuffer()], { type: 'audio/mpeg' });
+                    audioMemoryCache.set(cacheKey, blob);
+                    return blob;
+                }).finally(() => {
+                    audioPendingCache.delete(cacheKey);
+                });
+
+                audioPendingCache.set(cacheKey, pending);
+                return pending;
+            };
+
             const read = async (text, selected = false) => {
                 if (!text.trim()) { status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.'; return; }
                 stop();
@@ -849,33 +887,34 @@ if (!detailRoot) return;
                 panel.querySelector('[data-tts-login]')?.remove();
                 const voice = panel.querySelector('input[name="tts-voice-choice"]:checked')?.value || 'female';
                 playBtn.disabled = true;
-                status.textContent = 'Status: Menyiapkan audio…';
+                const partial = selected || sectionSelect.value !== 'all';
+                const isWarm = !partial && audioMemoryCache.has(`${material.id}:${voice}`);
+                status.textContent = isWarm ? 'Status: Memuat audio siap putar…' : 'Status: Menyiapkan audio…';
                 try {
-                    const endpoint = `${detailEndpoint.replace(/\/$/, '')}/audio`;
-                    const partial = selected || sectionSelect.value !== 'all';
-                    const response = await fetch(partial ? endpoint : `${endpoint}?voice=${encodeURIComponent(voice)}`, {
-                        method: partial ? 'POST' : 'GET', credentials: 'same-origin',
-                        headers: { Accept: 'audio/mpeg, application/json', ...(partial ? { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken } : {}) },
-                        ...(partial ? { body: JSON.stringify({ voice, text }) } : {}),
-                    });
-                    if (version !== audioRequestVersion) return;
-                    if ([401, 403, 404, 409, 422].includes(response.status)) {
-                        status.textContent = response.status === 401 ? 'Status: Sesi berakhir. Masuk kembali untuk melanjutkan.' : 'Status: Materi tidak dapat dibacakan dengan layanan audio.';
-                        if (response.status === 401) {
-                            const loginLink = document.createElement('a');
-                            loginLink.href = loginUrl;
-                            loginLink.className = 'mt-2 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand';
-                            loginLink.dataset.ttsLogin = '';
-                            loginLink.textContent = 'Masuk kembali';
-                            status.insertAdjacentElement('afterend', loginLink);
+                    let audioBlob;
+                    if (!partial) {
+                        audioBlob = await fetchFullAudioBlob(voice);
+                    } else {
+                        const endpoint = `${detailEndpoint.replace(/\/$/, '')}/audio`;
+                        const response = await fetch(endpoint, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { Accept: 'audio/mpeg, application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                            body: JSON.stringify({ voice, text }),
+                        });
+                        if (version !== audioRequestVersion) return;
+                        if ([401, 403, 404, 409, 422].includes(response.status)) {
+                            const err = new Error('Audio access restricted');
+                            err.httpStatus = response.status;
+                            throw err;
                         }
-                        return;
+                        const contentType = response.headers.get('content-type') || '';
+                        if (!response.ok || !/(audio\/mpeg|audio\/mp3)/i.test(contentType)) {
+                            throw new Error('Audio provider unavailable');
+                        }
+                        audioBlob = new Blob([await response.arrayBuffer()], { type: 'audio/mpeg' });
                     }
-                    const contentType = response.headers.get('content-type') || '';
-                    if (!response.ok || !/(audio\/mpeg|audio\/mp3)/i.test(contentType)) throw new Error('Audio provider unavailable');
-                    const audioBuffer = await response.arrayBuffer();
                     if (version !== audioRequestVersion) return;
-                    const audioBlob = new Blob([audioBuffer], { type: 'audio/mpeg' });
                     const objectUrl = URL.createObjectURL(audioBlob);
                     audioBlobCache.set(objectUrl, objectUrl);
                     audioEl.src = objectUrl;
@@ -894,12 +933,31 @@ if (!detailRoot) return;
                         pauseBtn.textContent = 'Putar';
                         status.textContent = 'Status: Audio Bahasa Indonesia siap. Tekan tombol Putar pada pemutar audio di bawah.';
                     }
-                } catch (_) {
-                    if (version === audioRequestVersion) await playLocal(text, version, voice);
+                } catch (err) {
+                    if (version !== audioRequestVersion) return;
+                    if (err?.httpStatus && [401, 403, 404, 409, 422].includes(err.httpStatus)) {
+                        status.textContent = err.httpStatus === 401
+                            ? 'Status: Sesi berakhir. Masuk kembali untuk melanjutkan.'
+                            : 'Status: Materi tidak dapat dibacakan dengan layanan audio.';
+                        if (err.httpStatus === 401) {
+                            const loginLink = document.createElement('a');
+                            loginLink.href = loginUrl;
+                            loginLink.className = 'mt-2 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ak-brand hover:bg-ak-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand';
+                            loginLink.dataset.ttsLogin = '';
+                            loginLink.textContent = 'Masuk kembali';
+                            status.insertAdjacentElement('afterend', loginLink);
+                        }
+                        return;
+                    }
+                    await playLocal(text, version, voice);
                 } finally {
                     playBtn.disabled = false;
                 }
             };
+
+            // Pre-warm default voice quietly when student opens the Audio (TTS) tab
+            const initialVoice = panel.querySelector('input[name="tts-voice-choice"]:checked')?.value || 'female';
+            fetchFullAudioBlob(initialVoice).catch(() => {});
 
             playBtn.addEventListener('click', () => read(currentText()));
             pauseBtn.addEventListener('click', () => {
@@ -925,7 +983,11 @@ if (!detailRoot) return;
             audioEl.addEventListener('play', () => { pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; });
             audioEl.addEventListener('pause', () => { if (!audioEl.ended) { pauseBtn.textContent = 'Lanjutkan'; } });
             audioEl.addEventListener('ended', () => { status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; });
-            panel.querySelectorAll('input[name="tts-voice-choice"]').forEach((radio) => radio.addEventListener('change', () => { stop(); status.textContent = 'Status: Suara berubah. Tekan Putar bacaan untuk memulai kembali.'; }));
+            panel.querySelectorAll('input[name="tts-voice-choice"]').forEach((radio) => radio.addEventListener('change', () => {
+                stop();
+                status.textContent = 'Status: Suara berubah. Tekan Putar bacaan untuk memulai kembali.';
+                if (sectionSelect.value === 'all') fetchFullAudioBlob(radio.value).catch(() => {});
+            }));
         };
         const renderBody = () => {
             stopActiveAudio();

@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\StructuredLmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -104,6 +105,7 @@ class TeacherStructuredLmsController extends Controller
         });
 
         $semester->load('academicYear');
+        $this->bumpTeacherLmsCache((int) $teacher->id);
 
         return response()->json([
             'message' => 'Kalender semester berhasil disimpan.',
@@ -180,39 +182,48 @@ class TeacherStructuredLmsController extends Controller
     public function weeks(Request $request): JsonResponse
     {
         $teacher = $request->user();
-        $classSubjectIds = $this->teacherClassSubjectIds($teacher);
+        $semesterFilter = $request->filled('semester_id') ? (int) $request->input('semester_id') : 0;
+        $subjectFilter = $request->filled('class_subject_id') ? (int) $request->input('class_subject_id') : 0;
+        $cacheKey = $this->teacherLmsCacheKey((int) $teacher->id, "weeks:{$semesterFilter}:{$subjectFilter}");
 
-        $query = LearningWeek::query()
-            ->where('school_id', $teacher->school_id)
-            ->whereIn('class_subject_id', $classSubjectIds)
-            ->with([
-                'semester:id,name,term_number',
-                'classSubject.classroom:id,name,grade_level',
-                'classSubject.subject:id,name,code',
-                'curriculumOutcome:id,cp_code,tp_code,tp_description,grade_level',
-                'materials:id,learning_week_id,title,content_type,status',
-                'assignments:id,learning_week_id,title,assignment_type,due_at,max_score,status',
-                'evaluations:id,learning_week_id,title,assessment_category,opens_at,closes_at,status',
-            ])
-            ->orderBy('week_number')
-            ->orderBy('start_date');
+        $payload = Cache::remember($cacheKey, now()->addSeconds(45), function () use ($teacher, $semesterFilter, $subjectFilter): array {
+            $classSubjectIds = $this->teacherClassSubjectIds($teacher);
 
-        if ($request->filled('semester_id')) {
-            $query->where('semester_id', (int) $request->input('semester_id'));
-        }
-        if ($request->filled('class_subject_id')) {
-            $query->where('class_subject_id', (int) $request->input('class_subject_id'));
-        }
+            $query = LearningWeek::query()
+                ->where('school_id', $teacher->school_id)
+                ->whereIn('class_subject_id', $classSubjectIds)
+                ->with([
+                    'semester:id,name,term_number',
+                    'classSubject.classroom:id,name,grade_level',
+                    'classSubject.subject:id,name,code',
+                    'curriculumOutcome:id,cp_code,tp_code,tp_description,grade_level',
+                    'materials:id,learning_week_id,title,content_type,status',
+                    'assignments:id,learning_week_id,title,assignment_type,due_at,max_score,status',
+                    'evaluations:id,learning_week_id,title,assessment_category,opens_at,closes_at,status',
+                ])
+                ->orderBy('week_number')
+                ->orderBy('start_date');
 
-        return response()->json([
-            'message' => 'Daftar minggu pembelajaran berhasil dimuat.',
-            'data' => [
-                'weeks' => $query->get(),
+            if ($semesterFilter > 0) {
+                $query->where('semester_id', $semesterFilter);
+            }
+            if ($subjectFilter > 0) {
+                $query->where('class_subject_id', $subjectFilter);
+            }
+
+            return [
+                'weeks' => $query->get()->toArray(),
                 'class_subjects' => ClassSubject::query()
                     ->whereIn('id', $classSubjectIds)
                     ->with(['classroom:id,name,grade_level', 'subject:id,name,code'])
-                    ->get(),
-            ],
+                    ->get()
+                    ->toArray(),
+            ];
+        });
+
+        return response()->json([
+            'message' => 'Daftar minggu pembelajaran berhasil dimuat.',
+            'data' => $payload,
         ]);
     }
 
@@ -268,6 +279,7 @@ class TeacherStructuredLmsController extends Controller
         ]);
 
         $week->load(['semester:id,name', 'classSubject.classroom:id,name', 'classSubject.subject:id,name', 'curriculumOutcome']);
+        $this->bumpTeacherLmsCache((int) $teacher->id);
 
         return response()->json([
             'message' => 'Minggu pembelajaran berhasil dibuat.',
@@ -520,6 +532,7 @@ class TeacherStructuredLmsController extends Controller
         $submission->graded_by = $teacher->id;
         $submission->graded_at = now();
         $submission->save();
+        $this->bumpTeacherLmsCache((int) $teacher->id);
 
         return response()->json([
             'message' => 'Penilaian dan umpan balik berhasil disimpan.',
@@ -541,7 +554,12 @@ class TeacherStructuredLmsController extends Controller
         }
 
         $classId = $request->filled('class_id') ? (int) $request->input('class_id') : null;
-        $report = $this->lms->buildTeacherSemesterReport($teacher, $semester, $classId);
+        $cacheKey = $this->teacherLmsCacheKey((int) $teacher->id, 'report:'.$semester->id.':'.($classId ?? 0));
+        $report = Cache::remember(
+            $cacheKey,
+            now()->addSeconds(45),
+            fn (): array => $this->lms->buildTeacherSemesterReport($teacher, $semester, $classId),
+        );
 
         return response()->json([
             'message' => 'Laporan progres semester berhasil dimuat.',
@@ -597,6 +615,7 @@ class TeacherStructuredLmsController extends Controller
             $validated['completion_status'],
             $validated['teacher_summary'] ?? null,
         );
+        $this->bumpTeacherLmsCache((int) $teacher->id);
 
         return response()->json([
             'message' => 'Ringkasan penyelesaian semester siswa berhasil disimpan.',
@@ -650,5 +669,19 @@ class TeacherStructuredLmsController extends Controller
             abort(403);
         }
         $this->resolveTeacherClassSubject($teacher, (int) $assignment->class_subject_id);
+    }
+
+    private function teacherLmsCacheKey(int $teacherId, string $suffix): string
+    {
+        $ver = (int) Cache::get("ak:teacher:lms:ver:{$teacherId}", 1);
+
+        return "ak:teacher:lms:v{$ver}:{$teacherId}:{$suffix}";
+    }
+
+    private function bumpTeacherLmsCache(int $teacherId): void
+    {
+        $key = "ak:teacher:lms:ver:{$teacherId}";
+        $next = ((int) Cache::get($key, 1)) + 1;
+        Cache::put($key, $next, now()->addDays(7));
     }
 }

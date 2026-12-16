@@ -10,7 +10,7 @@
         subtitle="Materi akan tersimpan sebagai draft dan belum dapat dilihat oleh Siswa."
     />
 
-    <div class="mx-auto w-full max-w-4xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
+    <div class="mx-auto w-full max-w-6xl space-y-10 px-4 py-10 sm:px-7 lg:px-10 lg:py-12">
         <section class="border-l-2 border-ak-brand pl-5" aria-labelledby="selected-class-title">
             <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ak-teal-dark">01 / Konteks kelas</p>
             <h2 class="mt-1.5 text-xl font-semibold tracking-tight text-ak-navy" id="selected-class-title">{{ $classroom->name }}</h2>
@@ -54,7 +54,7 @@
 
             <div data-format-fields="text">
                 <label class="mb-2 block text-sm font-semibold text-ak-navy" for="body">Isi materi <span aria-hidden="true">*</span></label>
-                <textarea class="min-h-48 w-full rounded-lg border border-ak-line bg-ak-surface px-3.5 py-2.5 text-sm leading-6 text-ak-navy placeholder:text-ak-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ak-brand" id="body" name="body" maxlength="200000" aria-required="true" aria-describedby="error-body"></textarea>
+                <x-teacher.material-body-editor />
                 <p class="mt-1 hidden text-sm font-medium text-red-700" id="error-body" data-field-error="body"></p>
                 <div class="mt-4 border-t border-ak-line pt-4">
                     <label class="mb-2 block text-sm font-semibold text-ak-navy" for="studio-document">Ekstrak teks dari PDF/DOCX (opsional)</label>
