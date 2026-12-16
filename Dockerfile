@@ -28,6 +28,10 @@ RUN apt-get update \
         libonig-dev \
         libpng-dev \
         libzip-dev \
+        python3 \
+        python3-venv \
+    && python3 -m venv /opt/tts-venv \
+    && /opt/tts-venv/bin/pip install --no-cache-dir edge-tts \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j$(nproc) \
         bcmath \

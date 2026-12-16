@@ -12,6 +12,7 @@ foreach (explode(',', (string) env('LEARNING_MATERIAL_AUDIO_EDGE_APPROVED_REVISI
 return [
     'edge' => [
         'enabled' => env('LEARNING_MATERIAL_AUDIO_EDGE_ENABLED', false),
+        'allow_all_published' => env('LEARNING_MATERIAL_AUDIO_EDGE_ALLOW_ALL', false),
         'allowed_material_ids' => array_values(array_filter(array_map(
             'intval',
             explode(',', (string) env('LEARNING_MATERIAL_AUDIO_EDGE_ALLOWED_IDS', '')),

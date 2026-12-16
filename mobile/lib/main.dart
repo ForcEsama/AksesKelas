@@ -227,7 +227,7 @@ class _LoginPageState extends State<LoginPage> {
               'device_name': 'AksesKelas Android',
             }),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 45));
       if (response.statusCode == 401) {
         setState(() => errorMessage = 'Email atau kata sandi tidak sesuai.');
       } else if (response.statusCode == 403) {
@@ -341,7 +341,10 @@ class _LoginPageState extends State<LoginPage> {
             'Koneksi HTTP gagal. Periksa alamat API dan koneksi.',
       );
     } on FormatException {
-      setState(() => errorMessage = 'Respons login dari server tidak valid.');
+      setState(
+        () => errorMessage =
+            'Respons login bukan JSON (server sedang bangun atau jaringan/VPN mengalihkan koneksi). Coba lagi beberapa detik.',
+      );
     } on PlatformException {
       if (tokenAwaitingStorage != null) {
         await revokeIssuedToken(tokenAwaitingStorage);

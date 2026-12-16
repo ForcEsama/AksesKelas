@@ -18,11 +18,18 @@ class LearningMaterialAudioService
 
     public function isAllowedForExternalProcessing(LearningMaterial $material): bool
     {
+        if (! (bool) config('learning_material_audio.edge.enabled')) {
+            return false;
+        }
+
+        if ((bool) config('learning_material_audio.edge.allow_all_published') && (bool) $material->is_published) {
+            return true;
+        }
+
         $materialId = (int) $material->getKey();
         $approvedFingerprint = config("learning_material_audio.edge.approved_content_fingerprints.{$materialId}");
 
-        return (bool) config('learning_material_audio.edge.enabled')
-            && in_array($materialId, config('learning_material_audio.edge.allowed_material_ids', []), true)
+        return in_array($materialId, config('learning_material_audio.edge.allowed_material_ids', []), true)
             && is_string($approvedFingerprint)
             && hash_equals($approvedFingerprint, $this->contentFingerprint($material));
     }
@@ -165,6 +172,12 @@ class LearningMaterialAudioService
         $configuredBinary = config('learning_material_audio.edge.python_binary');
         if (is_string($configuredBinary) && $configuredBinary !== '' && is_file($configuredBinary)) {
             return $configuredBinary;
+        }
+
+        foreach (['/opt/tts-venv/bin/python', '/usr/bin/python3'] as $linuxCandidate) {
+            if (is_file($linuxCandidate)) {
+                return $linuxCandidate;
+            }
         }
 
         foreach (glob('C:/laragon/bin/python/*/python.exe') ?: [] as $candidate) {

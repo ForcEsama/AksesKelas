@@ -711,21 +711,136 @@ if (!detailRoot) return;
                 }
                 activeAudioElement = null;
             };
-            const playLocal = (text, version) => {
-                if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-                    status.textContent = 'Status: Audio server dan pembaca suara lokal tidak tersedia.';
+            const loadVoices = () => new Promise((resolve) => {
+                const existing = window.speechSynthesis.getVoices();
+                if (existing.length) {
+                    resolve(existing);
                     return;
                 }
-                const voice = window.speechSynthesis.getVoices().find((item) => item.localService && /^id([-_]|$)/i.test(item.lang));
-                if (!voice) { status.textContent = 'Status: Audio server gagal dan suara Bahasa Indonesia lokal tidak tersedia.'; return; }
-                const utterance = new SpeechSynthesisUtterance(text);
-                utterance.lang = 'id-ID';
-                utterance.rate = Number(speedSelect.value) || 1;
-                utterance.voice = voice;
-                utterance.onstart = () => { if (version !== audioRequestVersion) return; status.textContent = 'Status: Menggunakan suara lokal perangkat.'; pauseBtn.disabled = false; repeatBtn.disabled = false; pauseBtn.textContent = 'Jeda'; };
-                utterance.onend = () => { if (version !== audioRequestVersion) return; status.textContent = 'Status: Pembacaan selesai.'; pauseBtn.textContent = 'Jeda'; pauseBtn.disabled = true; };
-                utterance.onerror = () => { if (version === audioRequestVersion) status.textContent = 'Status: Pembacaan lokal gagal.'; };
-                window.speechSynthesis.speak(utterance);
+                let settled = false;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    window.speechSynthesis.removeEventListener?.('voiceschanged', finish);
+                    resolve(window.speechSynthesis.getVoices());
+                };
+                window.speechSynthesis.addEventListener?.('voiceschanged', finish);
+                window.setTimeout(finish, 450);
+            });
+
+            const pickBestVoice = (voices, genderChoice) => {
+                const indonesian = voices.filter((item) => /^id([-_]|$)/i.test(item.lang || ''));
+                if (indonesian.length) {
+                    const femalePattern = /(gadis|female|wanita|perempuan|damayanti|google bahasa indonesia)/i;
+                    const malePattern = /(ardi|male|pria|laki)/i;
+                    const preferred = indonesian.find((item) => (
+                        genderChoice === 'male'
+                            ? malePattern.test(item.name || '')
+                            : femalePattern.test(item.name || '')
+                    ));
+                    return preferred || indonesian.find((item) => item.localService) || indonesian[0];
+                }
+                const malay = voices.find((item) => /^ms([-_]|$)/i.test(item.lang || ''));
+                return malay || null;
+            };
+
+            const sanitizeSpokenText = (raw) => String(raw || '')
+                .replace(/\[[^\]]+\]/g, ' ')
+                .replace(/[#*_`>]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            const splitSpeechChunks = (text, maxLength = 200) => {
+                const sentences = text.split(/(?<=[.!?\n])\s+/).filter(Boolean);
+                const chunks = [];
+                let buffer = '';
+                for (const sentence of sentences) {
+                    if ((buffer ? `${buffer} ${sentence}` : sentence).length <= maxLength) {
+                        buffer = buffer ? `${buffer} ${sentence}` : sentence;
+                    } else {
+                        if (buffer) chunks.push(buffer);
+                        if (sentence.length <= maxLength) {
+                            buffer = sentence;
+                        } else {
+                            const words = sentence.split(/\s+/);
+                            let part = '';
+                            for (const word of words) {
+                                if ((part ? `${part} ${word}` : word).length <= maxLength) {
+                                    part = part ? `${part} ${word}` : word;
+                                } else {
+                                    if (part) chunks.push(part);
+                                    part = word;
+                                }
+                            }
+                            buffer = part;
+                        }
+                    }
+                }
+                if (buffer) chunks.push(buffer);
+                return chunks;
+            };
+
+            const playLocal = async (text, version, genderChoice = 'female') => {
+                if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+                    status.textContent = 'Status: Browser ini belum mendukung pembaca suara otomatis.';
+                    return;
+                }
+
+                const cleanText = sanitizeSpokenText(text);
+                if (!cleanText) {
+                    status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.';
+                    return;
+                }
+
+                const voices = await loadVoices();
+                if (version !== audioRequestVersion) return;
+
+                const voice = pickBestVoice(voices, genderChoice);
+                const chunks = splitSpeechChunks(cleanText, 200);
+                const voiceLabel = voice ? voice.name : 'suara bawaan perangkat';
+                let chunkIndex = 0;
+
+                const speakNext = () => {
+                    if (version !== audioRequestVersion) return;
+                    if (chunkIndex >= chunks.length) {
+                        status.textContent = 'Status: Pembacaan selesai.';
+                        pauseBtn.textContent = 'Jeda';
+                        pauseBtn.disabled = true;
+                        return;
+                    }
+
+                    const utterance = new SpeechSynthesisUtterance(chunks[chunkIndex]);
+                    utterance.lang = voice?.lang || 'id-ID';
+                    utterance.rate = Number(speedSelect.value) || 1;
+                    if (voice) {
+                        utterance.voice = voice;
+                    }
+
+                    utterance.onstart = () => {
+                        if (version !== audioRequestVersion) return;
+                        status.textContent = `Status: Membacakan dengan ${voiceLabel} (${chunkIndex + 1}/${chunks.length}).`;
+                        pauseBtn.disabled = false;
+                        repeatBtn.disabled = false;
+                        pauseBtn.textContent = 'Jeda';
+                    };
+                    utterance.onend = () => {
+                        if (version !== audioRequestVersion) return;
+                        chunkIndex++;
+                        speakNext();
+                    };
+                    utterance.onerror = (event) => {
+                        if (version !== audioRequestVersion) return;
+                        if (event?.error === 'canceled' || event?.error === 'interrupted') return;
+                        status.textContent = 'Status: Pembacaan suara perangkat gagal. Pastikan suara sistem aktif lalu coba lagi.';
+                        pauseBtn.textContent = 'Jeda';
+                        pauseBtn.disabled = true;
+                    };
+
+                    window.speechSynthesis.speak(utterance);
+                };
+
+                window.speechSynthesis.cancel();
+                speakNext();
             };
             const read = async (text, selected = false) => {
                 if (!text.trim()) { status.textContent = 'Status: Tidak ada teks yang dapat dibacakan.'; return; }
@@ -770,7 +885,7 @@ if (!detailRoot) return;
                         status.textContent = 'Status: Audio siap. Tekan Putar pada pemutar audio untuk mulai mendengarkan.';
                     }
                 } catch (_) {
-                    if (version === audioRequestVersion) playLocal(text, version);
+                    if (version === audioRequestVersion) await playLocal(text, version, voice);
                 } finally {
                     playBtn.disabled = false;
                 }

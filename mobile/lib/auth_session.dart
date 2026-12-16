@@ -69,7 +69,7 @@ class AuthSessionManager {
     AuthTokenStore? tokenStore,
     FlutterSecureStorage? userStorage,
     http.Client? client,
-    this._requestTimeout = const Duration(seconds: 5),
+    this._requestTimeout = const Duration(seconds: 12),
   }) : _apiBaseUrl = apiBaseUrl.replaceFirst(RegExp(r'/+$'), ''),
        _tokenStore = tokenStore ?? const FlutterSecureAuthTokenStore(),
        _userStorage = tokenStore == null
