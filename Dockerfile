@@ -50,7 +50,7 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
     && a2enconf laravel
 
 # Production PHP & OPcache tuning
-RUN printf 'opcache.enable=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=10000\nopcache.validate_timestamps=0\nopcache.save_comments=1\nmemory_limit=256M\nupload_max_filesize=20M\npost_max_size=24M\n' > /usr/local/etc/php/conf.d/akseskelas-prod.ini
+RUN printf 'display_errors=Off\nlog_errors=On\nopcache.enable=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=10000\nopcache.validate_timestamps=0\nopcache.save_comments=1\nmemory_limit=256M\nupload_max_filesize=20M\npost_max_size=24M\n' > /usr/local/etc/php/conf.d/akseskelas-prod.ini
 
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
